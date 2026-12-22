@@ -3,61 +3,218 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>onurakalins</title>
-  <meta name="description" content="onurakalins kişisel sitesi: hakkımda, projeler ve iletişim.">
-  <meta property="og:title" content="onurakalins">
+  <title>Karbon Ayak İzi ve Sürdürülebilirlik | onurakalins</title>
+  <meta name="description" content="Kurumsal karbon ayak izi, ürün karbon ayak izi ve CBAM (SKDM) hakkında sade anlatım, hesaplayıcılar ve hesaplama programı.">
+  <meta property="og:title" content="Karbon Ayak İzi ve Sürdürülebilirlik">
+  <meta property="og:description" content="Kurumsal ve ürün bazlı karbon ayak izi, CBAM ve hesaplama programı.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://onurakalins.github.io/">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/site.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#icerik">İçeriğe geç</a>
+<a class="skip" href="#icerik">İçeriğe geç</a>
 
-  <header class="top">
-    <nav aria-label="Ana menü">
-      <a href="#hakkimda">Hakkımda</a>
-      <a href="#projeler">Projeler</a>
-      <a href="#iletisim">İletişim</a>
-    </nav>
-    <h1>onurakalins</h1>
-    <!-- DOLDUR: ne yaptığını tek cümleyle anlat -->
-    <p class="lead">[Ne yaptığını anlatan tek cümle]</p>
-  </header>
+<header class="bar">
+  <a class="brand" href="#ust">onurakalins</a>
+  <nav aria-label="Ana menü">
+    <a href="#neden">Neden önemli</a>
+    <a href="#kurumsal">Kurumsal</a>
+    <a href="#urun">Ürün</a>
+    <a href="#cbam">CBAM</a>
+    <a href="#program">Program</a>
+  </nav>
+</header>
 
-  <main id="icerik">
-    <section id="hakkimda">
-      <h2>Hakkımda</h2>
-      <div>
-        <!-- DOLDUR: kısa tanıtım -->
-        <p>[Kim olduğun, ne üzerine çalıştığın ve nelerle ilgilendiğin: iki üç cümle]</p>
+<main id="icerik">
+  <section class="hero" id="ust">
+    <canvas id="iz" aria-hidden="true"></canvas>
+    <div class="hero-text">
+      <h1>Her işin bir karbon ayak izi var. Seninkini ölç.</h1>
+      <p>Ölçülmeyen emisyon azaltılamaz. Kurumsal ve ürün bazlı ayak izinin nasıl hesaplandığını, CBAM'ın ihracatçıya ne getirdiğini burada bulabilirsin.</p>
+      <div class="actions">
+        <a class="btn" href="#hesapla">Ayak izini hesapla</a>
+        <a class="btn ghost" href="#program">Programa git</a>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="projeler">
-      <h2>Projeler</h2>
-      <ul class="projects">
-        <!-- Yeni proje için bir <li> bloğunu kopyala -->
-        <li>
-          <h3><a href="https://github.com/onurakalins/onurakalins.github.io">Bu site</a></h3>
-          <p>Derleme adımı olmayan, HTML ve CSS ile yazılmış kişisel site.</p>
-        </li>
-        <!-- DOLDUR: kendi projen -->
-        <li>
-          <h3>[Proje adı]</h3>
-          <p>[Ne işe yaradığı, bir cümle]</p>
-        </li>
-      </ul>
-    </section>
-
-    <section id="iletisim">
-      <h2>İletişim</h2>
+  <section class="wrap" id="neden">
+    <h2>Sürdürülebilirlik neden bugünün konusu?</h2>
+    <p class="intro">Sürdürülebilirlik, bugünün ihtiyaçlarını gelecek kuşakların imkânlarını tüketmeden karşılamaktır. Çevresel, sosyal ve ekonomik yönleri var. Karbon ayak izi, çevresel yönün en somut ölçüsüdür: bir faaliyetin yol açtığı sera gazlarının CO₂ eşdeğeri toplamı.</p>
+    <dl class="facts">
+      <div><dt>2024'te küresel sıcaklık artışı, 1850–1900 ortalamasına göre. Kayıtlardaki en sıcak yıl.</dt><dd>1,55 °C</dd></div>
+      <div><dt>2024'te havadaki CO₂ yoğunluğu. 1750'de yaklaşık 278 ppm idi.</dt><dd>423,9 ppm</dd></div>
+      <div><dt>2015–2025 arası, ölçüm tarihinin en sıcak on bir yılı oldu.</dt><dd>11 yıl</dd></div>
+    </dl>
+    <p class="source">Kaynak: <a href="https://wmo.int/news/media-centre/earths-climate-swings-increasingly-out-of-balance">Dünya Meteoroloji Örgütü, Küresel İklimin Durumu 2025</a></p>
+    <div class="two">
       <div>
-        <!-- E-posta eklemek için: <p><a href="mailto:ADRES">ADRES</a></p> -->
-        <p><a href="https://github.com/onurakalins">github.com/onurakalins</a></p>
+        <h3>Canlılar için</h3>
+        <p>Isınan iklim aşırı sıcakları, kuraklığı ve şiddetli yağışları artırır. Bu da suyu, gıdayı ve sağlığı etkiler.</p>
+        <p>Birçok tür, yaşam alanı değişen iklime ayak uyduramadığı için baskı altında. Okyanuslar fazla CO₂'yi emdikçe asitlenir; mercanlar ve kabuklu canlılar zarar görür.</p>
       </div>
-    </section>
-  </main>
+      <div>
+        <h3>Şirketler için</h3>
+        <p>Emisyon çoğu zaman enerji ve hammadde harcamasıdır. Ayak izini çıkarmak, maliyetin nerede oluştuğunu da gösterir.</p>
+        <p>Müşteriler tedarikçilerinden emisyon verisi istiyor, bankalar iklim riskini değerlendiriyor, sınırda karbon maliyeti doğuyor. Verisi hazır olan şirket bu taleplere daha hızlı yanıt verir.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="tint" id="kurumsal">
+    <div class="wrap">
+      <h2>Kurumsal karbon ayak izi</h2>
+      <p class="intro">Bir kuruluşun belirli bir dönemdeki, genellikle bir yıldaki, toplam sera gazı emisyonudur. En yaygın iki çerçeve GHG Protokolü ve ISO 14064-1'dir. GHG Protokolü emisyonları üç kapsama ayırır.</p>
+      <div class="scopes">
+        <div><h3>Kapsam 1</h3><p class="what">Kendi kaynakların</p><p>Kazan ve fırınlarda yakılan yakıt, şirket araçları, proses emisyonları, klimalardan kaçan soğutucu gazlar.</p></div>
+        <div><h3>Kapsam 2</h3><p class="what">Satın aldığın enerji</p><p>Elektrik, buhar, ısıtma ve soğutma. Emisyon santralde oluşur ama tüketim senindir.</p></div>
+        <div><h3>Kapsam 3</h3><p class="what">Değer zincirin</p><p>Hammadde, nakliye, iş seyahatleri, atık, satılan ürünün kullanımı. 15 kategoriden oluşur ve birçok şirkette en büyük paydır.</p></div>
+      </div>
+
+      <div class="tool" id="hesapla">
+        <div>
+          <h3>Hızlı hesap: Kapsam 1 ve 2</h3>
+          <p>Yıllık tüketimini yaz, sonuç hemen değişir. Baştaki sayılar örnektir.</p>
+          <form id="f-kurumsal">
+            <label>Elektrik <span>kWh / yıl</span><input name="elektrik" type="number" min="0" step="any" value="250000" inputmode="decimal"></label>
+            <label>Doğal gaz <span>m³ / yıl</span><input name="gaz" type="number" min="0" step="any" value="30000" inputmode="decimal"></label>
+            <label>Motorin <span>litre / yıl</span><input name="motorin" type="number" min="0" step="any" value="12000" inputmode="decimal"></label>
+            <details>
+              <summary>Emisyon faktörlerini gör ve değiştir</summary>
+              <label>Elektrik <span>kg CO₂e / kWh</span><input name="ef_elektrik" type="number" min="0" step="any" value="0.462" inputmode="decimal"></label>
+              <label>Doğal gaz <span>kg CO₂ / m³</span><input name="ef_gaz" type="number" min="0" step="any" value="1.94" inputmode="decimal"></label>
+              <label>Motorin <span>kg CO₂ / litre</span><input name="ef_motorin" type="number" min="0" step="any" value="2.66" inputmode="decimal"></label>
+              <p class="note">Elektrik: dağıtım şebekesine bağlı tüketim için 2024 yılı faktörü (<a href="https://yesilhaber.net/elektrik-emisyon-faktorleri-2024/">Yeşil Haber'in aktardığı</a> Bakanlık verisi). Yakıtlar: IPCC 2006 varsayılan değerlerinden, gaz için 8.250 kcal/m³, motorin için 0,835 kg/l kabulüyle; yalnızca CO₂.</p>
+            </details>
+          </form>
+        </div>
+        <div class="result">
+          <p id="k-lead">Toplam ayak izi</p>
+          <p class="big"><output id="k-toplam" form="f-kurumsal">–</output> <span>ton CO₂e / yıl</span></p>
+          <div class="stack" aria-hidden="true"><i id="s1"></i><i id="s2"></i></div>
+          <ul class="legend">
+            <li><i class="k1"></i>Kapsam 1 <b id="v1">–</b></li>
+            <li><i class="k2"></i>Kapsam 2 <b id="v2">–</b></li>
+          </ul>
+          <p class="note">Ön tahmindir. Kapsam 3, soğutucu gazlar ve diğer yakıtlar dahil değildir; resmî raporlamada kullanılmaz.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="urun">
+    <h2>Ürün karbon ayak izi</h2>
+    <p class="intro">Tek bir ürünün yaşam döngüsü boyunca yol açtığı emisyondur. ISO 14067 bu hesabı tanımlar ve yaşam döngüsü değerlendirmesi standartları ISO 14040 ve 14044 ile uyumludur. Sonuç, bir ton çelik ya da bir tişört gibi bir birim başına verilir.</p>
+    <fieldset class="switch">
+      <legend>Hesabın sınırı nerede bitiyor?</legend>
+      <label><input type="radio" name="sinir" value="kapi" checked><span>Beşikten kapıya</span></label>
+      <label><input type="radio" name="sinir" value="mezar"><span>Beşikten mezara</span></label>
+    </fieldset>
+    <ol class="stages" data-sinir="kapi">
+      <li><h3>Hammadde</h3><p>Çıkarma, işleme ve tedarikçinin emisyonları</p></li>
+      <li><h3>Üretim</h3><p>Fabrikadaki enerji, proses ve fire</p></li>
+      <li class="sonra"><h3>Dağıtım</h3><p>Depolama ve müşteriye nakliye</p></li>
+      <li class="sonra"><h3>Kullanım</h3><p>Ürün çalışırken tüketilen enerji</p></li>
+      <li class="sonra"><h3>Ömür sonu</h3><p>Geri dönüşüm, yakma veya depolama</p></li>
+    </ol>
+    <p id="sinir-metin" aria-live="polite">Hammaddeden fabrika çıkışına kadar olan emisyonlar sayılır. İşletmeler arası satışta sık kullanılır.</p>
+  </section>
+
+  <section class="tint" id="cbam">
+    <div class="wrap">
+      <h2>CBAM: sınırda karbon düzenlemesi</h2>
+      <p class="intro">Türkçesi Sınırda Karbon Düzenleme Mekanizması (SKDM). Avrupa Birliği, belirli ürünleri ithal edenlerden ürünün üretiminde oluşan emisyon için sertifika ister. Yükümlülük AB'deki ithalatçınındır, ama emisyon verisini üretici, yani ihracatçı sağlar.</p>
+      <div class="two">
+        <div>
+          <h3>Hangi ürünler kapsamda?</h3>
+          <ul class="chips"><li>Demir ve çelik</li><li>Alüminyum</li><li>Çimento</li><li>Gübre</li><li>Hidrojen</li><li>Elektrik</li></ul>
+          <p>Kesin kapsam GTİP/CN koduna göre belirlenir. İthalatçı başına yılda toplam 50 tonu aşmayan ithalat muaftır; bu muafiyet hidrojen ve elektrikte geçerli değildir.</p>
+          <h3>İhracatçı ne yapmalı?</h3>
+          <p>Ürünlerinin CN kodunu kontrol et, tesis bazında emisyonu izle, gömülü emisyonu hesapla ve doğrulat. Gerçek veri yoksa varsayılan değerler kullanılır ve maliyet artabilir.</p>
+        </div>
+        <div>
+          <h3>Takvim</h3>
+          <dl class="dates">
+            <div><dt>1 Ekim 2023</dt><dd>Geçiş dönemi başladı, yalnızca raporlama vardı.</dd></div>
+            <div><dt>1 Ocak 2026</dt><dd>Asıl uygulama dönemi başladı.</dd></div>
+            <div><dt>1 Şubat 2027</dt><dd>Sertifika satışı başlıyor.</dd></div>
+            <div><dt>30 Eylül 2027</dt><dd>2026 ithalatı için ilk yıllık beyan ve sertifika tesliminin son günü.</dd></div>
+            <div><dt>2034</dt><dd>AB'de bu sektörlerin ücretsiz tahsisatı bitiyor, maliyet tam yansıyor.</dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="tool">
+        <div>
+          <h3>CBAM maliyeti yıllara göre nasıl artar?</h3>
+          <p>Kendi değerlerini gir. Baştaki sayılar örnektir, resmî kıyas değeri veya güncel fiyat değildir.</p>
+          <form id="f-cbam">
+            <label>AB'ye ihracat <span>ton / yıl</span><input name="ton" type="number" min="0" step="any" value="1000" inputmode="decimal"></label>
+            <label>Gömülü emisyon <span>ton CO₂e / ton ürün</span><input name="gomulu" type="number" min="0" step="any" value="2" inputmode="decimal"></label>
+            <label>AB kıyas değeri <span>ton CO₂e / ton ürün</span><input name="kiyas" type="number" min="0" step="any" value="1.4" inputmode="decimal"></label>
+            <label>Sertifika fiyatı <span>€ / ton CO₂e</span><input name="fiyat" type="number" min="0" step="any" value="75" inputmode="decimal"></label>
+          </form>
+        </div>
+        <div class="result">
+          <table class="bars">
+            <caption>Tahmini yıllık maliyet, €</caption>
+            <thead class="vh"><tr><th scope="col">Yıl</th><th scope="col">Maliyet</th></tr></thead>
+            <tbody id="c-satir"></tbody>
+          </table>
+          <p class="note">Hesap: ton × (gömülü emisyon − kıyas değeri × CBAM faktörü) × fiyat. Faktör 2026'da %97,5'ten 2034'te %0'a iner. Üretim ülkesinde ödenen karbon fiyatı ve sektörler arası düzeltme katsayısı dahil değildir.</p>
+        </div>
+      </div>
+
+      <div class="local">
+        <h3>Türkiye'de durum</h3>
+        <p>7552 sayılı İklim Kanunu ile Türkiye kendi Emisyon Ticaret Sistemini (TR ETS) kuruyor. Yönetmelik 27 Ağustos 2026'da yürürlüğe girdi. Pilot dönem 2026 ve 2027 emisyonlarını kapsıyor: 2026 için yalnızca raporlama var, tahsisat teslimi ilk kez 2027 emisyonları için yapılacak. <a href="https://iklim.gov.tr/tr-ets-pilot-uygulama-donemine-iliskin-usul-ve-esaslar-yayimlandi-duyuru-1045">İklim Değişikliği Başkanlığı duyurusu</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="program" id="program">
+    <div class="wrap">
+      <div>
+        <h2>Karbon hesaplama programı</h2>
+        <p class="intro">Kurumsal karbon ayak izi, ürün karbon ayak izi ve CBAM verilerini tek yerde hesaplamak için geliştirdiğim program.</p>
+      </div>
+      <div class="download">
+        <!-- İNDİRME: dosya hazır olunca aşağıdaki <p> satırını sil ve bu satırı aç:
+        <a class="btn" href="KURULUM_DOSYASI_BAGLANTISI">Programı indir</a> -->
+        <p><strong>Kurulum dosyası yakında burada.</strong> O zamana kadar yukarıdaki hesaplayıcıları kullanabilirsin.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="sorular">
+    <h2>Sık sorulanlar</h2>
+    <div class="faq">
+      <details><summary>CO₂ eşdeğeri (CO₂e) ne demek?</summary><p>Metan ve diazot monoksit gibi gazların ısıtma etkisini CO₂ cinsinden ifade eder. Böylece farklı gazlar tek sayıda toplanır.</p></details>
+      <details><summary>Küçük bir şirketim var, nereden başlamalıyım?</summary><p>Son on iki ayın elektrik, doğal gaz ve yakıt faturalarını topla. Kapsam 1 ve 2'yi bunlarla hesapla, en büyük kalemi bul ve önce onu azalt. Kapsam 3'e sonra geç.</p></details>
+      <details><summary>Kurumsal ayak izi CBAM için yeterli mi?</summary><p>Hayır. CBAM, şirketin toplamını değil ürünün tesis düzeyindeki gömülü emisyonunu ister ve kendi hesaplama kuralları vardır. Yine de aynı enerji ve yakıt verileri iki hesapta da işe yarar.</p></details>
+      <details><summary>Ben bireysel olarak ne yapabilirim?</summary><p>Evde ısı yalıtımı, daha az araba ve uçak yolculuğu, gıda israfını önlemek ve eşyaları daha uzun kullanmak iyi başlangıçlardır.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <div>
+    <h2>Kaynaklar</h2>
+    <ul>
+      <li><a href="https://eur-lex.europa.eu/eli/reg/2023/956/oj">CBAM Tüzüğü (AB) 2023/956</a></li>
+      <li><a href="https://eur-lex.europa.eu/eli/reg/2025/2083/oj">CBAM sadeleştirme tüzüğü (AB) 2025/2083</a></li>
+      <li><a href="https://ghgprotocol.org/corporate-standard">GHG Protokolü Kurumsal Standardı</a></li>
+      <li><a href="https://www.iso.org/standard/71206.html">ISO 14067:2018</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>İletişim</h2>
+    <p><a href="https://github.com/onurakalins">github.com/onurakalins</a></p>
+    <p class="note">Bilgiler Aralık 2026 itibarıyladır ve hukuki danışmanlık yerine geçmez. Mevzuat değişebilir, karar vermeden önce resmî metni kontrol et.</p>
+  </div>
+</footer>
 </body>
 </html>
