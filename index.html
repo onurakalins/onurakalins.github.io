@@ -11,14 +11,15 @@
   <meta property="og:url" content="https://onurakalins.github.io/">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=4">
-  <script src="assets/site.js?v=4" defer></script>
+  <link rel="stylesheet" href="assets/style.css?v=5">
+  <script src="assets/veri.js?v=5" defer></script>
+  <script src="assets/site.js?v=5" defer></script>
 </head>
 <body>
 <a class="skip" href="#icerik">İçeriğe geç</a>
 
 <header class="bar">
-  <a class="brand" href="#ust">onurakalins</a>
+  <a class="brand" href="#ust"><svg viewBox="0 0 24 32" aria-hidden="true"><ellipse cx="6" cy="5" rx="3" ry="3.8"/><ellipse cx="12" cy="3.6" rx="2" ry="2.6"/><ellipse cx="16.4" cy="4.8" rx="1.7" ry="2.2"/><ellipse cx="20" cy="7" rx="1.5" ry="2"/><path d="M12 9.5c5 0 8 3 7.500 7.500-.4 3-1.500 4.500-1.500 7.500 0 4-2 6.500-5 6.500s-5-2.500-4.700-6c.2-3-3.800-4-3.800-8.500 0-4 3-7 7.500-7z"/></svg>onurakalins</a>
   <nav aria-label="Ana menü">
     <a href="#nedir">Nedir</a>
     <a href="#kararlar">Kararlar</a>
@@ -27,6 +28,7 @@
     <a href="#cbam">CBAM</a>
     <a href="#program">Program</a>
   </nav>
+  <button class="hareket-dugme" type="button" id="hareket" hidden></button>
 </header>
 
 <main id="icerik">
@@ -59,9 +61,17 @@
     </div>
   </section>
 
-  <section class="wrap" id="nedir">
+  <section class="kat" id="nedir" data-nav="nedir"><div class="wrap">
+    <div class="yan">
+      <div>
     <h2>Sürdürülebilirlik nedir?</h2>
     <p class="intro">Bugünün ihtiyaçlarını, gelecek kuşakların kendi ihtiyaçlarını karşılama imkânını elinden almadan karşılamaktır. Bu tanım 1987'de Birleşmiş Milletler'in Brundtland Raporu ile yerleşti. Üç yönü birbirine bağlıdır.</p>
+      </div>
+      <div class="tepeler" aria-hidden="true">
+        <canvas id="tepeler"></canvas>
+        <span>Çevre</span><span>Toplum</span><span>Ekonomi</span><b>Sürdürülebilirlik</b>
+      </div>
+    </div>
     <div class="scopes">
       <div><h3>Çevre</h3><p>İklimi, suyu, toprağı ve canlı çeşitliliğini korumak. Kaynakları kendini yenileme hızından daha hızlı tüketmemek.</p></div>
       <div><h3>Toplum</h3><p>Sağlık, eğitim, eşitlik, güvenli ve insana yakışır çalışma koşulları.</p></div>
@@ -74,6 +84,17 @@
       <div><dt>2015–2025 arası, ölçüm tarihinin en sıcak on bir yılı oldu.</dt><dd>11 yıl</dd></div>
     </dl>
     <p class="source">Kaynak: <a href="https://wmo.int/news/media-centre/earths-climate-swings-increasingly-out-of-balance">Dünya Meteoroloji Örgütü, Küresel İklimin Durumu 2025</a></p>
+    </div>
+    <figure class="seritler">
+      <figcaption class="wrap">
+        <h3>Isınmanın barkodu</h3>
+        <p>Her çizgi bir yıl: mavi, 1951–1980 ortalamasından serin; kırmızı, daha sıcak. Çizgilerin üzerinde gezin.</p>
+        <p class="okunan" id="serit-oku"></p>
+      </figcaption>
+      <div id="seritler" role="img" aria-label="1880'den 2025'e yıllık küresel sıcaklık sapması. İlk yıllar ortalamanın altında, son yıllar belirgin biçimde üstünde. 2024 en sıcak yıl: 1,28 derece yukarıda."></div>
+      <p class="wrap source">Veri: <a href="https://data.giss.nasa.gov/gistemp/">NASA GISTEMP v4</a>. Referans dönemi farklı olduğu için yukarıdaki 1,55 °C ile doğrudan karşılaştırılmaz.</p>
+    </figure>
+    <div class="wrap son">
     <div class="two">
       <div>
         <h3>Canlılar için</h3>
@@ -86,23 +107,29 @@
         <p>Müşteriler tedarikçilerinden emisyon verisi istiyor, bankalar iklim riskini değerlendiriyor, sınırda karbon maliyeti doğuyor. Verisi hazır olan şirket bu taleplere daha hızlı yanıt verir.</p>
       </div>
     </div>
-  </section>
+  </div></section>
 
-  <section class="tint" id="kararlar">
+  <section class="kat gece" id="kararlar" data-nav="kararlar">
     <div class="wrap">
       <h2>Dünyada alınan kararlar</h2>
       <p class="intro">Sürdürülebilirlik elli yılı aşkın süredir uluslararası gündemde. Dönüm noktaları:</p>
+      <div class="dunya">
+        <div class="kure" aria-hidden="true">
+          <canvas id="kure"></canvas>
+          <p><b id="kure-yil">1972</b> <span id="kure-yer">Stockholm</span></p>
+        </div>
       <ol class="zaman">
-        <li><b>1972</b><h3>Stockholm Konferansı</h3><p>BM'nin çevre konulu ilk büyük konferansı. Ardından BM Çevre Programı (UNEP) kuruldu.</p></li>
-        <li><b>1987</b><h3>Brundtland Raporu</h3><p>"Ortak Geleceğimiz" raporu, sürdürülebilir kalkınmanın bugün kullanılan tanımını yaptı.</p></li>
-        <li><b>1992</b><h3>Rio Yeryüzü Zirvesi</h3><p>BM İklim Değişikliği Çerçeve Sözleşmesi imzaya açıldı. Her yıl yapılan COP toplantılarının temeli budur.</p></li>
-        <li><b>1997</b><h3>Kyoto Protokolü</h3><p>Gelişmiş ülkelere ilk kez bağlayıcı emisyon azaltım hedefleri getirdi.</p></li>
-        <li><b>2015</b><h3>Paris Anlaşması ve 2030 Gündemi</h3><p>Ülkeler ısınmayı 2 °C'nin epey altında tutmayı, 1,5 °C ile sınırlamaya çalışmayı kabul etti. Aynı yıl 17 Sürdürülebilir Kalkınma Amacı benimsendi.</p></li>
-        <li><b>2019</b><h3>Avrupa Yeşil Mutabakatı</h3><p>AB, 2050'de iklim nötr olma hedefini ekonomi politikasının merkezine koydu.</p></li>
-        <li><b>2021</b><h3>Türkiye Paris Anlaşması'nı onayladı</h3><p>Türkiye aynı dönemde 2053 net sıfır hedefini açıkladı.</p></li>
-        <li><b>2023</b><h3>COP28, Dubai</h3><p>Ülkeler ilk kez enerji sistemlerinde fosil yakıtlardan uzaklaşma çağrısında uzlaştı.</p></li>
-        <li><b>2026</b><h3>COP31, Antalya</h3><p>Uyum, finansman ve adil geçiş gibi konularda ayrı kararlar alındı. Fosil yakıt anlaşmazlığı nedeniyle kapsayıcı bir siyasi metin kabul edilemedi. <a href="https://www.carbonbrief.org/cop31-key-outcomes-agreed-at-the-un-climate-talks-in-antalya">Carbon Brief özeti</a></p></li>
+        <li data-yer="Stockholm" data-e="59.3" data-b="18.1"><b>1972</b><h3>Stockholm Konferansı</h3><p>BM'nin çevre konulu ilk büyük konferansı. Ardından BM Çevre Programı (UNEP) kuruldu.</p></li>
+        <li data-yer="New York, BM" data-e="40.7" data-b="-74"><b>1987</b><h3>Brundtland Raporu</h3><p>"Ortak Geleceğimiz" raporu, sürdürülebilir kalkınmanın bugün kullanılan tanımını yaptı.</p></li>
+        <li data-yer="Rio de Janeiro" data-e="-22.9" data-b="-43.2"><b>1992</b><h3>Rio Yeryüzü Zirvesi</h3><p>BM İklim Değişikliği Çerçeve Sözleşmesi imzaya açıldı. Her yıl yapılan COP toplantılarının temeli budur.</p></li>
+        <li data-yer="Kyoto" data-e="35" data-b="135.8"><b>1997</b><h3>Kyoto Protokolü</h3><p>Gelişmiş ülkelere ilk kez bağlayıcı emisyon azaltım hedefleri getirdi.</p></li>
+        <li data-yer="Paris" data-e="48.9" data-b="2.3"><b>2015</b><h3>Paris Anlaşması ve 2030 Gündemi</h3><p>Ülkeler ısınmayı 2 °C'nin epey altında tutmayı, 1,5 °C ile sınırlamaya çalışmayı kabul etti. Aynı yıl 17 Sürdürülebilir Kalkınma Amacı benimsendi.</p></li>
+        <li data-yer="Brüksel" data-e="50.8" data-b="4.4"><b>2019</b><h3>Avrupa Yeşil Mutabakatı</h3><p>AB, 2050'de iklim nötr olma hedefini ekonomi politikasının merkezine koydu.</p></li>
+        <li data-yer="Ankara" data-e="39.9" data-b="32.9"><b>2021</b><h3>Türkiye Paris Anlaşması'nı onayladı</h3><p>Türkiye aynı dönemde 2053 net sıfır hedefini açıkladı.</p></li>
+        <li data-yer="Dubai" data-e="25.2" data-b="55.3"><b>2023</b><h3>COP28, Dubai</h3><p>Ülkeler ilk kez enerji sistemlerinde fosil yakıtlardan uzaklaşma çağrısında uzlaştı.</p></li>
+        <li data-yer="Antalya" data-e="36.9" data-b="30.7"><b>2026</b><h3>COP31, Antalya</h3><p>Uyum, finansman ve adil geçiş gibi konularda ayrı kararlar alındı. Fosil yakıt anlaşmazlığı nedeniyle kapsayıcı bir siyasi metin kabul edilemedi. <a href="https://www.carbonbrief.org/cop31-key-outcomes-agreed-at-the-un-climate-talks-in-antalya">Carbon Brief özeti</a></p></li>
       </ol>
+      </div>
 
       <h3 class="ara">17 Sürdürülebilir Kalkınma Amacı</h3>
       <p>BM üyesi ülkelerin 2030'a kadar ulaşmayı kabul ettiği ortak amaçlar.</p>
@@ -129,7 +156,7 @@
     </div>
   </section>
 
-  <section class="wrap" id="yasalar">
+  <section class="kat" id="yasalar" data-nav="yasalar"><div class="wrap">
     <h2>Hedefler, politikalar ve yasalar</h2>
     <p class="intro">Uluslararası kararlar ülkelerde hedefe ve yasaya dönüşür. Türkiye'deki şirketleri hem kendi mevzuatımız hem de en büyük ihracat pazarımız olan AB'nin kuralları etkiler.</p>
     <dl class="facts">
@@ -138,6 +165,15 @@
       <div><dt>Türkiye'nin net sıfır yılı. 2035 için emisyonu 643 milyon ton CO₂e ile sınırlama hedefi var; bu, artış öngören bir referans senaryoya göre 466 milyon ton azaltım demek.</dt><dd>2053</dd></div>
     </dl>
     <p class="source">Kaynak: <a href="https://climate.ec.europa.eu/areas-action/climate-strategies-targets/2040-climate-target_en">Avrupa Komisyonu</a>, <a href="https://iklim.gov.tr/turkiye-nin-ikinci-ulusal-katki-beyani-birlesmis-milletler-e-sunuldu-haber-4573">İklim Değişikliği Başkanlığı</a></p>
+    <figure class="merdiven">
+      <figcaption><h3>AB'nin sıfıra inen yolu</h3><p>Net emisyon hedefi, 1990 = 100</p></figcaption>
+      <ol>
+        <li style="--d:100"><b>100</b><i></i><span>1990</span></li>
+        <li style="--d:45"><b>45</b><i></i><span>2030</span></li>
+        <li style="--d:10"><b>10</b><i></i><span>2040</span></li>
+        <li style="--d:0"><b>0</b><i></i><span>2050</span></li>
+      </ol>
+    </figure>
     <div class="two">
       <div>
         <h3>Türkiye</h3>
@@ -159,44 +195,79 @@
         </dl>
       </div>
     </div>
-  </section>
+  </div></section>
 
-  <section class="tint" id="karbon">
+  <section class="kat komur" id="karbon" data-nav="karbon">
     <div class="wrap" id="kurumsal">
       <h2>Kurumsal karbon ayak izi</h2>
-      <p class="intro">Bir kuruluşun belirli bir dönemde, genellikle bir yılda, yol açtığı toplam sera gazı emisyonudur. CO₂ eşdeğeri (CO₂e) olarak ifade edilir. En yaygın iki çerçeve GHG Protokolü ve ISO 14064-1'dir. GHG Protokolü emisyonları üç kapsama ayırır.</p>
+      <p class="intro">Bir kuruluşun belirli bir dönemde, genellikle bir yılda, yol açtığı toplam sera gazı emisyonudur. CO₂ eşdeğeri (CO₂e) olarak ifade edilir. En yaygın iki çerçeve GHG Protokolü ve ISO 14064-1'dir. GHG Protokolü emisyonları üç kapsama ayırır. Bir kapsama dokun, sahnede yerini gör.</p>
+      <svg class="sahne-svg" id="fabrika" viewBox="0 0 1200 400" aria-hidden="true">
+        <path class="zemin" d="M-400 341H1600"/>
+        <g data-k="2">
+          <circle class="duman" cx="125" cy="168" r="13" style="--g:0.0s"/><circle class="duman" cx="125" cy="168" r="13" style="--g:-1.25s"/><circle class="duman" cx="125" cy="168" r="13" style="--g:-2.5s"/><circle class="duman" cx="125" cy="168" r="13" style="--g:-3.75s"/>
+          <path class="dolu" d="M62 340C92 275 96 232 84 180H166C154 232 158 275 188 340Z"/><path d="M84 196H166M78 312C104 320 146 320 172 312"/>
+          <path d="M262 340L285 190L308 340M256 218H314M262 244H308M272 290L303 270M298 290L267 270"/>
+          <path d="M392 340L415 190L438 340M386 218H444M392 244H438M402 290L433 270M428 290L397 270"/>
+          <path class="tel" d="M160 250Q220 262 262 218Q340 250 392 218Q440 262 478 250"/>
+          <path class="akim" d="M160 250Q220 262 262 218Q340 250 392 218Q440 262 478 250"/>
+        </g>
+        <g data-k="1">
+          <circle class="duman" cx="523" cy="122" r="13" style="--g:0.0s"/><circle class="duman" cx="523" cy="122" r="13" style="--g:-1.25s"/><circle class="duman" cx="523" cy="122" r="13" style="--g:-2.5s"/><circle class="duman" cx="523" cy="122" r="13" style="--g:-3.75s"/><circle class="duman" cx="582" cy="152" r="13" style="--g:0.0s"/><circle class="duman" cx="582" cy="152" r="13" style="--g:-1.25s"/><circle class="duman" cx="582" cy="152" r="13" style="--g:-2.5s"/>
+          <path class="dolu" d="M478 340V222H502L508 132H538L544 222H562L568 162H596L602 222V252L652 216V252L702 216V252L752 216V340Z"/>
+          <path class="pencere" d="M500 270H530V296H500ZM548 270H578V296H548ZM622 280H652V340H622ZM676 280H730V304H676Z"/>
+          <g class="van"><path class="dolu" d="M782 328V296H826L842 312V328Z"/><path d="M824 298V312H841"/><circle class="dolu" cx="796" cy="331" r="8"/><circle class="dolu" cx="830" cy="331" r="8"/></g>
+        </g>
+        <g data-k="3">
+          <g class="ucak"><path class="iz" d="M-170 0H-34"/><path class="dolu" d="M-30 -4L-38 -18H-30L-18 -5H8L-6 -24H4L24 -5H34Q44 0 34 4H-22Q-30 4 -30 -4Z"/></g>
+          <path class="dolu" d="M1068 340V262H1180V340Z"/><path class="dolu" d="M1058 262L1072 236H1176L1190 262Z"/><path d="M1086 340V288H1112V340M1130 288H1164V314H1130Z"/>
+          <g class="tir"><path class="dolu" d="M0 326V276H84V326Z"/><path class="dolu" d="M88 326V290H108L122 306V326Z"/><circle class="dolu" cx="20" cy="331" r="9"/><circle class="dolu" cx="44" cy="331" r="9"/><circle class="dolu" cx="106" cy="331" r="9"/></g>
+        </g>
+      </svg>
       <div class="scopes">
-        <div><h3>Kapsam 1</h3><p class="what">Kendi kaynakların</p><p>Kazan ve fırınlarda yakılan yakıt, şirket araçları, proses emisyonları, klimalardan kaçan soğutucu gazlar.</p></div>
-        <div><h3>Kapsam 2</h3><p class="what">Satın aldığın enerji</p><p>Elektrik, buhar, ısıtma ve soğutma. Emisyon santralde oluşur ama tüketim senindir.</p></div>
-        <div><h3>Kapsam 3</h3><p class="what">Değer zincirin</p><p>Hammadde, nakliye, iş seyahatleri, atık, satılan ürünün kullanımı. 15 kategoriden oluşur ve birçok şirkette en büyük paydır.</p></div>
+        <div data-kapsam="1"><h3><button type="button" aria-pressed="false">Kapsam 1</button></h3><p class="what">Kendi kaynakların</p><p>Kazan ve fırınlarda yakılan yakıt, şirket araçları, proses emisyonları, klimalardan kaçan soğutucu gazlar.</p></div>
+        <div data-kapsam="2"><h3><button type="button" aria-pressed="false">Kapsam 2</button></h3><p class="what">Satın aldığın enerji</p><p>Elektrik, buhar, ısıtma ve soğutma. Emisyon santralde oluşur ama tüketim senindir.</p></div>
+        <div data-kapsam="3"><h3><button type="button" aria-pressed="false">Kapsam 3</button></h3><p class="what">Değer zincirin</p><p>Hammadde, nakliye, iş seyahatleri, atık, satılan ürünün kullanımı. 15 kategoriden oluşur ve birçok şirkette en büyük paydır.</p></div>
       </div>
       <h3>Şirketler için önemi</h3>
       <p class="kisa">Emisyonun nerede yoğunlaştığını gösterir, azaltım hedeflerine temel olur. Müşterilerin, bankaların ve düzenleyicilerin istediği verinin kaynağıdır.</p>
     </div>
   </section>
 
-  <section class="wrap" id="urun">
+  <section class="kat cimen" id="urun" data-nav="karbon"><div class="wrap">
     <h2>Ürün karbon ayak izi</h2>
     <p class="intro">Tek bir ürünün yaşam döngüsü boyunca yol açtığı emisyondur. Uluslararası standardı ISO 14067'dir; yaşam döngüsü değerlendirmesi standartları ISO 14040 ve 14044 ile uyumludur. Sonuç, bir ton çelik ya da bir tişört gibi bir birim başına verilir.</p>
+    <p class="ornek">Örnek: bir tişörtün yolculuğu</p>
     <fieldset class="switch">
       <legend>Hangi aşamalar dahil?</legend>
       <label><input type="radio" name="sinir" value="kapi" checked><span>Beşikten kapıya</span></label>
       <label><input type="radio" name="sinir" value="mezar"><span>Beşikten mezara</span></label>
     </fieldset>
     <ol class="stages" data-sinir="kapi">
-      <li><h3>Hammadde</h3><p>Çıkarma, işleme ve tedarikçinin emisyonları</p></li>
-      <li><h3>Üretim</h3><p>Fabrikadaki enerji, proses ve fire</p></li>
-      <li class="sonra"><h3>Dağıtım</h3><p>Depolama ve müşteriye nakliye</p></li>
-      <li class="sonra"><h3>Kullanım</h3><p>Ürün çalışırken tüketilen enerji</p></li>
-      <li class="sonra"><h3>Ömür sonu</h3><p>Geri dönüşüm, yakma veya depolama</p></li>
+      <li><svg viewBox="0 0 120 84" aria-hidden="true"><g class="sallan"><path d="M60 78C60 60 58 48 60 34M60 62C48 58 40 52 36 44M60 56C72 52 80 46 84 38"/><g class="dolu"><circle cx="54" cy="26" r="9"/><circle cx="66" cy="26" r="9"/><circle cx="60" cy="17" r="9"/><circle cx="30" cy="40" r="7"/><circle cx="39" cy="38" r="7"/><circle cx="33" cy="31" r="7"/><circle cx="82" cy="34" r="7"/><circle cx="91" cy="33" r="7"/><circle cx="86" cy="25" r="7"/></g></g></svg><h3>Hammadde</h3><p>Çıkarma, işleme ve tedarikçinin emisyonları</p></li>
+      <li><svg viewBox="0 0 120 84" aria-hidden="true"><g class="don" style="transform-origin:44px 44px"><circle class="dis" cx="44" cy="44" r="25"/><circle cx="44" cy="44" r="21"/><circle cx="44" cy="44" r="7"/></g><g class="don ters" style="transform-origin:86px 30px"><circle class="dis kucuk" cx="86" cy="30" r="15.500"/><circle cx="86" cy="30" r="12"/><circle cx="86" cy="30" r="4"/></g></svg><h3>Üretim</h3><p>Fabrikadaki enerji, proses ve fire</p></li>
+      <li class="sonra"><svg viewBox="0 0 120 84" aria-hidden="true"><g class="zipla"><path class="dolu" d="M18 62V26H72V62ZM76 62V36H90L102 49V62Z"/><circle class="dolu" cx="34" cy="64" r="8"/><circle class="dolu" cx="88" cy="64" r="8"/></g><path class="yol" d="M0 75H120"/></svg><h3>Dağıtım</h3><p>Depolama ve müşteriye nakliye</p></li>
+      <li class="sonra"><svg viewBox="0 0 120 84" aria-hidden="true"><path class="dolu" d="M30 8H90V76H30Z"/><path d="M30 22H90"/><circle cx="80" cy="15" r="2"/><circle cx="60" cy="49" r="21"/><g class="don" style="transform-origin:60px 49px"><path d="M50 40L55 37Q60 42 65 37L70 40L74 47L69 50V61H51V50L46 47Z"/></g></svg><h3>Kullanım</h3><p>Ürün kullanılırken tüketilen enerji, örneğin yıkama</p></li>
+      <li class="sonra"><svg viewBox="0 0 120 84" aria-hidden="true"><g class="don yavas" style="transform-origin:60px 42px"><g transform="rotate(0 60 42)"><path d="M41.600 30A22 22 0 0 1 72 23.600"/><path class="uc" d="M70 15L82 26L66 30Z"/></g><g transform="rotate(120 60 42)"><path d="M41.600 30A22 22 0 0 1 72 23.600"/><path class="uc" d="M70 15L82 26L66 30Z"/></g><g transform="rotate(240 60 42)"><path d="M41.600 30A22 22 0 0 1 72 23.600"/><path class="uc" d="M70 15L82 26L66 30Z"/></g></g></svg><h3>Ömür sonu</h3><p>Geri dönüşüm, yakma veya depolama</p></li>
     </ol>
     <p id="sinir-metin" aria-live="polite">Hammaddeden fabrika çıkışına kadar olan emisyonlar sayılır. İşletmeler arası satışta sık kullanılır.</p>
-  </section>
+  </div></section>
 
-  <section class="tint" id="cbam">
+  <section class="kat deniz" id="cbam" data-nav="cbam">
     <div class="wrap">
       <h2>CBAM: sınırda karbon düzenlemesi</h2>
       <p class="intro">Türkçesi Sınırda Karbon Düzenleme Mekanizması (SKDM). Avrupa Birliği, belirli ürünleri ithal edenlerden ürünün üretiminde oluşan emisyon için sertifika ister. Yükümlülük AB'deki ithalatçınındır, ama emisyon verisini üretici, yani ihracatçı sağlar.</p>
+      <svg class="sahne-svg" id="gecis" viewBox="0 0 1200 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <g class="yildiz" transform="translate(1010 110)"><g><circle cx="0" cy="-46" r="4.500" transform="rotate(0)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(30)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(60)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(90)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(120)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(150)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(180)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(210)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(240)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(270)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(300)"/><circle cx="0" cy="-46" r="4.500" transform="rotate(330)"/></g></g>
+        <path class="tarama" d="M560 60H640V300H560Z"/>
+        <path class="sinir" d="M600 56V330"/><text x="600" y="38">AB sınırı</text>
+        <g id="gemi"><g class="yuzen">
+          <path class="konteyner" style="--s:0" d="M-92 -28h38v24h-38z"/><path class="konteyner" style="--s:1" d="M-52 -28h38v24h-38z"/><path class="konteyner" style="--s:2" d="M-12 -28h38v24h-38z"/><path class="konteyner" style="--s:3" d="M-92 -54h38v24h-38z"/><path class="konteyner" style="--s:4" d="M-52 -54h38v24h-38z"/><path class="konteyner" style="--s:5" d="M-12 -54h38v24h-38z"/><path class="konteyner" style="--s:6" d="M-72 -80h38v24h-38z"/>
+          <path class="dolu" d="M42 -4V-92H82V-4Z"/><path d="M50 -78H74M50 -62H74"/>
+          <path class="dolu" d="M-122 -2H118L96 44H-98Z"/><path d="M-110 14H110"/>
+          <text class="once" x="-10" y="-112">Emisyon verisi?</text><text class="sonra" x="-10" y="-112">Beyan edildi</text>
+        </g></g>
+        <path class="dalga " d="M-600 296q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0"/><path class="dalga iki" d="M-600 320q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0"/><path class="dalga uc" d="M-600 344q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0q30 -14 60 0t60 0"/>
+      </svg>
       <div class="two">
         <div>
           <h3>Hangi ürünler kapsamda?</h3>
@@ -220,7 +291,8 @@
     </div>
   </section>
 
-  <section class="program" id="program">
+  <section class="kat program" id="program" data-nav="program">
+    <canvas id="program-iz" aria-hidden="true"></canvas>
     <div class="wrap">
       <div>
         <h2>Karbon ayak izi programı</h2>
@@ -234,7 +306,7 @@
     </div>
   </section>
 
-  <section class="wrap" id="sorular">
+  <section class="kat" id="sorular"><div class="wrap">
     <h2>Sık sorulanlar</h2>
     <div class="faq">
       <details><summary>CO₂ eşdeğeri (CO₂e) ne demek?</summary><p>Metan ve diazot monoksit gibi gazların ısıtma etkisini CO₂ cinsinden ifade eder. Böylece farklı gazlar tek sayıda toplanır.</p></details>
@@ -243,7 +315,7 @@
       <details><summary>Kurumsal ayak izi CBAM için yeterli mi?</summary><p>Hayır. CBAM, şirketin toplamını değil ürünün tesis düzeyindeki gömülü emisyonunu ister ve kendi kuralları vardır.</p></details>
       <details><summary>Ben bireysel olarak ne yapabilirim?</summary><p>Evde ısı yalıtımı, daha az araba ve uçak yolculuğu, gıda israfını önlemek ve eşyaları daha uzun kullanmak iyi başlangıçlardır.</p></details>
     </div>
-  </section>
+  </div></section>
 </main>
 
 <footer class="wrap">

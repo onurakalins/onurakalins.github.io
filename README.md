@@ -4,7 +4,10 @@ Sürdürülebilirlik, uluslararası kararlar ve yasalar, karbon ayak izi ve CBAM
 
 - `index.html`: bütün metinler
 - `assets/style.css`: görünüm
-- `assets/site.js`: açılış animasyonu ve ürün yaşam döngüsü geçişi
+- `assets/site.js`: açılış hikâyesi, dönen dünya, sahneler ve kaydırma hareketleri
+- `assets/veri.js`: sıcaklık serisi (NASA GISTEMP v4) ve dünya haritası (Natural Earth, world-atlas üzerinden)
+
+CSS veya JS değişince `index.html` içindeki `?v=` sayısını artır; yoksa tarayıcılar bir süre eski dosyayı gösterebilir.
 
 ## Programın kurulum dosyasını ekleme
 
@@ -14,4 +17,4 @@ Sürdürülebilirlik, uluslararası kararlar ve yasalar, karbon ayak izi ve CBAM
 
 ## Güncel tutulacak bilgiler
 
-CBAM takvimi, TR ETS, TSRS ve CSRD eşikleri, ülke hedefleri ve yeni COP kararları.
+Yıllık sıcaklık serisi, CBAM takvimi, TR ETS, TSRS ve CSRD eşikleri, ülke hedefleri ve yeni COP kararları.
