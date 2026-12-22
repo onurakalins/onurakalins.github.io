@@ -1,10 +1,10 @@
 # onurakalins.github.io
 
-Sürdürülebilirlik, kurumsal ve ürün karbon ayak izi ve CBAM üzerine Türkçe site. Derleme adımı yok.
+Sürdürülebilirlik, uluslararası kararlar ve yasalar, karbon ayak izi ve CBAM üzerine Türkçe bilgi sitesi. Derleme adımı yok.
 
 - `index.html`: bütün metinler
 - `assets/style.css`: görünüm
-- `assets/site.js`: hesaplayıcılar ve açılış animasyonu
+- `assets/site.js`: açılış animasyonu ve ürün yaşam döngüsü geçişi
 
 ## Programın kurulum dosyasını ekleme
 
@@ -14,4 +14,4 @@ Sürdürülebilirlik, kurumsal ve ürün karbon ayak izi ve CBAM üzerine Türk�
 
 ## Güncel tutulacak bilgiler
 
-Elektrik emisyon faktörü (yılda bir), CBAM takvimi ve TR ETS duyuruları.
+CBAM takvimi, TR ETS, TSRS ve CSRD eşikleri, ülke hedefleri ve yeni COP kararları.

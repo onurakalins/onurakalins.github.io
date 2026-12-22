@@ -1,45 +1,4 @@
 const $ = id => document.getElementById(id);
-const num = (n, d = 0) => n.toLocaleString('tr-TR', { maximumFractionDigits: d });
-
-// Kurumsal hesap (kg -> ton)
-const fk = $('f-kurumsal');
-function kurumsal() {
-  const v = n => Math.max(0, fk.elements[n].valueAsNumber || 0);
-  const k1 = (v('gaz') * v('ef_gaz') + v('motorin') * v('ef_motorin')) / 1000;
-  const k2 = v('elektrik') * v('ef_elektrik') / 1000;
-  $('k-toplam').textContent = num(k1 + k2, 1);
-  $('v1').textContent = num(k1, 1) + ' ton';
-  $('v2').textContent = num(k2, 1) + ' ton';
-  const t = k1 + k2 || 1;
-  $('s1').style.flexGrow = k1 / t;
-  $('s2').style.flexGrow = k2 / t;
-}
-fk.addEventListener('input', kurumsal);
-
-// CBAM faktörü: 2003/87/AT sayılı Direktif, madde 10a(1a)
-const FAKTOR = { 2026: .975, 2027: .95, 2028: .9, 2029: .775, 2030: .515, 2031: .39, 2032: .265, 2033: .14, 2034: 0 };
-const fc = $('f-cbam');
-const satirlar = Object.entries(FAKTOR).map(([yil, f]) => {
-  const tr = $('c-satir').insertRow();
-  const th = document.createElement('th');
-  th.scope = 'row'; th.textContent = yil;
-  const kutu = document.createElement('div'), cubuk = document.createElement('i'), yazi = document.createElement('span');
-  kutu.append(cubuk, yazi);
-  tr.append(th); tr.insertCell().append(kutu);
-  return { f, cubuk, yazi };
-});
-function cbam() {
-  const v = n => Math.max(0, fc.elements[n].valueAsNumber || 0);
-  const m = satirlar.map(s => v('ton') * Math.max(0, v('gomulu') - v('kiyas') * s.f) * v('fiyat'));
-  const max = Math.max(...m) || 1;
-  satirlar.forEach((s, i) => {
-    s.cubuk.style.width = m[i] / max * 68 + '%';
-    s.yazi.textContent = num(m[i]);
-  });
-}
-fc.addEventListener('input', cbam);
-for (const f of [fk, fc]) f.addEventListener('submit', e => e.preventDefault());
-kurumsal(); cbam();
 
 // Ürün: sistem sınırı
 const METIN = {
