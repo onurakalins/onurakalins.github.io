@@ -46,6 +46,7 @@ body {
 a { color: var(--link); text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+main { overflow-x: clip; }
 .skip { position: fixed; z-index: 9; left: 1rem; top: -6rem; padding: .5rem 1rem; background: var(--bg); }
 .skip:focus { top: 1rem; }
 
@@ -167,6 +168,32 @@ footer.wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem clamp(2
 footer h2 { font-size: 1.3125rem; letter-spacing: 0; margin-bottom: .75rem; }
 footer ul { list-style: none; padding: 0; }
 footer .note { margin-top: 1rem; }
+
+/* Kaydırma hareketi (site.js html.hareket ekler) */
+.bar::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px;
+  background: currentColor; transform: scaleX(var(--okuma, 0)); transform-origin: left;
+}
+.zaman { position: relative; padding-left: 1.75rem; }
+.zaman::before, .zaman::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--line); }
+.zaman::after { background: var(--link); transform: scaleY(var(--dolu, 1)); transform-origin: top; }
+@media screen {
+  .hareket .belir { opacity: 0; transform: translateY(2.5rem); }
+  .hareket .belir.gor {
+    opacity: 1; transform: none;
+    transition: opacity .6s, transform .8s cubic-bezier(.2, .8, .2, 1), background-color .3s, color .3s;
+    transition-delay: calc(var(--sira, 0) * 70ms), calc(var(--sira, 0) * 70ms), 0s, 0s;
+  }
+  .hareket h2.belir { transform: translateY(4rem); }
+  .hareket .amaclar .belir { transform: perspective(40rem) rotateY(-80deg); transform-origin: left; }
+  .hareket .stages .belir { transform: none; clip-path: inset(0 100% 0 0); }
+  .hareket .stages .belir.gor { clip-path: inset(0); transition: opacity .2s, clip-path .6s ease-out, background-color .3s, color .3s; transition-delay: calc(var(--sira) * 180ms), calc(var(--sira) * 180ms), 0s, 0s; }
+  .hareket .chips .belir { transform: scale(.4); }
+  .hareket h2.belir.gor, .hareket .amaclar .belir.gor, .hareket .chips .belir.gor { transform: none; }
+  .hareket .zaman li { opacity: .28; transform: translateX(1.5rem); transition: opacity .5s, transform .6s cubic-bezier(.2, .8, .2, 1); }
+  .hareket .zaman li.yandi { opacity: 1; transform: none; }
+  .hareket .program { clip-path: inset(0 calc((1 - var(--acilma, 1)) * 12%) round calc((1 - var(--acilma, 1)) * 4rem)); }
+}
 
 @media (max-width: 56rem) {
   .stages { grid-template-columns: 1fr; }
