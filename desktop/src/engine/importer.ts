@@ -122,10 +122,10 @@ export function guessFactor(value: string, unit: string | null, factors: Factor[
 export const distinct = (rows: RawRow[], col?: string) => col ? [...new Set(rows.map(r => String(r[col] ?? '').trim()).filter(Boolean))] : []
 
 export function suggestValues(rows: RawRow[], m: Mapping, state: AppState, factors: Factor[]): Mapping['values'] {
-  const values = structuredClone(m.values)
+  const values = structuredClone(m.values), byCode = new Map(state.materials.map(x => [codeKey(x.code), x])), byName = new Map(state.materials.map(x => [fold(x.name), x]))
   for (const v of distinct(rows, m.fields.factor)) if (!values.factor[v]) {
     const u = m.fields.unit ? rows.find(r => String(r[m.fields.factor] ?? '').trim() === v)?.[m.fields.unit] : null
-    const mat = state.materials.find(x => codeKey(x.code) === codeKey(v)) ?? state.materials.find(x => fold(x.name) === fold(v))
+    const mat = byCode.get(codeKey(v)) ?? byName.get(fold(v))
     const g = mat ? MAT + mat.id : guessFactor(v, u ? normUnit(String(u)) : null, factors)
     if (g) values.factor[v] = g
   }
@@ -159,6 +159,7 @@ const actKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'quantity' 
 
 export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: Map<string, Factor>): Parsed[] {
   // Malzemesi belli olmayan eski kayıt, aynı miktardaki malzemeli satırla aynı sayılır; iki ayrı malzeme sayılmaz
+  const mats = new Map(state.materials.map(x => [MAT + x.id, x]))
   const seenA = new Set(state.activities.flatMap(a => [`${actKey(a)}|${a.materialId ?? ''}`, `${actKey(a)}|*`]))
   const seenR = new Set(state.readings.map(r => `${r.tag}|${r.period}`))
   // Günlük veride aynı ay birçok kez gelir; satırı tekrar yapan aynı tarihtir, aynı ay değil
@@ -193,7 +194,7 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
     const fv = String(get(r, 'factor') ?? '').trim()
     const picked = m.fields.factor ? m.values.factor[fv] : fv
     if (picked === SKIP) return { row, status: 'tekrar', message: `${fv}: aktarma` }
-    const mat = picked?.startsWith(MAT) ? state.materials.find(x => MAT + x.id === picked) : undefined, res = mat && resolveMaterial(mat, factors)
+    const mat = mats.get(picked), res = mat && resolveMaterial(mat, factors)
     if (res?.error) return bad(res.error)
     const f = res?.factor ?? factors.get(picked), factorId = f?.id ?? ''
     if (!f) return bad(`Emisyon faktörü eşlenmedi: "${fv}"`)

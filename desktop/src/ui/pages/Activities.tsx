@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { computeRows, unitEmission } from '../../engine/calc'
 import { MAT } from '../../engine/master'
 import { exportTable } from '../../excel'
-import type { Activity } from '../../engine/types'
+import type { Activity, AppState } from '../../engine/types'
 import { nf, num, periodLabel, run, tons, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Select, sourceLabel, Text } from '../kit'
 
@@ -18,7 +18,13 @@ export function useFactorOptions() {
 /** Ana verideki malzemeler önce, ardından faktör kütüphanesi */
 export function useSourceOptions() {
   const s = useApp(), factors = useFactorOptions()
-  return useMemo(() => [...s.materials.map(m => ({ value: MAT + m.id, label: `${m.code} ${m.name} (${m.unit})`, group: 'Malzemeler' })), ...factors], [s.materials, factors])
+  return useMemo(() => [...pickable(s).map(m => ({ value: MAT + m.id, label: `${m.code} ${m.name} (${m.unit})`, group: 'Malzemeler' })), ...factors], [s.materials, s.products, factors])
+}
+/** SAP'den binlerce malzeme gelebilir; uzun listede yalnızca faktörü olan ya da kullanılanlar gösterilir */
+function pickable(s: AppState) {
+  if (s.materials.length <= 300) return s.materials
+  const used = new Set(s.products.flatMap(p => p.lines.map(l => l.materialId)))
+  return s.materials.filter(m => m.factorId || used.has(m.id))
 }
 
 export function Activities() {

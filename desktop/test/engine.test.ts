@@ -4,7 +4,7 @@ import { demoState, emptyState } from '../src/data/demo'
 import { fullyMetered } from '../src/data/templates'
 import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
 import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
-import { applyMaster, guessColumns, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage } from '../src/engine/master'
+import { applyMaster, decideMaster, describeMaster, flatten, guessColumns, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage } from '../src/engine/master'
 import { computePcf } from '../src/engine/product'
 import { applySync, buildUrl, changes, decideAuto, DEFAULT_SCHEDULE, isDue, lastSlot, nextSlot, planSync } from '../src/engine/sync'
 import type { AppState, Connection, Schedule } from '../src/engine/types'
@@ -263,7 +263,7 @@ describe('ana veri', () => {
     expect(computePcf(s2, F, profil, 2026).gate).toBeGreaterThan(computePcf(D, F, profil, 2026).gate)
   })
   it('SAP listesi: baştaki sıfırlar, birim, tesis, hatalı satırlar', () => {
-    const plan = imp(D, 'malzeme', [{ MATNR: '000000000000100101', MAKTX: 'İkincil biyet', MEINS: 'TO', LIFNR: '' }, { MATNR: '000000000000000400', MAKTX: 'Boya', MEINS: 'KG', LIFNR: '300020' }, { MATNR: '400', MAKTX: 'Boya', MEINS: 'KG', LIFNR: '' }, { MATNR: '401', MAKTX: 'X', MEINS: 'ZZZ', LIFNR: '' }, { MATNR: '402', MAKTX: 'Y', MEINS: 'KG', LIFNR: 'yanlış' }])
+    const plan = imp(D, 'malzeme', [{ MATNR: '000000000000100101', MAKTX: 'İkincil biyet', MEINS: 'TO', LIFNR: '' }, { MATNR: '000000000000000400', MAKTX: 'Boya', MEINS: 'KG', LIFNR: '300020' }, { MATNR: '400', MAKTX: 'Boya', MEINS: 'KG', LIFNR: '' }, { MATNR: '401', MAKTX: 'X', MEINS: '?!', LIFNR: '' }, { MATNR: '402', MAKTX: 'Y', MEINS: 'KG', LIFNR: 'yanlış' }])
     expect(plan.map(p => p.status)).toEqual(['guncel', 'yeni', 'hata', 'hata', 'hata'])
     const s2 = applyMaster(D, 'malzeme', plan, id)
     expect(s2.materials).toHaveLength(4)
@@ -316,5 +316,47 @@ describe('ana veri', () => {
     const r = parseRows(rows, { ...base, values: suggestValues(rows, base, st, FACTORS) }, st, F)
     expect(r.map(x => x.status)).toEqual(['ok', 'ok'])
     expect(planSync(st, r, 'c', 'faaliyet', new Date(2027, 0, 5), false)).toMatchObject([{ value: 4 }])
+  })
+
+  /* SAP'den çekme */
+  const c = (x: Partial<Connection> = {}): Connection => ({ id: 'sap', name: 'SAP', type: 'odata', url: 'https://s4/x', auth: 'none', master: 'malzeme', ...x })
+  const odata = (Product: string, d: string, BaseUnit = 'KG', x = {}) => flatten({ __metadata: { uri: 'x' }, Product, BaseUnit, to_Description: { results: [{ Language: 'DE', ProductDescription: 'de' }, { Language: 'EN', ProductDescription: 'en' }, { Language: 'TR', ProductDescription: d }] }, to_Plant: { __deferred: { uri: 'x' } }, ...x })
+  const cols = { code: 'Product', name: 'to_Description.ProductDescription', unit: 'BaseUnit' }
+  it('OData iç içe açıklama: Türkçe metin seçilir, sütunlar tanınır', () => {
+    const r = odata('77', 'Boya')
+    expect(r).toEqual({ Product: '77', BaseUnit: 'KG', 'to_Description.Language': 'TR', 'to_Description.ProductDescription': 'Boya' })
+    expect(guessColumns('malzeme', Object.keys(r))).toEqual(cols)
+    expect(flatten({ a: 1, _T: [{ Language: 'EN', N: 'x' }, { Language: 'DE', N: 'y' }], _P: [{ Plant: 1 }, { Plant: 2 }] })).toEqual({ a: 1, '_T.Language': 'EN', '_T.N': 'x' })
+    expect(guessColumns('tedarikci', ['Supplier', 'SupplierName'])).toEqual({ code: 'Supplier', name: 'SupplierName' })
+    expect(guessColumns('urun', ['Product', 'BaseUnit', 'NetWeight', 'WeightUnit'])).toEqual({ sku: 'Product', unit: 'BaseUnit', massKg: 'NetWeight', massUnit: 'WeightUnit' })
+  })
+  const dec = (rows: Record<string, unknown>[], x: Partial<Connection> = {}, st = D) => decideMaster(st, c({ masterCols: cols, ...x }), rows, F)
+  it('ilk çekme eşleme ister; sonra ad güncellenir, faktör korunur, kayıt silinmez', () => {
+    expect(decideMaster(D, c(), [odata('1', 'x')], F)).toEqual({ hold: 'Sütunlar henüz eşlenmedi' })
+    const r = dec([odata('000000000000100101', 'Biyet 2. kalite', 'TO'), odata('900', 'Yağ'), odata('901', 'Bozuk', '?!')]); if ('hold' in r) throw new Error(r.hold)
+    expect(describeMaster(r.plan)).toBe('1 yeni kayıt, 1 güncellendi. 1 satır alınamadı: Birim tanınmadı: "?!"')
+    const s2 = applyMaster(D, 'malzeme', r.plan, id)
+    expect(s2.materials).toHaveLength(4); expect(s2.materials[0]).toMatchObject({ id: 'm1', name: 'Biyet 2. kalite', factorId: 'm-al-recycled' })
+    const again = dec([odata('100101', 'Biyet 2. kalite', 'TO'), odata('900', 'Yağ')], {}, s2); expect('plan' in again && describeMaster(again.plan)).toBe('Değişiklik yok')
+  })
+  it('hesabı değiştiren alan, eksik sütun ve onay modu bekletilir', () => {
+    expect(dec([odata('100101', 'İkincil alüminyum biyet', 'KG')])).toEqual({ hold: '100101 İkincil alüminyum biyet: birim t yerine kg oldu, hesapları değiştirir' })
+    expect(dec([{ Product: '1', BaseUnit: 'KG' }])).toEqual({ hold: 'Beklenen sütun gelmedi: to_Description.ProductDescription' })
+    expect(dec([odata('900', 'Yağ')], { schedule: { every: 'gun', at: '06:30', day: 1, months: 3, current: false, approve: true, since: '' } })).toEqual({ hold: '1 kayıt onayınızı bekliyor' })
+    expect(dec(Array.from({ length: 100 }, (_, i) => odata(String(5000 + i), 'x')), { type: 'mii' })).toMatchObject({ hold: expect.stringMatching(/100 satırlık sınıra/) })
+  })
+  it('yalnızca kayıtlı kodlar seçeneği yeni kayıt eklemez', () => {
+    const r = dec([odata('100101', 'Yeni ad', 'TO'), odata('900', 'Yağ')], { masterKnown: true }); expect('plan' in r && r.plan.map(p => p.status)).toEqual(['guncel', 'atla'])
+  })
+  it('ürün kütlesi ağırlık birimiyle çevrilir, SAP sıfırı boş sayılır', () => {
+    const w = (n: string, u: string, unit = 'ST') => planMaster(D, F, 'urun', [{ P: 'Z', N: 'z', U: unit, W: n, G: u }], { sku: 'P', name: 'N', unit: 'U', massKg: 'W', massUnit: 'G' }, { fixed: { siteId: 's-manisa' } })[0]
+    expect(w('250', 'G').rec).toMatchObject({ massKg: 0.25, siteId: 's-manisa' }); expect(w('250', 'G').rec).not.toHaveProperty('massUnit')
+    expect(w('0', '').message).toMatch(/kütlesi/); expect(w('0', '', 'KG').rec).toMatchObject({ massKg: 1 }); expect(w('5', 'XX').message).toMatch(/Kütle birimi/)
+  })
+  it('20.000 malzeme makul sürede işlenir', () => {
+    const rows = Array.from({ length: 20000 }, (_, i) => odata(String(1e6 + i), `Malzeme ${i}`)), t = performance.now()
+    const r = dec(rows); if ('hold' in r) throw new Error(r.hold)
+    const s2 = applyMaster(D, 'malzeme', r.plan, id), r2 = dec(rows, {}, s2)
+    expect(s2.materials).toHaveLength(20003); expect('plan' in r2 && r2.plan.every(p => p.status === 'ayni')).toBe(true); expect(performance.now() - t).toBeLessThan(8000)
   })
 })

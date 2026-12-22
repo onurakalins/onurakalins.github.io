@@ -43,6 +43,17 @@ Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kay�
 - Excel'den alma koda göre günceller ya da ekler, boş hücre var olan değeri silmez. SAP başlıkları (MATNR, MAKTX, MEINS, WERKS, LIFNR, ARBPL) kendiliğinden eşlenir.
 - Kullanımdaki kayıt silinmez.
 
+### SAP'den ana veri
+
+Bağlantı formunda *Ne gelecek?* alanından bir ana veri türü seçilir. Takvim ve arka plan çalışması tüketim verisiyle aynıdır.
+
+- Malzeme, ürün ve tedarikçi için S/4HANA'nın standart OData adresi hazır gelir (`API_PRODUCT_SRV/A_Product`, `API_BUSINESS_PARTNER/A_Supplier`). Alan adları sürüme göre değişebilir, `$metadata` ile doğrulayın. Diğer türlerde kendi servisinizi ya da MII sorgunuzu yazın.
+- Eşlenen alanlarda SAP geçerlidir. Emisyon faktörü gibi eşlenmeyen alanlara dokunulmaz. SAP'de olmayan kayıt silinmez.
+- Kullanılan kaydın birimi, kütlesi, payı ya da tesisi değişirse çekme onaya düşer. Tek tek hatalı satırlar atlanır ve bildirilir.
+- Aynı saatte önce tesis ve tedarikçi, sonra diğer ana veri, en son tüketim çekilir.
+
+OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün sayfaları birleştirir, biri alınamazsa ya da sunucunun bildirdiği sayı tutmazsa hiçbirini yazmaz. Sayfa bağlantısı başka bir sunucuyu gösterse de istek yalnızca tanımlı sunucuya gider.
+
 ## Dışarıdan veri
 
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.

@@ -1,4 +1,5 @@
-import { parsePayload } from './engine/importer'
+import { parsePayload, rowsFromJson, type RawRow } from './engine/importer'
+import { applyMaster, decideMaster, describeMaster, flatten, writes } from './engine/master'
 import { applySync, buildUrl, changes, decideAuto, describe, isDue } from './engine/sync'
 import type { Connection, RunLevel } from './engine/types'
 import { factorMap, getState, go, native, subscribe, toast, uid, update } from './store'
@@ -9,7 +10,41 @@ export class AuthError extends Error {}
 export async function pullText(c: Connection): Promise<string> {
   if (!native) throw new Error('Sistem bağlantıları masaüstü sürümünde çalışır.')
   if (c.auth !== 'none' && !await native.hasSecret(c.id)) throw new AuthError('Parola ya da anahtar kayıtlı değil. Bağlantıyı açıp yeniden girin.')
-  const r = await native.pull({ id: c.id, url: buildUrl(c), auth: c.auth, username: c.username })
+  const first = buildUrl(c), text = await get(c, first)
+  return text.trimStart().startsWith('<') ? text : follow(c, first, text)
+}
+
+const MAX_TEXT = 25 * 1024 * 1024
+interface Feed { d?: { __next?: string; __count?: string | number }; '@odata.nextLink'?: string; '@odata.count'?: number }
+/** SAP Gateway uzun listeyi sayfalara böler. Bütün sayfalar tek yanıtta birleştirilir; bir sayfa bile alınamazsa çekme başarısız sayılır. */
+async function follow(c: Connection, first: string, text: string): Promise<string> {
+  let page: Feed
+  try { page = JSON.parse(text) } catch { throw new Error('Yanıt geçerli bir JSON ya da XML değil.') }
+  if (!page || typeof page !== 'object') return text
+  const all = page, rows = rowsFromJson(page, c.rowPath), total = Number(page.d?.__count ?? page['@odata.count'] ?? 0), seen = new Set([first])
+  let next = page.d?.__next ?? page['@odata.nextLink'], at = first, size = text.length
+  while (next) {
+    // Bağlantı sunucunun iç adını taşıyabilir. Parola başka sunucuya gitmesin diye yalnızca yol ve sorgu alınır.
+    const u = new URL(next, at)
+    at = new URL(u.pathname + u.search, new URL(first).origin).href
+    if (seen.has(at) || seen.size >= 500) throw new Error('Sunucu aynı sayfayı yineliyor, liste tamamlanamadı.')
+    seen.add(at)
+    const t = await get(c, at)
+    if ((size += t.length) > MAX_TEXT) throw new Error('Liste 25 MB sınırını aşıyor. Adrese $select ve $filter ekleyerek daraltın.')
+    page = JSON.parse(t)
+    for (const r of rowsFromJson(page, c.rowPath)) rows.push(r)
+    next = page.d?.__next ?? page['@odata.nextLink']
+  }
+  if (total > rows.length && !/[?&](\$|%24)(top|skip)=/i.test(first)) throw new Error(`Sunucu ${total} kaydın yalnızca ${rows.length} tanesini gönderdi. Liste eksik olduğu için alınmadı.`)
+  if (seen.size === 1) return text
+  delete all.d?.__next; delete all['@odata.nextLink']
+  return JSON.stringify(all)
+}
+/** Bağlantının satırları; ana veride iç içe alanlar düz sütuna iner. */
+export const rowsOf = (c: Connection, text: string): RawRow[] => { const rows = parsePayload(text, c.rowPath); return c.master ? rows.map(r => flatten(r)) : rows }
+
+async function get(c: Connection, url: string): Promise<string> {
+  const r = await native!.pull({ id: c.id, url, auth: c.auth, username: c.username })
   if (r.status === 401 || r.status === 403) throw new AuthError(`Sunucu erişimi reddetti (${r.status}). Kullanıcı adı, parola ve yetkileri kontrol edin.`)
   if (!r.ok) throw new Error(`Sunucu ${r.status} hatası döndürdü.`)
   if (/^\s*(<!doctype html|<html)/i.test(r.text)) throw new AuthError('Sunucu veri yerine bir web sayfası döndürdü. Oturum açma sayfası olabilir; kullanıcı adı ve parolayı kontrol edin.')
@@ -35,15 +70,22 @@ async function runAuto(c: Connection) {
     // Çekme sürerken bağlantı silinmiş ya da değişmiş olabilir
     const s = getState(), now = s?.connections.find(x => x.id === c.id)
     if (!now?.schedule) return
-    const rows = parsePayload(text, now.rowPath)
+    const rows = rowsOf(now, text)
     if (!rows.length) throw new Error('Yanıtta kayıt bulunamadı.')
-    const factors = factorMap(s), d = decideAuto(s, now, rows, factors, new Date())
+    const factors = factorMap(s), d = now.master ? decideMaster(s, now, rows, factors) : decideAuto(s, now, rows, factors, new Date())
     retry.delete(c.id)
     const done = { lastAuto: new Date().toISOString() }
     if ('hold' in d) {
       await native!.inboxPut(c.id, text, d.hold)
       mark(c.id, true, 'bekliyor', d.hold, done)
       alarm(`${now.name}: ${d.hold}. Sistem bağlantılarından inceleyin.`)
+      return
+    }
+    if ('plan' in d) {
+      const n = writes(d.plan).length, text = describeMaster(d.plan)
+      if (n) update(x => applyMaster(x, now.master!, d.plan, uid))
+      mark(c.id, true, 'ok', text, done)
+      if (n) toast(`${now.name}: ${text}`)
       return
     }
     if (d.items.length) update(x => applySync(x, d.items, now, now.mapping!.target, uid))
@@ -66,7 +108,9 @@ export async function tick() {
   if (busy || !native || !s) return
   busy = true
   try {
-    for (const c of s.connections) if (isDue(c, new Date()) && Date.now() >= (retry.get(c.id)?.at ?? 0)) await runAuto(c)
+    // Malzeme tedarikçiyi, sayaç tesisi, tüketim malzemeyi arar: önce onlar güncellensin
+    const rank = (c: Connection) => !c.master ? 2 : c.master === 'tesis' || c.master === 'tedarikci' ? 0 : 1
+    for (const c of [...s.connections].sort((a, b) => rank(a) - rank(b))) if (isDue(c, new Date()) && Date.now() >= (retry.get(c.id)?.at ?? 0)) await runAuto(c)
   } finally { busy = false }
 }
 /** Program açıkken yarım dakikada bir takvime bakar; açılışta kaçırılan çekmeyi yapar. */

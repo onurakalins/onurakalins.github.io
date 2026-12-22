@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { ASSET_KINDS, applyMaster, cellOut, guessColumns, KINDS, MASTER, materialRate, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type Rec } from '../../engine/master'
+import { ASSET_KINDS, applyMaster, cellOut, guessColumns, KINDS, MASTER, materialRate, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
 import { UNITS } from '../../engine/units'
-import { fold } from '../../engine/importer'
+import { fold, type RawRow } from '../../engine/importer'
+import { rowLimitHit } from '../../engine/sync'
+import type { Connection } from '../../engine/types'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
@@ -14,9 +16,9 @@ export function Master({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind]
   const [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
   const all = records(s, kind), list = all.filter(r => !q || fold(d.fields.map(f => cellOut(s, factors, f, r)).join(' ')).includes(fold(q)))
-  const cols = d.fields.filter(f => !f.detail), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
+  const cols = d.fields.filter(f => !f.detail && !f.virtual), out = d.fields.filter(f => !f.virtual), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
   const blank = (): Rec => ({ ...structuredClone(d.blank), id: '', ...('siteId' in d.blank && { siteId: s.sites[0]?.id ?? '' }) })
-  const exp = () => run(exportTable(`${kind}-ana-veri.xlsx`, d.title, d.fields.map(f => f.label), all.map(r => d.fields.map(f => cellOut(s, factors, f, r)))))
+  const exp = () => run(exportTable(`${kind}-ana-veri.xlsx`, d.title, out.map(f => f.label), all.map(r => out.map(f => cellOut(s, factors, f, r)))))
   const read = (f?: File) => f && run(readWorkbook(f).then(sheets => setFile({ name: f.name, sheets })))
   if (file) return <MasterImport key={file.name} kind={kind} file={file} onClose={() => setFile(null)} />
 
@@ -26,10 +28,11 @@ export function Master({ id }: { id?: string }) {
       <div className="actions">{stray.slice(0, 30).map(r => <Button key={String(r.tag)} icon={<Plus size={14} />} onClick={() => setEdit({ ...r, sure: undefined })}>{String(r.tag)}</Button>)}</div></Panel>}
     <Panel title={d.title} sub={d.sub} actions={<>
       {all.length > 8 && <input aria-label={`${d.title} içinde ara`} placeholder="Ara" value={q} onChange={e => setQ(e.target.value)} />}
+      <Button onClick={() => go('baglanti', `yeni:${kind}`)}>SAP'den çek</Button>
       <Button onClick={exp}>Excel'e aktar</Button>
       <label className="btn plain">Excel'den al<input type="file" accept=".xlsx,.csv,.txt" hidden onChange={e => { read(e.target.files?.[0]); e.target.value = '' }} /></label>
       <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(blank())}>{d.one} ekle</Button></>}>
-      {!list.length ? <Empty title={q ? 'Kayıt bulunamadı' : `Henüz ${d.one.toLocaleLowerCase('tr')} yok`}>{q ? 'Aramayı değiştirin.' : 'Tek tek ekleyin ya da SAP\'den aldığınız listeyi Excel ile yükleyin.'}</Empty> :
+      {!list.length ? <Empty title={q ? 'Kayıt bulunamadı' : `Henüz ${d.one.toLocaleLowerCase('tr')} yok`}>{q ? 'Aramayı değiştirin.' : 'Tek tek ekleyin ya da listeyi SAP\'den veya Excel\'den alın.'}</Empty> :
         <div className="scroll"><table className="hover"><thead><tr>{cols.map(f => <th key={f.key} className={f.type === 'sayi' ? 'r' : ''}>{f.label}{f.suffix && `, ${f.suffix}`}</th>)}<th>Kullanım</th></tr></thead><tbody>{list.slice(0, 500).map(r => { const u = usage(s, kind, r); return <tr key={r.id}>{cols.map(f => <td key={f.key} className={f.type === 'sayi' ? 'r' : ''}>
           {f.key === 'name' ? <button type="button" className="linkish" onClick={() => setEdit(r)}>{String(r.name) || 'Adsız'}</button> : f.type === 'tesis' ? s.sites.find(x => x.id === r[f.key])?.name : f.type === 'tedarikci' ? s.partners.find(x => x.id === r[f.key])?.name
             : f.type === 'faktor' ? factors.get(String(r[f.key]))?.name ?? <span className="state tekrar">Faktör seçilmedi</span> : f.type === 'sayi' ? num(r[f.key] as number) : cellOut(s, factors, f, r)}</td>)}
@@ -63,28 +66,40 @@ export function RecordForm({ kind, value, onClose, onSaved }: { kind: MasterKind
   return <Modal title={value.id ? String(value.name) : `${d.one} ekle`} onClose={onClose} footer={<>
     {value.id && <Button kind="danger" disabled={!!used.length} title={used.length ? 'Kullanımda olan kayıt silinemez' : undefined} onClick={() => { update(x => removeRecord(x, kind, value.id), `${d.one} silindi`); onClose() }}>Sil</Button>}<span className="grow" />
     <Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!!err} onClick={save}>Kaydet</Button></>}>
-    <div className="form">{d.fields.map(input)}</div>
+    <div className="form">{d.fields.filter(f => !f.virtual).map(input)}</div>
     {err && String(r[d.code] ?? '').trim() && String(r.name ?? '').trim() ? <Notes items={[{ level: 'uyari', text: err }]} /> : null}
     {!!used.length && <p className="muted">Kullanıldığı yerler: {used.join(', ')}</p>}
     {kind === 'urun' && value.id && <Button kind="ghost" onClick={() => go('urun', value.id)}>Ayak izini aç</Button>}</Modal>
 }
 
 function MasterImport({ kind, file, onClose }: { kind: MasterKind; file: { name: string; sheets: SheetData[] }; onClose: () => void }) {
-  const s = useApp(), factors = useFactors(), d = MASTER[kind]
-  const [at, setAt] = useState(0), sheet = file.sheets[at], [cols, setCols] = useState(() => guessColumns(kind, sheet.columns))
-  const need = [d.code, 'name'].filter(k => !cols[k])
-  const plan = useMemo(() => cols[d.code] ? planMaster(s, factors, kind, sheet.rows, cols) : [], [s, factors, kind, sheet, cols, d.code])
-  const c = (x: string) => plan.filter(p => p.status === x).length, n = c('yeni') + c('guncel')
-  const reasons = [...plan.filter(p => p.message).reduce((a, p) => a.set(p.message!, [...(a.get(p.message!) ?? []), p.row]), new Map<string, number[]>())].slice(0, 8)
-  const order = { hata: 0, yeni: 1, guncel: 2, ayni: 3 }, bare = kind === 'malzeme' ? plan.filter(p => (p.status === 'yeni' || p.status === 'guncel') && !p.rec!.factorId).length : 0
-  return <Page title={`${d.title}: Excel'den al`} sub={`${file.name}, ${nf(sheet.rows.length)} satır`} actions={<Button onClick={onClose}>Vazgeç</Button>}>
-    {file.sheets.length > 1 && <div className="filters"><Select label="Sayfa" value={String(at)} onChange={v => { setAt(+v); setCols(guessColumns(kind, file.sheets[+v].columns)) }} options={file.sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} /></div>}
-    <Panel title="Sütunları eşleyin" sub="Kodu aynı olan kayıt güncellenir, yeni kod eklenir. Boş hücre var olan değeri silmez."><div className="maprows">{d.fields.map(f => <div key={f.key} className={need.includes(f.key) ? 'todo' : ''}><label htmlFor={`a-${f.key}`}>{f.label}{f.required && <abbr title="Zorunlu">*</abbr>}</label>
-      <select id={`a-${f.key}`} value={cols[f.key] ?? ''} onChange={e => { const x = { ...cols }; if (e.target.value) x[f.key] = e.target.value; else delete x[f.key]; setCols(x) }}><option value="">Dosyada yok</option>{sheet.columns.map(o => <option key={o}>{o}</option>)}</select>
-      <span className="sample">{cols[f.key] && sheet.rows.slice(0, 3).map(r => String(r[cols[f.key]] ?? '')).filter(Boolean).join(', ')}</span></div>)}</div></Panel>
-    <Panel title="Önizleme" sub={need.length ? 'Kod ve ad sütunlarını seçin' : `${nf(c('yeni'))} yeni, ${nf(c('guncel'))} güncellenecek, ${nf(c('ayni'))} aynı, ${nf(c('hata'))} hatalı`} actions={<Button kind="primary" disabled={!n || !cols[d.code]} onClick={() => { update(x => applyMaster(x, kind, plan, uid), `${nf(n)} kayıt aktarıldı`); onClose() }}>{n ? `${nf(n)} kaydı aktar` : 'Aktar'}</Button>}>
-      <Notes items={[...reasons.map(([t, r]) => ({ level: 'hata' as const, text: `${t} (satır ${r.slice(0, 5).join(', ')}${r.length > 5 ? ` ve ${nf(r.length - 5)} satır daha` : ''})` })), ...(bare ? [{ level: 'uyari' as const, text: `${nf(bare)} malzemenin emisyon faktörü yok. Aktardıktan sonra listeden seçin.` }] : [])]} />
-      {!!plan.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Kod</th><th>Ad</th><th>Açıklama</th></tr></thead><tbody>{[...plan].sort((a, b) => order[a.status] - order[b.status] || a.row - b.row).slice(0, 20).map(p => <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status === 'hata' ? 'hata' : 'ok'}`}>{{ yeni: 'Yeni', guncel: 'Güncellenecek', ayni: 'Aynı', hata: 'Hatalı' }[p.status]}</span></td><td>{p.code}</td><td>{p.name}</td><td>{p.message}</td></tr>)}</tbody></table>}
-      {plan.length > 20 && <p className="muted">ve {nf(plan.length - 20)} satır daha</p>}</Panel>
+  const [at, setAt] = useState(0), sheet = file.sheets[at], [m, setM] = useState<MasterMap>(() => ({ cols: guessColumns(kind, sheet.columns), fixed: {} }))
+  return <Page title={`${MASTER[kind].title}: Excel'den al`} sub={`${file.name}, ${nf(sheet.rows.length)} satır`} actions={<Button onClick={onClose}>Vazgeç</Button>}>
+    {file.sheets.length > 1 && <div className="filters"><Select label="Sayfa" value={String(at)} onChange={v => { setAt(+v); setM({ cols: guessColumns(kind, file.sheets[+v].columns), fixed: {} }) }} options={file.sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} /></div>}
+    <MasterMapper kind={kind} rows={sheet.rows} columns={sheet.columns} value={m} onChange={setM} onDone={onClose} />
   </Page>
+}
+
+export interface MasterMap { cols: Record<string, string>; fixed: Record<string, string>; known?: boolean }
+/** Sütun eşleme ve önizleme; Excel dosyasında ve sistem bağlantısında ortak. */
+export function MasterMapper({ kind, rows, columns, value: m, onChange, onDone, conn }: { kind: MasterKind; rows: RawRow[]; columns: string[]; value: MasterMap; onChange: (m: MasterMap) => void; onDone: () => void; conn?: Connection }) {
+  const s = useApp(), factors = useFactors(), d = MASTER[kind], { cols, fixed } = m
+  const need = [d.code, 'name'].filter(k => !cols[k])
+  const plan = useMemo(() => cols[d.code] ? planMaster(s, factors, kind, rows, cols, { fixed, knownOnly: m.known }) : [], [s, factors, kind, rows, cols, fixed, m.known, d.code])
+  const c = (x: string) => plan.filter(p => p.status === x).length, n = c('yeni') + c('guncel'), limit = conn ? rowLimitHit(conn, rows.length) : null
+  const reasons = [...plan.filter(p => p.status === 'hata').reduce((a, p) => a.set(p.message!, [...(a.get(p.message!) ?? []), p.row]), new Map<string, number[]>())].slice(0, 8)
+  const order = { hata: 0, guncel: 1, yeni: 2, atla: 3, ayni: 4 }, bare = kind === 'malzeme' ? plan.filter(p => p.status === 'yeni' && !p.rec!.factorId).length : 0
+  const diff = (p: MasterRow) => p.status !== 'guncel' ? p.message : d.fields.filter(f => !f.virtual && (p.old![f.key] ?? '') !== (p.rec![f.key] ?? '')).map(f => `${f.label}: ${cellOut(s, factors, f, p.old!) || 'boş'} → ${cellOut(s, factors, f, p.rec!)}`).join(', ')
+  return <>
+    <Panel title="Sütunları eşleyin" sub="Kodu aynı olan kayıt güncellenir, yeni kod eklenir. Boş hücre var olan değeri silmez, listede olmayan kayıt silinmez."><div className="maprows">{d.fields.map(f => <div key={f.key} className={need.includes(f.key) || f.type === 'tesis' && !cols[f.key] && !fixed[f.key] && s.sites.length > 1 ? 'todo' : ''}><label htmlFor={`a-${f.key}`}>{f.label}{f.required && <abbr title="Zorunlu">*</abbr>}</label>
+      <select id={`a-${f.key}`} value={cols[f.key] ?? ''} onChange={e => { const x = { ...cols }; if (e.target.value) x[f.key] = e.target.value; else delete x[f.key]; onChange({ ...m, cols: x }) }}><option value="">{conn ? 'Yanıtta yok' : 'Dosyada yok'}</option>{columns.map(o => <option key={o}>{o}</option>)}</select>
+      {f.type === 'tesis' && !cols[f.key] ? <select aria-label="Yeni kayıtların tesisi" value={fixed[f.key] ?? ''} onChange={e => onChange({ ...m, fixed: { ...fixed, [f.key]: e.target.value } })}><option value="">ya da yeni kayıtlar için seçin</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.code} {x.name}</option>)}</select>
+        : <span className="sample">{cols[f.key] && rows.slice(0, 3).map(r => String(r[cols[f.key]] ?? '')).filter(Boolean).join(', ')}</span>}</div>)}</div>
+      <label className="check"><input type="checkbox" checked={!!m.known} onChange={e => onChange({ ...m, known: e.target.checked })} />Yalnızca programda kayıtlı kodları güncelle, yeni kayıt ekleme</label></Panel>
+    <Panel title="Önizleme" sub={need.length ? 'Kod ve ad sütunlarını seçin' : `${nf(c('yeni'))} yeni, ${nf(c('guncel'))} güncellenecek, ${nf(c('ayni'))} aynı, ${c('atla') ? `${nf(c('atla'))} atlanacak, ` : ''}${nf(c('hata'))} hatalı`}
+      actions={<Button kind="primary" disabled={!!need.length || !conn && !n} onClick={() => { if (n) update(x => applyMaster(x, kind, plan, uid), `${nf(n)} kayıt aktarıldı`); onDone() }}>{n ? `${nf(n)} kaydı aktar` : conn ? 'Eşlemeyi kaydet' : 'Aktar'}</Button>}>
+      <Notes items={[...(limit ? [{ level: 'uyari' as const, text: `Yanıt ${nf(limit)} satırlık sınıra dayandı, eksik olabilir. Bağlantının parametrelerine daha büyük bir RowCount ekleyin.` }] : []), ...reasons.map(([t, r]) => ({ level: 'hata' as const, text: `${t} (satır ${r.slice(0, 5).join(', ')}${r.length > 5 ? ` ve ${nf(r.length - 5)} satır daha` : ''})` })), ...(bare ? [{ level: 'uyari' as const, text: `${nf(bare)} yeni malzemenin emisyon faktörü yok. Aktardıktan sonra listeden seçin.` }] : [])]} />
+      {!!plan.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Kod</th><th>Ad</th><th>Açıklama</th></tr></thead><tbody>{[...plan].sort((a, b) => order[a.status] - order[b.status] || a.row - b.row).slice(0, 20).map(p => <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status === 'hata' ? 'hata' : p.status === 'atla' ? 'tekrar' : 'ok'}`}>{{ yeni: 'Yeni', guncel: 'Güncellenecek', ayni: 'Aynı', hata: 'Hatalı', atla: 'Atlanacak' }[p.status]}</span></td><td>{p.code}</td><td>{p.name}</td><td>{diff(p)}</td></tr>)}</tbody></table>}
+      {plan.length > 20 && <p className="muted">ve {nf(plan.length - 20)} satır daha</p>}</Panel>
+  </>
 }

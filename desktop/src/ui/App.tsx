@@ -36,7 +36,7 @@ function Shell() {
   const [slim, setSlim] = useState(false)
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   const page = {
-    ana: <HomePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, baglanti: <Connections />, akis: <FlowPage id={route.id} />,
+    ana: <HomePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
     urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors />, anaveri: <Master id={route.id} />, kurulus: <Org />,
   }[route.page]
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>

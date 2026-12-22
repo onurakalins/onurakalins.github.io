@@ -1,8 +1,9 @@
 import { fold, parseNumber, detectDecimal, type RawRow } from './importer'
 import { convert, normUnit } from './units'
-import type { AppState, Factor, Material, StageLine } from './types'
+import { rowLimitHit } from './sync'
+import type { AppState, Connection, Factor, MasterKind, Material, StageLine } from './types'
 
-export type MasterKind = 'tesis' | 'urun' | 'malzeme' | 'sayac' | 'ekipman' | 'tedarikci'
+export type { MasterKind }
 export type ListKey = 'sites' | 'products' | 'materials' | 'meters' | 'assets' | 'partners'
 export type Rec = { id: string } & Record<string, unknown>
 export interface MasterField {
@@ -13,6 +14,8 @@ export interface MasterField {
   suffix?: string
   /** Listede gösterilmez, yalnızca formda ve Excel'de */
   detail?: boolean
+  /** Yalnızca aktarımda okunur, kayda yazılmaz */
+  virtual?: boolean
   /** Sütun başlığı tahmini; SAP alan adları dahil */
   guess: string[]
 }
@@ -25,7 +28,7 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     list: 'sites', title: 'Tesisler', one: 'Tesis', code: 'code', sub: 'Koda SAP üretim yeri kodunu yazarsanız aktarımlar kendiliğinden eşlenir.',
     blank: { code: '', name: '', city: '', country: 'Türkiye', share: 100 },
     fields: [
-      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['werks', 'plant', 'uretim yeri', 'tesis kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name1', 'name', 'tesis adi', 'tesis', 'tanim'] },
+      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['werks', 'plant', 'uretim yeri', 'tesis kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name1', 'plantname', 'name', 'tesis adi', 'tesis', 'tanim'] },
       { key: 'address', label: 'Adres', type: 'metin', detail: true, guess: ['stras', 'address'] }, { key: 'city', label: 'Şehir', type: 'metin', guess: ['ort01', 'city', 'il'] }, { key: 'country', label: 'Ülke', type: 'metin', guess: ['land1', 'country'] },
       { key: 'unlocode', label: 'UN/LOCODE', type: 'metin', detail: true, hint: 'CBAM için', guess: ['locode'] }, { key: 'lat', label: 'Enlem', type: 'metin', detail: true, guess: ['latitude', 'lat'] }, { key: 'lon', label: 'Boylam', type: 'metin', detail: true, guess: ['longitude', 'lon'] },
       { key: 'share', label: 'Pay', type: 'sayi', suffix: '%', hint: 'Sahiplik payı. Toplamları etkiler.', guess: ['share', 'sahiplik'] },
@@ -35,8 +38,8 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     list: 'products', title: 'Ürünler', one: 'Ürün', code: 'sku', sub: 'Üretip sattığınız mallar. Ayak izi, "Ürün ayak izi" ekranında hesaplanır.',
     blank: { sku: '', name: '', unit: 'adet', massKg: 1, siteId: '', cn: '', production: {}, lines: [] },
     fields: [
-      { key: 'sku', label: 'Ürün kodu', type: 'metin', required: true, guess: ['matnr', 'sku', 'material', 'malzeme', 'malzeme no', 'kod', 'stok kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['maktx', 'name', 'urun adi', 'tanim', 'description', 'malzeme tanimi'] },
-      { key: 'unit', label: 'Birim', type: 'birim', guess: ['meins', 'unit', 'uom', 'temel olcu birimi'] }, { key: 'massKg', label: 'Birim kütlesi', type: 'sayi', suffix: 'kg', hint: 'Akıştaki emisyon ürünlere kütle oranında bölünür', guess: ['ntgew', 'net agirlik', 'mass', 'kutle'] },
+      { key: 'sku', label: 'Ürün kodu', type: 'metin', required: true, guess: ['matnr', 'product', 'sku', 'material', 'malzeme', 'malzeme no', 'kod', 'stok kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['maktx', 'productdescription', 'materialname', 'name', 'urun adi', 'tanim', 'description', 'malzeme tanimi'] },
+      { key: 'unit', label: 'Birim', type: 'birim', guess: ['meins', 'baseunit', 'unit', 'uom', 'temel olcu birimi'] }, { key: 'massKg', label: 'Birim kütlesi', type: 'sayi', suffix: 'kg', hint: 'Akıştaki emisyon ürünlere kütle oranında bölünür', guess: ['ntgew', 'netweight', 'net agirlik', 'mass', 'kutle'] }, { key: 'massUnit', label: 'Kütle birimi', type: 'metin', virtual: true, guess: ['gewei', 'weightunit', 'agirlik birimi'] },
       { key: 'siteId', label: 'Tesis', type: 'tesis', required: true, guess: ['werks', 'plant', 'uretim yeri'] }, { key: 'cn', label: 'CN kodu', type: 'metin', hint: 'CBAM için', guess: ['stawn', 'gtip', 'cn code', 'commodity code'] },
     ],
   },
@@ -44,8 +47,8 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     list: 'materials', title: 'Malzemeler', one: 'Malzeme', code: 'code', sub: 'Satın alınan hammadde, yardımcı malzeme, yakıt ve ambalaj. Her birine bir emisyon faktörü bağlanır.',
     blank: { code: '', name: '', unit: 'kg', factorId: '', perUnit: null, partnerId: '' },
     fields: [
-      { key: 'code', label: 'Malzeme kodu', type: 'metin', required: true, guess: ['matnr', 'material', 'malzeme', 'malzeme no', 'kod', 'stok kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['maktx', 'name', 'malzeme adi', 'tanim', 'description', 'malzeme tanimi'] },
-      { key: 'unit', label: 'Birim', type: 'birim', required: true, guess: ['meins', 'unit', 'uom', 'temel olcu birimi'] }, { key: 'factorId', label: 'Emisyon faktörü', type: 'faktor', guess: ['faktor', 'factor'] },
+      { key: 'code', label: 'Malzeme kodu', type: 'metin', required: true, guess: ['matnr', 'product', 'material', 'malzeme', 'malzeme no', 'kod', 'stok kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['maktx', 'productdescription', 'materialname', 'name', 'malzeme adi', 'tanim', 'description', 'malzeme tanimi'] },
+      { key: 'unit', label: 'Birim', type: 'birim', required: true, guess: ['meins', 'baseunit', 'unit', 'uom', 'temel olcu birimi'] }, { key: 'factorId', label: 'Emisyon faktörü', type: 'faktor', guess: ['faktor', 'factor'] },
       { key: 'perUnit', label: 'Birim dönüşümü', type: 'sayi', detail: true, guess: ['donusum'] }, { key: 'partnerId', label: 'Tedarikçi', type: 'tedarikci', guess: ['lifnr', 'satici', 'supplier', 'vendor'] },
     ],
   },
@@ -62,7 +65,7 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     list: 'assets', title: 'Ekipman', one: 'Ekipman', code: 'code', sub: "Fırın, pres, kompresör gibi iş merkezleri. Enerji akışında adım olarak seçilir.",
     blank: { code: '', name: '', siteId: '', kind: 'hat' },
     fields: [
-      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['arbpl', 'equnr', 'is yeri', 'is merkezi', 'work center', 'equipment', 'ekipman'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name', 'ktext', 'eqktx', 'ekipman adi', 'tanim', 'description'] },
+      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['arbpl', 'workcenter', 'equnr', 'is yeri', 'is merkezi', 'work center', 'equipment', 'ekipman'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name', 'ktext', 'eqktx', 'workcentertext', 'equipmentname', 'ekipman adi', 'tanim', 'description'] },
       { key: 'siteId', label: 'Tesis', type: 'tesis', required: true, guess: ['werks', 'plant', 'uretim yeri', 'swerk'] }, { key: 'kind', label: 'Tür', type: 'tur', guess: ['type', 'kind'] },
     ],
   },
@@ -70,7 +73,7 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     list: 'partners', title: 'Tedarikçiler', one: 'Tedarikçi', code: 'code', sub: 'Malzemelerin nereden geldiği. Tedarikçiden faktör aldıysanız "Emisyon faktörleri"ne ekleyip malzemeye bağlayın.',
     blank: { code: '', name: '', country: '', contact: '' },
     fields: [
-      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['lifnr', 'partner', 'vendor', 'supplier', 'satici', 'satici no'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name1', 'name', 'unvan', 'tedarikci', 'satici adi'] },
+      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['lifnr', 'supplier', 'partner', 'vendor', 'satici', 'satici no'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name1', 'suppliername', 'name', 'unvan', 'tedarikci', 'satici adi'] },
       { key: 'country', label: 'Ülke', type: 'metin', guess: ['land1', 'country'] }, { key: 'contact', label: 'İletişim', type: 'metin', guess: ['smtp_addr', 'email', 'e-posta', 'contact'] },
     ],
   },
@@ -150,6 +153,23 @@ export function unregisteredMeters(s: AppState): Rec[] {
 }
 
 /* ---------- Excel ---------- */
+/** Aynı alanın birden çok dilde geldiği SAP metinleri için dil sırası (OData ve tablo yazımı) */
+const LANGS = ['TR', 'T', 'EN', 'E']
+/** İç içe OData alanlarını düz sütuna indirir: to_Description.results[] → to_Description.ProductDescription */
+export function flatten(r: RawRow, prefix = '', out: RawRow = {}): RawRow {
+  for (const [k, v] of Object.entries(r)) {
+    if (k.startsWith('__') || k.includes('@')) continue
+    if (v == null || typeof v !== 'object' || v instanceof Date) { out[prefix + k] = v; continue }
+    const list = Array.isArray(v) ? v : Array.isArray((v as { results?: unknown }).results) ? (v as { results: unknown[] }).results : null
+    if (!list) { flatten(v as RawRow, `${prefix}${k}.`, out); continue }
+    const rows = list.filter((x): x is RawRow => !!x && typeof x === 'object')
+    const lang = (x: RawRow) => { const i = LANGS.indexOf(String(x.Language ?? x.SPRAS ?? '').toUpperCase()); return i < 0 ? 9 : i }
+    // Dili olmayan çoklu listede hangi satırın geçerli olduğu bilinemez
+    if (rows.length === 1 || rows.length > 1 && ('Language' in rows[0] || 'SPRAS' in rows[0])) flatten([...rows].sort((a, b) => lang(a) - lang(b))[0], `${prefix}${k}.`, out)
+  }
+  return out
+}
+
 const BLANKS = ['', '-', 'yok']
 export const cellOut = (s: AppState, factors: Map<string, Factor>, f: MasterField, r: Rec): string | number => {
   const v = r[f.key]
@@ -162,47 +182,102 @@ export const cellOut = (s: AppState, factors: Map<string, Factor>, f: MasterFiel
   return String(v)
 }
 export function guessColumns(k: MasterKind, columns: string[]): Record<string, string> {
-  const out: Record<string, string> = {}, used = new Set<string>(), cols = columns.map(c => [c, fold(c)] as const)
+  const out: Record<string, string> = {}, used = new Set<string>(), cols = columns.map(c => [c, fold(c).split('.').at(-1)!] as const)
   const tests = [(f: MasterField, c: string) => fold(f.label) === c, (f: MasterField, c: string) => f.guess.includes(c), (f: MasterField, c: string) => f.guess.some(g => g.length > 3 && c.includes(g))]
   for (const t of tests) for (const f of MASTER[k].fields) if (!out[f.key]) { const h = cols.find(([c, x]) => !used.has(c) && t(f, x)); if (h) { out[f.key] = h[0]; used.add(h[0]) } }
   return out
 }
-export interface MasterRow { row: number; status: 'yeni' | 'guncel' | 'ayni' | 'hata'; code: string; name: string; message?: string; rec?: Rec }
-/** Kod eşleşirse günceller, yoksa ekler. Boş hücre var olan değeri silmez. */
-export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterKind, rows: RawRow[], cols: Record<string, string>): MasterRow[] {
-  const d = MASTER[k], seen = new Set<string>()
+export interface MasterRow { row: number; status: 'yeni' | 'guncel' | 'ayni' | 'hata' | 'atla'; code: string; name: string; message?: string; rec?: Rec; old?: Rec }
+export interface PlanOptions { fixed?: Record<string, string>; knownOnly?: boolean }
+const indexBy = (list: Rec[], key: (r: Rec) => string) => { const m = new Map<string, Rec[]>(); for (const r of list) { const k = key(r); const o = m.get(k); if (o) o.push(r); else m.set(k, [r]) } return m }
+
+/** Kod eşleşirse günceller, yoksa ekler. Boş hücre var olan değeri silmez, dosyada olmayan kayıt silinmez. */
+export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterKind, rows: RawRow[], cols: Record<string, string>, opt: PlanOptions = {}): MasterRow[] {
+  const d = MASTER[k], seen = new Map<string, string>(), fields = d.fields.filter(f => !f.virtual)
+  const mine = indexBy(records(s, k), r => keyOf(k, r[d.code])), facs = indexBy([...factors.values()] as unknown as Rec[], f => fold(String(f.name)))
+  const refs = Object.fromEntries((['tesis', 'tedarikci'] as const).map(t => [t, { code: indexBy(records(s, t), r => codeKey(r[MASTER[t].code])), name: indexBy(records(s, t), r => fold(String(r.name))) }]))
   const dec = Object.fromEntries(d.fields.filter(f => f.type === 'sayi' && cols[f.key]).map(f => [f.key, detectDecimal(rows.map(r => r[cols[f.key]]))]))
   return rows.map((raw, i): MasterRow => {
     const cell = (key: string) => cols[key] ? String(raw[cols[key]] ?? '').trim() : ''
     const base = { row: i + 1, code: cell(d.code), name: cell('name') }, bad = (message: string): MasterRow => ({ ...base, status: 'hata', message })
     if (!base.code) return bad('Kod boş')
-    const id = keyOf(k, base.code)
-    if (seen.has(id)) return bad('Aynı kod dosyada ikinci kez geçiyor')
-    seen.add(id)
-    const old = findByCode(s, k, base.code), rec: Rec = old ? { ...old } : { ...structuredClone(d.blank), id: '' }
+    const id = keyOf(k, base.code), print = JSON.stringify(d.fields.map(f => cell(f.key)))
+    if (seen.has(id)) return seen.get(id) === print ? { ...base, status: 'atla', message: 'Aynı satır yineleniyor' } : bad('Aynı kod farklı bilgilerle ikinci kez geçiyor')
+    seen.set(id, print)
+    const old = mine.get(id)?.[0]
+    if (!old && opt.knownOnly) return { ...base, status: 'atla', message: 'Programda kayıtlı değil' }
+    const rec: Rec = old ? { ...old } : { ...structuredClone(d.blank), ...opt.fixed, id: '' }
     let mass = !!old
-    for (const f of d.fields) {
+    for (const f of fields) {
       const t = cell(f.key)
       if (f.key === d.code) { if (!old) rec[f.key] = ['malzeme', 'urun', 'tedarikci'].includes(k) && /^0+\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; continue }
       if (BLANKS.includes(fold(t))) continue
       if (f.type === 'metin') rec[f.key] = t
-      else if (f.type === 'birim') { const u = normUnit(t); if (!u) return bad(`Birim tanınmadı: "${t}"`); rec[f.key] = u }
-      else if (f.type === 'sayi') {
+      else if (f.type === 'birim') {
+        // SAP'nin tanınmayan birimleri (PAL, M2) malzeme ve üründe olduğu gibi kalır, dönüşümü kullanıcı girer
+        const u = normUnit(t) ?? (k !== 'sayac' && /^[\p{L}\d²³]{1,6}$/u.test(t) ? t : null)
+        if (!u) return bad(`Birim tanınmadı: "${t}"`)
+        rec[f.key] = u
+      } else if (f.type === 'sayi') {
         const v = raw[cols[f.key]], n = dec[f.key] === null && typeof v === 'string' && /[.,]/.test(v) ? NaN : parseNumber(v, dec[f.key] ?? 'auto')
         if (n == null) return bad(`${f.label} okunamadı: "${t}"`)
         if (Number.isNaN(n)) return bad(`${f.label}: "${t}" iki türlü okunabiliyor. Sütunu Excel'de sayı olarak biçimlendirin`)
         if (n < 0 || (f.key === 'share' && n > 100)) return bad(`${f.label} geçersiz: ${t}`)
-        rec[f.key] = n; if (f.key === 'massKg') mass = true
+        if (f.key !== 'massKg') { rec[f.key] = n; continue }
+        // SAP'de 0, net ağırlığın girilmediği anlamına gelir
+        if (n === 0) continue
+        const mu = cell('massUnit'), kg = mu ? convert(n, mu, 'kg') : n
+        if (kg == null) return bad(`Kütle birimi tanınmadı: "${mu}"`)
+        rec.massKg = +kg.toPrecision(12); mass = true
       } else if (f.type === 'tur') { const x = fold(t); if (/altyapi|kazan|kompresor|sogutma|utility/.test(x)) rec[f.key] = 'altyapi'; else if (/uretim|hat|line|production/.test(x)) rec[f.key] = 'hat'; else return bad(`Tür "Üretim adımı" ya da "Altyapı" olmalı: "${t}"`) }
-      else if (f.type === 'faktor') { const x = fold(t), h = [...factors.values()].filter(o => fold(o.name) === x); if (h.length !== 1) return bad(h.length ? `"${t}" adında birden çok faktör var` : `Emisyon faktörü bulunamadı: "${t}"`); rec[f.key] = h[0].id }
-      else { const kind = f.type === 'tesis' ? 'tesis' : 'tedarikci', byName = records(s, kind).filter(x => fold(String(x.name)) === fold(t)), h = findByCode(s, kind, t) ?? (byName.length === 1 ? byName[0] : undefined); if (!h) return bad(`${f.label} ana veride yok: "${t}"`); rec[f.key] = h.id }
+      else if (f.type === 'faktor') { const h = facs.get(fold(t)) ?? []; if (h.length !== 1) return bad(h.length ? `"${t}" adında birden çok faktör var` : `Emisyon faktörü bulunamadı: "${t}"`); rec[f.key] = h[0].id }
+      else { const x = refs[f.type as 'tesis'], byName = x.name.get(fold(t)), h = x.code.get(codeKey(t))?.[0] ?? (byName?.length === 1 ? byName[0] : undefined); if (!h) return bad(`${f.label} ana veride yok: "${t}"`); rec[f.key] = h.id }
     }
     if (k === 'urun' && !mass) { const kg = convert(1, String(rec.unit), 'kg'); if (kg == null) return bad('Birim kütlesi (kg) gerekli'); rec.massKg = kg }
     if ('siteId' in rec && !rec.siteId && s.sites.length === 1) rec.siteId = s.sites[0].id
-    const p = problem(s, k, rec)
-    if (p) return bad(p)
-    return { ...base, name: String(rec.name), rec, status: !old ? 'yeni' : d.fields.every(f => (old[f.key] ?? '') === (rec[f.key] ?? '')) ? 'ayni' : 'guncel' }
+    const miss = fields.find(f => f.required && !String(rec[f.key] ?? '').trim())
+    if (miss) return bad(`${miss.label} boş olamaz.`)
+    if (old && k === 'ekipman' && old.kind !== rec.kind && usage(s, k, old).length) return bad('Akışta kullanılan ekipmanın türü değişmez.')
+    return { ...base, name: String(rec.name), rec, old, status: !old ? 'yeni' : fields.every(f => (old[f.key] ?? '') === (rec[f.key] ?? '')) ? 'ayni' : 'guncel' }
   })
 }
-export const applyMaster = (s: AppState, k: MasterKind, plan: MasterRow[], uid: () => string): AppState =>
-  plan.filter(p => p.status === 'yeni' || p.status === 'guncel').reduce((a, p) => saveRecord(a, k, { ...p.rec!, id: p.rec!.id || uid() }), s)
+export const writes = (plan: MasterRow[]) => plan.filter(p => p.status === 'yeni' || p.status === 'guncel')
+export function applyMaster(s: AppState, k: MasterKind, plan: MasterRow[], uid: () => string): AppState {
+  const w = writes(plan)
+  // Ekipman ve sayaç değişikliği akışlara da yansır
+  if (k === 'sayac' || k === 'ekipman') return w.reduce((a, p) => saveRecord(a, k, { ...p.rec!, id: p.rec!.id || uid() }), s)
+  const upd = new Map(w.filter(p => p.rec!.id).map(p => [p.rec!.id, p.rec!]))
+  return { ...s, [MASTER[k].list]: [...records(s, k).map(r => upd.get(r.id) ?? r), ...w.filter(p => !p.rec!.id).map(p => ({ ...p.rec!, id: uid() }))] } as AppState
+}
+
+/* ---------- SAP'den otomatik çekme ---------- */
+/** Kullanılan kayıtta değişince geçmiş ya da güncel hesabı değiştiren alanlar */
+const CALC = ['unit', 'massKg', 'siteId', 'share', 'factorId', 'perUnit']
+export function describeMaster(plan: MasterRow[]): string {
+  const c = (x: MasterRow['status']) => plan.filter(p => p.status === x).length, bad = plan.find(p => p.status === 'hata')
+  const parts = [[c('yeni'), 'yeni kayıt'], [c('guncel'), 'güncellendi']].filter(([n]) => n).map(([n, t]) => `${n} ${t}`)
+  return (parts.join(', ') || 'Değişiklik yok') + (bad ? `. ${c('hata')} satır alınamadı: ${bad.message}` : '')
+}
+/** Tüketim verisinden farklı olarak hatalı satır diğerlerini bekletmez; kayıtlar birbirinden bağımsızdır. */
+export function decideMaster(s: AppState, conn: Connection, rows: RawRow[], factors: Map<string, Factor>): { hold: string } | { plan: MasterRow[] } {
+  const k = conn.master!, cols = conn.masterCols
+  if (!cols) return { hold: 'Sütunlar henüz eşlenmedi' }
+  const limit = rowLimitHit(conn, rows.length)
+  if (limit) return { hold: `Yanıt ${limit} satırlık sınıra dayandı, liste eksik olabilir. Parametrelere daha büyük bir RowCount ekleyin` }
+  const have = new Set(rows.flatMap(r => Object.keys(r))), gone = Object.values(cols).filter(c => !have.has(c))
+  if (gone.length) return { hold: `Beklenen sütun gelmedi: ${gone.join(', ')}` }
+  const plan = planMaster(s, factors, k, rows, cols, { fixed: conn.masterFixed, knownOnly: conn.masterKnown }), w = writes(plan)
+  if (plan.length && plan.every(p => p.status === 'hata')) return { hold: `Hiçbir satır alınamadı. ${plan[0].message}` }
+  for (const p of w) {
+    const f = p.old && MASTER[k].fields.find(f => CALC.includes(f.key) && (p.old![f.key] ?? '') !== (p.rec![f.key] ?? ''))
+    if (f && (k === 'urun' || usage(s, k, p.old!).length)) return { hold: `${p.code} ${p.name}: ${f.label.toLocaleLowerCase('tr')} ${cellOut(s, factors, f, p.old!) || 'boş'} yerine ${cellOut(s, factors, f, p.rec!)} oldu, hesapları değiştirir` }
+  }
+  if (conn.schedule?.approve && w.length) return { hold: `${w.length} kayıt onayınızı bekliyor` }
+  return { plan }
+}
+/** S/4HANA'nın standart servisleri. Alan adları sürüme göre değişebilir. */
+export const S4_PATH: Partial<Record<MasterKind, string>> = {
+  malzeme: "/sap/opu/odata/sap/API_PRODUCT_SRV/A_Product?$select=Product,BaseUnit,to_Description&$expand=to_Description&$filter=ProductType eq 'ROH' or ProductType eq 'VERP'&$inlinecount=allpages",
+  urun: "/sap/opu/odata/sap/API_PRODUCT_SRV/A_Product?$select=Product,BaseUnit,NetWeight,WeightUnit,to_Description&$expand=to_Description&$filter=ProductType eq 'FERT'&$inlinecount=allpages",
+  tedarikci: '/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_Supplier?$select=Supplier,SupplierName&$inlinecount=allpages',
+}

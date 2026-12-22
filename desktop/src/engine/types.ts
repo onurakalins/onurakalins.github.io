@@ -195,6 +195,7 @@ export interface Mapping {
   fixed: Record<string, string>
   decimal: 'auto' | ',' | '.'
 }
+export type MasterKind = 'tesis' | 'urun' | 'malzeme' | 'sayac' | 'ekipman' | 'tedarikci'
 export interface Schedule {
   every: 'saat' | 'gun' | 'hafta' | 'ay'
   /** SS:DD */
@@ -221,6 +222,14 @@ export interface Connection {
   username?: string
   rowPath?: string
   mapping?: Mapping
+  /** Doluysa bağlantı tüketim değil ana veri getirir */
+  master?: MasterKind
+  /** ana veri alanı -> kaynak sütun */
+  masterCols?: Record<string, string>
+  /** Kaynakta sütunu olmayan alanın yeni kayıtlardaki değeri */
+  masterFixed?: Record<string, string>
+  /** Yalnızca programda kayıtlı kodlar güncellensin */
+  masterKnown?: boolean
   lastRun?: string
   lastStatus?: string
   lastLevel?: RunLevel
