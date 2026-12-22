@@ -5,10 +5,12 @@ import { Bot, Cog, Droplets, Factory, Flame, Fuel, Gauge, Hammer, Leaf, Package,
 import { fullyMetered } from '../../data/templates'
 import { unitEmission } from '../../engine/calc'
 import { canConnect, computeFlow, flowByProduct, isMaterial, type FlowResult } from '../../engine/flow'
+import { records, type MasterKind, type Rec } from '../../engine/master'
 import type { Flow, FlowNode, NodeKind } from '../../engine/types'
 import { UNITS } from '../../engine/units'
 import { go, nf, num, pct, tons, toast, uid, update, useApp, useFactors } from '../../store'
 import { Bars, Sankey, type SLink, type SNode } from '../charts'
+import { RecordForm } from './Master'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, SCOPE_COLOR, Segmented, Select, Text } from '../kit'
 
 const ICONS: Record<string, { icon: typeof Flame; label: string }> = {
@@ -203,6 +205,9 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
   const icons = { kaynak: ['gaz', 'elektrik', 'yakit', 'biyo', 'buhar'], altyapi: ['sogutma', 'hava', 'buhar', 'isi', 'makine'], hat: ['firin', 'pres', 'robot', 'paket', 'makine', 'hat'], sayac: [] }[n.kind]
   const unitOpts = UNITS.filter(x => !['t.km', 'kg.km', 'yolcu.km', 'km', 'gece', 'adet', 'saat'].includes(x)).map(x => ({ value: x, label: x }))
   const tags = [...new Set(s.readings.map(r => r.tag))]
+  const [add, setAdd] = useState<{ kind: MasterKind; rec: Rec } | null>(null)
+  const meter = n.kind === 'sayac' ? s.meters.find(m => m.tag === n.tag) : undefined, asset = s.assets.find(a => a.id === n.assetId)
+  const meters = s.meters.filter(m => m.siteId === flow.siteId || m === meter), assets = s.assets.filter(a => a === asset || a.siteId === flow.siteId && a.kind === n.kind)
   let calc: ReactNode = null
   if (n.kind === 'kaynak' && u && n.manualKg == null) calc = <>{num(q)} {f.unit} × {num(u.co2e)} = <b>{mass(q * u.co2e)}</b><small>{f.source}</small></>
   if (n.kind === 'sayac' && share && from) {
@@ -211,7 +216,11 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
   }
   return <><h2>{KIND[n.kind].label}</h2>
     <div className="form one">
-      <Text label="Ad" value={n.name} onChange={name => patch({ name })} />
+      {n.kind === 'sayac' && <><Select label="Sayaç" value={meter?.tag ?? ''} empty={n.tag ? `${n.tag}, ana veride yok` : 'Seçin'} options={meters.map(m => ({ value: m.tag, label: `${m.tag} ${m.name}` }))} onChange={tag => { const m = s.meters.find(x => x.tag === tag); if (m) patch({ tag, name: m.name, unit: m.unit }) }} />
+        <button type="button" className="linkish" onClick={() => setAdd({ kind: 'sayac', rec: meter ? records(s, 'sayac').find(r => r.id === meter.id)! : { id: '', tag: n.tag ?? '', name: n.name, siteId: flow.siteId, medium: '', unit: n.unit ?? 'kWh' } })}>{meter ? 'Sayaç kaydını aç' : 'Bu sayacı ana veriye ekle'}</button></>}
+      {(n.kind === 'hat' || n.kind === 'altyapi') && <><Select label="Ekipman" value={asset?.id ?? ''} empty="Ana veriye bağlı değil" options={assets.map(a => ({ value: a.id, label: `${a.code} ${a.name}` }))} onChange={v => { const a = s.assets.find(x => x.id === v); patch(a ? { assetId: a.id, name: a.name } : { assetId: undefined }) }} />
+        <button type="button" className="linkish" onClick={() => setAdd({ kind: 'ekipman', rec: asset ? records(s, 'ekipman').find(r => r.id === asset.id)! : { id: '', code: '', name: n.name, siteId: flow.siteId, kind: n.kind } })}>{asset ? 'Ekipman kaydını aç' : 'Bu adımı ana veriye ekle'}</button></>}
+      <Text label="Ad" value={n.name} disabled={!!asset} hint={asset && 'Ana veriden geliyor'} onChange={name => patch({ name })} />
       {!!icons.length && <div className="icons" role="group" aria-label="Simge">{icons.map(i => <button type="button" key={i} title={ICONS[i].label} aria-label={ICONS[i].label} aria-pressed={n.icon === i} onClick={() => patch({ icon: i })}><Ico name={i} /></button>)}</div>}
       {n.kind === 'kaynak' && <>
         <Select label="Yakıt ya da enerji" value={n.factorId ?? ''} onChange={factorId => patch({ factorId })} options={srcOptions} empty="Seçin" />
@@ -220,14 +229,15 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
         <Num label="Toplam emisyonu elle gir" nullable value={n.manualKg} unit="kg CO₂e" placeholder="Boşsa faktörle hesaplanır" onChange={manualKg => patch({ manualKg })} /></>}
       {n.kind === 'sayac' && <>
         <Segmented label="Okuma kaynağı" value={n.readingMode ?? 'elle'} onChange={readingMode => patch({ readingMode })} options={[{ value: 'elle', label: 'Elle gir' }, { value: 'okuma', label: 'MII / Excel okuması' }]} />
-        <Text label="Sayaç etiketi" value={n.tag ?? ''} onChange={tag => patch({ tag })} hint={n.readingMode === 'okuma' ? (tags.includes(n.tag ?? '') ? `${flow.year} okumalarının toplamı: ${num(res.reading[n.id] ?? 0)}` : `Bu etiketle okuma yok.${tags.length ? ` Var olanlar: ${tags.slice(0, 5).join(', ')}` : ''}`) : undefined} />
+        <Text label="Sayaç etiketi" value={n.tag ?? ''} disabled={!!meter} onChange={tag => patch({ tag })} hint={n.readingMode === 'okuma' ? (tags.includes(n.tag ?? '') ? `${flow.year} okumalarının toplamı: ${num(res.reading[n.id] ?? 0)}` : `Bu etiketle okuma yok.${tags.length ? ` Var olanlar: ${tags.slice(0, 5).join(', ')}` : ''}`) : undefined} />
         {n.readingMode !== 'okuma' && <Num label="Okuma" nullable value={n.reading} onChange={reading => patch({ reading })} />}
-        <Select label="Birim" value={n.unit ?? ''} onChange={unit => patch({ unit })} options={unitOpts} /></>}
+        {meter ? <p className="muted">Birim: {meter.unit}</p> : <Select label="Birim" value={n.unit ?? ''} onChange={unit => patch({ unit })} options={unitOpts} />}</>}
       {n.kind === 'altyapi' && <><Num label="Toplam çıktı" nullable value={n.outputTotal} onChange={outputTotal => patch({ outputTotal })} placeholder="İsteğe bağlı" hint="Çıkışların hepsinde sayaç yoksa girin; ölçülmeyen kısım sayaçsız dallara dağılır." /><Select label="Çıktı birimi" value={n.unit ?? ''} onChange={unit => patch({ unit })} options={unitOpts} empty="Seçin" /></>}
       {n.kind === 'hat' && <fieldset className="checks"><legend>Bu adımdan geçen ürünler</legend>{s.products.length ? s.products.map(p => <label key={p.id} className="check"><input type="checkbox" checked={n.productIds?.includes(p.id) ?? false} onChange={e => patch({ productIds: e.target.checked ? [...(n.productIds ?? []), p.id] : (n.productIds ?? []).filter(x => x !== p.id) })} />{p.name}</label>) : <p className="muted">Önce ürün ekleyin.</p>}<small>Emisyon, ürünlere {flow.year} üretim kütlesi oranında bölünür.</small></fieldset>}
     </div>
     {calc && <p className="calc">{calc}</p>}
     {n.kind === 'hat' && <p className="calc">Bu adımın payı <b>{mass(res.node[n.id].total)}</b></p>}
     <Notes items={res.issues.filter(i => i.nodeId === n.id)} />
-    <Button kind="danger" onClick={remove}>Adımı sil</Button></>
+    <Button kind="danger" onClick={remove}>Adımı sil</Button>
+    {add && <RecordForm kind={add.kind} value={add.rec} onSaved={r => { if (add.kind === 'ekipman') patch(r.kind === n.kind ? { assetId: r.id, name: String(r.name) } : {}); else patch({ tag: String(r.tag), unit: String(r.unit), name: String(r.name) }) }} onClose={() => setAdd(null)} />}</>
 }

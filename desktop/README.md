@@ -33,6 +33,16 @@ Kurulum dosyasını depoya eklemeyin, GitHub Releases'a yükleyin. Dosya imzası
 
 Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
 
+## Ana veri
+
+Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kayıtları* ekranındadır (`src/engine/master.ts`, `src/ui/pages/Master.tsx`). Emisyon faktörleri aynı menü grubundadır.
+
+- Malzemeye bir faktör bağlanır. Ürün ayak izi satırları ve faaliyet aktarımı malzeme koduyla bu faktörü bulur. Birimler çevrilemiyorsa (adet, kg) malzemeye dönüşüm girilir.
+- Malzemenin faktörü değişince ürün ayak izleri hemen değişir. Önceki faaliyet kayıtları kendi faktörünü korur.
+- Sayaç etiketi okumalarla birebir karşılaştırılır. Ana veride olmayan etiketler Sayaçlar sekmesinde listelenir.
+- Excel'den alma koda göre günceller ya da ekler, boş hücre var olan değeri silmez. SAP başlıkları (MATNR, MAKTX, MEINS, WERKS, LIFNR, ARBPL) kendiliğinden eşlenir.
+- Kullanımdaki kayıt silinmez.
+
 ## Dışarıdan veri
 
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, Boxes, Building2, ClipboardList, FileSpreadsheet, FileText, Gauge, Home, Leaf, Library, PanelLeft, Plug, Ship, X } from 'lucide-react'
+import { BarChart3, Boxes, Building2, ClipboardList, Database, FileSpreadsheet, FileText, Gauge, Home, Leaf, Library, PanelLeft, Plug, Ship, X } from 'lucide-react'
 import { dismiss, go, replaceState, uid, update, useApp, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { demoState, emptyState } from '../data/demo'
 import { Button, Num, Text } from './kit'
@@ -13,15 +13,17 @@ import { Products } from './pages/Products'
 import { Cbam } from './pages/Cbam'
 import { GriReport } from './pages/Gri'
 import { Factors } from './pages/Factors'
+import { Master } from './pages/Master'
 import { Org } from './pages/Org'
 
 const I = 18
 export const NAV: { group: string; items: { id: PageId; label: string; icon: ReactNode }[] }[] = [
   { group: '', items: [{ id: 'ana', label: 'Ana sayfa', icon: <Home size={I} /> }, { id: 'pano', label: 'Karbon panosu', icon: <BarChart3 size={I} /> }] },
+  { group: 'Ana veri', items: [{ id: 'anaveri', label: 'Ana veri kayıtları', icon: <Database size={I} /> }, { id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }] },
   { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
   { group: 'Ürün ve süreç', items: [{ id: 'akis', label: 'Enerji akışı', icon: <Gauge size={I} /> }, { id: 'urun', label: 'Ürün ayak izi', icon: <Boxes size={I} /> }] },
   { group: 'Raporlar', items: [{ id: 'gri', label: 'GRI raporu', icon: <FileText size={I} /> }, { id: 'cbam', label: 'CBAM', icon: <Ship size={I} /> }] },
-  { group: 'Ayarlar', items: [{ id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }, { id: 'kurulus', label: 'Kuruluş ve tesisler', icon: <Building2 size={I} /> }] },
+  { group: 'Ayarlar', items: [{ id: 'kurulus', label: 'Kuruluş ayarları', icon: <Building2 size={I} /> }] },
 ]
 
 export function App() {
@@ -35,7 +37,7 @@ function Shell() {
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   const page = {
     ana: <HomePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, baglanti: <Connections />, akis: <FlowPage id={route.id} />,
-    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors />, kurulus: <Org />,
+    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors />, anaveri: <Master id={route.id} />, kurulus: <Org />,
   }[route.page]
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>
     <header className="bar">

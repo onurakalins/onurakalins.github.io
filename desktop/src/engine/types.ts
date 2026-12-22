@@ -48,6 +48,21 @@ export interface Site {
   share: number
 }
 
+/* ---------- Ana veri ---------- */
+export interface Partner { id: string; code: string; name: string; country: string; contact?: string }
+export interface Material {
+  id: string; code: string; name: string
+  /** SAP temel ölçü birimi */
+  unit: string
+  /** Boşsa henüz seçilmedi */
+  factorId: string
+  /** Birimler çevrilemiyorsa: 1 malzeme birimi = kaç faktör birimi */
+  perUnit: number | null
+  partnerId?: string
+}
+export interface Meter { id: string; tag: string; name: string; siteId: string; medium?: string; unit: string }
+export interface Asset { id: string; code: string; name: string; siteId: string; kind: 'altyapi' | 'hat' }
+
 export type DataSource = 'elle' | 'excel' | 'api'
 export interface Activity {
   id: string
@@ -55,6 +70,8 @@ export interface Activity {
   /** YYYY-MM */
   period: string
   factorId: string
+  /** Aktarım malzeme koduyla eşlendiyse */
+  materialId?: string
   quantity: number
   source: DataSource
   ref?: string
@@ -85,9 +102,11 @@ export interface Company {
 export type StageKey = 'hammadde' | 'tasima' | 'uretim' | 'dagitim' | 'kullanim' | 'omursonu'
 export interface StageLine {
   id: string; stage: StageKey; name: string
-  /** Bir birim ürün için miktar */
+  /** Bir birim ürün için miktar; malzeme seçiliyse malzemenin biriminde */
   qty: number
   factorId: string
+  /** Seçiliyse faktör malzemeden gelir */
+  materialId?: string
 }
 export interface Product {
   id: string; sku: string; name: string
@@ -107,6 +126,8 @@ export type NodeKind = 'kaynak' | 'sayac' | 'altyapi' | 'hat'
 export interface FlowNode {
   id: string; kind: NodeKind; name: string; x: number; y: number
   icon?: string
+  /** Ana verideki ekipman (altyapı ve üretim adımı) */
+  assetId?: string
   /* kaynak */
   factorId?: string
   qtyMode?: 'elle' | 'faaliyet'
@@ -168,7 +189,7 @@ export interface Mapping {
   target: ImportTarget
   /** hedef alan -> kaynak sütun */
   fields: Record<string, string>
-  /** kaynak değer -> factorId / siteId / productId */
+  /** kaynak değer -> factorId ya da mat:malzemeId / siteId / productId */
   values: { factor: Record<string, string>; site: Record<string, string>; product: Record<string, string> }
   /** sütun yoksa sabit değerler */
   fixed: Record<string, string>
@@ -217,6 +238,10 @@ export interface AppState {
   demo: boolean
   company: Company
   sites: Site[]
+  materials: Material[]
+  meters: Meter[]
+  assets: Asset[]
+  partners: Partner[]
   customFactors: Factor[]
   factorOverrides: Record<string, Partial<Factor>>
   activities: Activity[]

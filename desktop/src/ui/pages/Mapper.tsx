@@ -4,7 +4,7 @@ import { applySync, changes, planSync, rowLimitHit, type SyncStatus } from '../.
 import type { Connection, DataSource, ImportTarget, Mapping } from '../../engine/types'
 import { nf, num, periodLabel, uid, update, useApp, useFactors } from '../../store'
 import { Button, Notes, Panel, Segmented } from '../kit'
-import { useFactorOptions } from './Activities'
+import { useSourceOptions } from './Activities'
 import { Options } from '../kit'
 
 export const TARGETS: { value: ImportTarget; label: string }[] = [{ value: 'faaliyet', label: 'Faaliyet verisi' }, { value: 'okuma', label: 'Sayaç okuması' }, { value: 'uretim', label: 'Üretim miktarı' }]
@@ -18,7 +18,7 @@ const ORDER: SyncStatus[] = ['silinecek', 'supheli', 'cakisma', 'guncel', 'yeni'
 /** conn verilirse kayıtlar eklenmez, bağlantının önceki kayıtlarıyla eşitlenir. */
 /** Kaynak sütunları → program alanları, kaynak değerler → faktör / tesis / ürün. */
 export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, name, conn }: { rows: RawRow[]; columns: string[]; mapping: Mapping; setMapping: (m: Mapping) => void; onDone?: (rows: number) => void; source: DataSource; name: string; conn?: Connection }) {
-  const s = useApp(), factors = useFactors(), options = useFactorOptions()
+  const s = useApp(), factors = useFactors(), options = useSourceOptions()
   const list = useMemo(() => [...factors.values()], [factors])
   const defs = FIELDS[m.target]
   const setField = (k: string, col: string) => {

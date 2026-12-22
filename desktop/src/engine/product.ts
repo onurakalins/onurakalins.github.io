@@ -1,5 +1,6 @@
 import { unitEmission } from './calc'
 import { computeFlow, flowByProduct } from './flow'
+import { resolveLine } from './master'
 import type { AppState, Factor, Product, StageKey } from './types'
 
 export const STAGES: { key: StageKey; label: string; gate: boolean }[] = [
@@ -24,9 +25,9 @@ export function computePcf(state: AppState, factors: Map<string, Factor>, p: Pro
   const stages = Object.fromEntries(STAGES.map(s => [s.key, 0])) as Record<StageKey, number>
   const items: PcfItem[] = [], warnings: string[] = []
   for (const l of p.lines) {
-    const f = factors.get(l.factorId)
-    if (!f) { warnings.push(`${l.name || 'Adsız satır'}: emisyon faktörü seçilmedi.`); continue }
-    const kg = l.qty * unitEmission(f, state.company.gwp).co2e
+    const r = resolveLine(state, factors, l), f = r.factor
+    if (!f) { warnings.push(r.error); continue }
+    const kg = l.qty * r.rate * unitEmission(f, state.company.gwp).co2e
     stages[l.stage] += kg
     items.push({ stage: l.stage, name: l.name, kg, origin: 'satir', factorId: f.id })
   }

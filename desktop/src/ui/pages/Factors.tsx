@@ -9,7 +9,7 @@ import { Button, Modal, Num, Page, Panel, ScopeTag, Segmented, Select, sourceLab
 export function Factors() {
   const s = useApp(), factors = useFactors()
   const [q, setQ] = useState(''), [scope, setScope] = useState(''), [only, setOnly] = useState(false), [edit, setEdit] = useState<Factor | null>(null)
-  const used = new Set(s.activities.map(a => a.factorId))
+  const used = new Set([...s.activities, ...s.materials, ...s.products.flatMap(p => p.lines)].map(a => a.factorId))
   const list = [...factors.values()].filter(f => (!scope || f.scope === +scope) && (!only || used.has(f.id)) && (!q || `${f.name} ${f.group} ${f.source}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))))
   const groups = [...new Set(list.map(f => f.group))]
   return <Page title="Emisyon faktörleri" sub="GRI standartları faktör değeri vermez, kaynağın açıklanmasını ister. Her satırın kaynağı rapora yazılır." actions={<Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit({ id: '', name: '', group: 'Kuruluşa özel', scope: 1, unit: 'kg', basis: { kind: 'direct', co2e: 0 }, source: '', year: s.company.year, verification: 'kullanici' })}>Faktör ekle</Button>}>
@@ -22,7 +22,7 @@ export function Factors() {
 function FactorForm({ value, onClose }: { value: Factor; onClose: () => void }) {
   const s = useApp(), [f, setF] = useState(value), set = (p: Partial<Factor>) => setF({ ...f, ...p })
   const custom = !f.id || s.customFactors.some(x => x.id === f.id), changed = !!s.factorOverrides[f.id], b = f.basis, u = unitEmission(f, s.company.gwp)
-  const inUse = s.activities.some(a => a.factorId === f.id) || s.products.some(p => p.lines.some(l => l.factorId === f.id)) || s.flows.some(x => x.nodes.some(n => n.factorId === f.id))
+  const inUse = s.materials.some(m => m.factorId === f.id) || s.activities.some(a => a.factorId === f.id) || s.products.some(p => p.lines.some(l => l.factorId === f.id)) || s.flows.some(x => x.nodes.some(n => n.factorId === f.id))
   const save = () => {
     const n: Factor = { ...f, id: f.id || uid(), verification: 'kullanici', s3cat: f.scope === 3 ? f.s3cat ?? 1 : undefined }
     if (n.basis.kind === 'fuel') n.energy = 'fuel'

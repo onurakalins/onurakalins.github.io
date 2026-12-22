@@ -99,7 +99,7 @@ export function useFactors() {
 }
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'faktor' | 'kurulus'
+export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }

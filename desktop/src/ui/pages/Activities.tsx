@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { computeRows, unitEmission } from '../../engine/calc'
+import { MAT } from '../../engine/master'
 import { exportTable } from '../../excel'
 import type { Activity } from '../../engine/types'
 import { nf, num, periodLabel, run, tons, uid, update, useApp, useFactors } from '../../store'
@@ -12,6 +13,12 @@ const SRC = { elle: 'Elle', excel: 'Excel', api: 'Bağlantı' }
 export function useFactorOptions() {
   const factors = useFactors()
   return useMemo(() => [...factors.values()].map(f => ({ value: f.id, label: `${f.name} (${f.unit})`, group: `Kapsam ${f.scope}: ${f.group}` })), [factors])
+}
+
+/** Ana verideki malzemeler önce, ardından faktör kütüphanesi */
+export function useSourceOptions() {
+  const s = useApp(), factors = useFactorOptions()
+  return useMemo(() => [...s.materials.map(m => ({ value: MAT + m.id, label: `${m.code} ${m.name} (${m.unit})`, group: 'Malzemeler' })), ...factors], [s.materials, factors])
 }
 
 export function Activities() {
@@ -37,7 +44,7 @@ export function Activities() {
     <Panel>{!rows.length ? <Empty title="Kayıt bulunamadı">{q || scope || site ? 'Filtreleri değiştirin.' : 'Kayıt ekleyin ya da Excel ile toplu aktarın.'}</Empty> : <>
       <table className="hover"><thead><tr><th>Dönem</th><th>Kaynak</th><th>Kapsam</th><th>Tesis</th><th className="r">Miktar</th><th>Birim</th><th className="r">t CO₂e</th><th>Giriş</th><th /></tr></thead>
         <tbody>{rows.slice(p * PAGE, (p + 1) * PAGE).map(r => <tr key={r.activity.id}>
-          <td>{periodLabel(r.activity.period)}</td><td><button type="button" className="linkish" onClick={() => setEdit(r.activity)}>{r.factor.name}</button>{r.activity.note && <small>{r.activity.note}</small>}</td>
+          <td>{periodLabel(r.activity.period)}</td><td><button type="button" className="linkish" onClick={() => setEdit(r.activity)}>{r.factor.name}</button>{r.activity.materialId && <small>{s.materials.find(m => m.id === r.activity.materialId)?.name}</small>}{r.activity.note && <small>{r.activity.note}</small>}</td>
           <td><ScopeTag scope={r.scope} /></td><td>{siteName(r.activity.siteId)}</td><td className="r">{nf(r.activity.quantity, r.activity.quantity < 100 ? 2 : 0)}</td><td>{r.factor.unit}</td><td className="r">{tons(r.kg)}</td><td>{SRC[r.activity.source]}</td>
           <td className="r"><Button kind="ghost" aria-label={`${r.factor.name} ${periodLabel(r.activity.period)} kaydını sil`} icon={<Trash2 size={15} />} onClick={() => update(x => ({ ...x, activities: x.activities.filter(a => a.id !== r.activity.id) }), 'Kayıt silindi')} /></td></tr>)}</tbody></table>
       {last > 0 && <div className="pager"><Button disabled={!p} onClick={() => setPage(p - 1)}>Önceki</Button><span>{p + 1} / {last + 1}</span><Button disabled={p === last} onClick={() => setPage(p + 1)}>Sonraki</Button></div>}</>}
@@ -55,7 +62,7 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
   const save = () => { update(x => ({ ...x, activities: a.id ? x.activities.map(o => o.id !== a.id ? o : owned(o, a) ? a : { ...a, conn: undefined, partial: undefined }) : [...x.activities, { ...a, id: uid() }] })); onClose() }
   return <Modal title={a.id ? 'Kaydı düzenle' : 'Kayıt ekle'} onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!valid} onClick={save}>Kaydet</Button></>}>
     <div className="form">
-      <Select label="Kaynak" span={2} value={a.factorId} onChange={factorId => set({ factorId, marketFactor: null })} options={options} />
+      <Select label="Kaynak" span={2} value={a.factorId} onChange={factorId => set({ factorId, materialId: undefined, marketFactor: null })} options={options} />
       <Text label="Dönem" type="month" value={a.period} onChange={period => set({ period })} />
       <Select label="Tesis" value={a.siteId} onChange={siteId => set({ siteId })} options={s.sites.map(x => ({ value: x.id, label: x.name }))} />
       <Num label="Miktar" value={a.quantity} unit={f?.unit} onChange={v => set({ quantity: v ?? 0 })} />

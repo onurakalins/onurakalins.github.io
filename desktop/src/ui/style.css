@@ -133,3 +133,4 @@ dialog { margin: auto; border: 0; border-radius: 16px; padding: 0; width: min(62
 small.miss, td.miss { color: var(--bad); }
 dialog details { margin-top: 14px; } dialog summary { cursor: pointer; font-weight: 600; } dialog h3 { margin: 18px 0 8px; }
 dialog[open] { display: flex; flex-direction: column; overflow: hidden; } dialog .body { overflow: auto; min-height: 0; }
+.page > .seg { justify-self: start; }

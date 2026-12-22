@@ -4,7 +4,7 @@ import { extrusionFlow } from './templates'
 export const emptyState = (): AppState => ({
   schema: 1, demo: false,
   company: { name: '', sector: '', address: '', country: 'Türkiye', contact: '', consolidation: 'operasyonel', gwp: 'AR6', year: 2026, baseYear: 2025, baseline: null, baseYearReason: '', target: null, revenueMTRY: 0, employees: 0 },
-  sites: [], customFactors: [], factorOverrides: {}, activities: [], products: [], flows: [], readings: [],
+  sites: [], materials: [], meters: [], assets: [], partners: [], customFactors: [], factorOverrides: {}, activities: [], products: [], flows: [], readings: [],
   cbam: { operator: '', regNo: '', installationSiteId: '', registryId: '', verifier: '', certPrice: 0, gridFactor: null, goods: [] },
   connections: [], mappings: [], batches: [], gri: { edition: '2025', notes: {} },
 })
@@ -58,20 +58,33 @@ export function demoState(): AppState {
       { id: 's-gebze', code: '1010', name: 'Gebze Ekstrüzyon', city: 'Kocaeli', country: 'Türkiye', address: 'Organize Sanayi Bölgesi, Gebze', unlocode: 'TRGEB', lat: '40.80', lon: '29.43', share: 100 },
       { id: 's-manisa', code: '1020', name: 'Manisa Boyahane', city: 'Manisa', country: 'Türkiye', address: 'Organize Sanayi Bölgesi, Manisa', lat: '38.61', lon: '27.38', share: 100 },
     ],
+    partners: [
+      { id: 't-dokum', code: '300010', name: 'Örnek Dökümhane A.Ş.', country: 'Türkiye' }, { id: 't-izabe', code: '300020', name: 'Örnek İzabe A.Ş.', country: 'Türkiye' }, { id: 't-ambalaj', code: '300035', name: 'Örnek Ambalaj Ltd.', country: 'Türkiye' },
+    ],
+    materials: [
+      { id: 'm1', code: '100101', name: 'İkincil alüminyum biyet', unit: 't', factorId: 'm-al-recycled', perUnit: null, partnerId: 't-dokum' }, { id: 'm2', code: '100102', name: 'Birincil alüminyum', unit: 't', factorId: 'm-al-primary', perUnit: null, partnerId: 't-izabe' },
+      { id: 'm3', code: '200301', name: 'Karton ambalaj', unit: 'kg', factorId: 'm-board', perUnit: null, partnerId: 't-ambalaj' },
+    ],
+    meters: ([['NG-FRN-01', 'Biyet fırını gaz', 'Doğal gaz', 'm³'], ['NG-YSL-01', 'Yaşlandırma gaz', 'Doğal gaz', 'm³'], ['EL-PRS-01', 'Pres elektrik', 'Elektrik', 'MWh'], ['EL-KMP-01', 'Kompresör elektrik', 'Elektrik', 'MWh'], ['EL-PKT-01', 'Paketleme elektrik', 'Elektrik', 'MWh'], ['HV-PRS-01', 'Hava, pres', 'Basınçlı hava', 'm³'], ['HV-PKT-01', 'Hava, paketleme', 'Basınçlı hava', 'm³']] as const)
+      .map(([tag, name, medium, unit]) => ({ id: `y-${tag}`, tag, name, siteId: 's-gebze', medium, unit })),
+    assets: [
+      { id: 'e-firin', code: 'FRN-01', name: 'Biyet ısıtma', siteId: 's-gebze', kind: 'hat' }, { id: 'e-pres', code: 'PRS-01', name: 'Ekstrüzyon presi', siteId: 's-gebze', kind: 'hat' }, { id: 'e-yas', code: 'YSL-01', name: 'Yaşlandırma', siteId: 's-gebze', kind: 'hat' },
+      { id: 'e-paket', code: 'PKT-01', name: 'Kesim ve paketleme', siteId: 's-gebze', kind: 'hat' }, { id: 'e-komp', code: 'KMP-01', name: 'Basınçlı hava', siteId: 's-gebze', kind: 'altyapi' },
+    ],
     activities, readings,
     products: [
       { id: 'p-profil', sku: 'PRF-6063-T5', name: 'Alüminyum profil 6063', unit: 't', massKg: 1000, siteId: 's-gebze', cn: '7604 29 10', production: { 2025: 5900, 2026: 5650 }, flowId: 'flow-ekstruzyon', lines: [
-        { id: 'l1', stage: 'hammadde', name: 'İkincil alüminyum biyet', qty: 0.74, factorId: 'm-al-recycled' },
-        { id: 'l2', stage: 'hammadde', name: 'Birincil alüminyum', qty: 0.31, factorId: 'm-al-primary' },
-        { id: 'l3', stage: 'hammadde', name: 'Karton ambalaj', qty: 0.012, factorId: 'm-board' },
+        { id: 'l1', stage: 'hammadde', name: 'İkincil alüminyum biyet', qty: 0.74, factorId: 'm-al-recycled', materialId: 'm1' },
+        { id: 'l2', stage: 'hammadde', name: 'Birincil alüminyum', qty: 0.31, factorId: 'm-al-primary', materialId: 'm2' },
+        { id: 'l3', stage: 'hammadde', name: 'Karton ambalaj', qty: 12, factorId: 'm-board', materialId: 'm3' },
         { id: 'l4', stage: 'tasima', name: 'Biyet nakliyesi, 620 km', qty: 651, factorId: 'f-hgv-up' },
         { id: 'l5', stage: 'dagitim', name: 'Müşteriye tır, 1.900 km', qty: 1900, factorId: 'f-hgv-down' },
         { id: 'l6', stage: 'omursonu', name: 'Metal geri dönüşüm', qty: 0.95, factorId: 'eol-metal' },
         { id: 'l7', stage: 'omursonu', name: 'Düzenli depolama', qty: 0.05, factorId: 'eol-landfill' },
       ] },
       { id: 'p-boru', sku: 'BRU-6060', name: 'Alüminyum boru 6060', unit: 't', massKg: 1000, siteId: 's-gebze', cn: '7608 20 81', production: { 2025: 1150, 2026: 1240 }, flowId: 'flow-ekstruzyon', lines: [
-        { id: 'l8', stage: 'hammadde', name: 'İkincil alüminyum biyet', qty: 0.6, factorId: 'm-al-recycled' },
-        { id: 'l9', stage: 'hammadde', name: 'Birincil alüminyum', qty: 0.46, factorId: 'm-al-primary' },
+        { id: 'l8', stage: 'hammadde', name: 'İkincil alüminyum biyet', qty: 0.6, factorId: 'm-al-recycled', materialId: 'm1' },
+        { id: 'l9', stage: 'hammadde', name: 'Birincil alüminyum', qty: 0.46, factorId: 'm-al-primary', materialId: 'm2' },
         { id: 'l10', stage: 'tasima', name: 'Biyet nakliyesi, 620 km', qty: 657, factorId: 'f-hgv-up' },
         { id: 'l11', stage: 'dagitim', name: 'Konteyner, 4.200 km', qty: 4200, factorId: 'f-sea-down' },
         { id: 'l12', stage: 'omursonu', name: 'Metal geri dönüşüm', qty: 1, factorId: 'eol-metal' },

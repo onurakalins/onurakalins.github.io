@@ -1,4 +1,5 @@
 import { convert, normUnit } from './units'
+import { codeKey, MAT, resolveMaterial } from './master'
 import type { Activity, AppState, DataSource, Factor, ImportTarget, Mapping, MeterReading } from './types'
 
 export type RawRow = Record<string, unknown>
@@ -124,15 +125,16 @@ export function suggestValues(rows: RawRow[], m: Mapping, state: AppState, facto
   const values = structuredClone(m.values)
   for (const v of distinct(rows, m.fields.factor)) if (!values.factor[v]) {
     const u = m.fields.unit ? rows.find(r => String(r[m.fields.factor] ?? '').trim() === v)?.[m.fields.unit] : null
-    const g = guessFactor(v, u ? normUnit(String(u)) : null, factors)
+    const mat = state.materials.find(x => codeKey(x.code) === codeKey(v)) ?? state.materials.find(x => fold(x.name) === fold(v))
+    const g = mat ? MAT + mat.id : guessFactor(v, u ? normUnit(String(u)) : null, factors)
     if (g) values.factor[v] = g
   }
   for (const v of distinct(rows, m.fields.site)) if (!values.site[v]) {
-    const s = state.sites.find(s => fold(s.code) === fold(v) || fold(s.name) === fold(v)) ?? state.sites.find(s => fold(v).length > 2 && fold(s.name).includes(fold(v)))
+    const s = state.sites.find(s => codeKey(s.code) === codeKey(v) || fold(s.name) === fold(v)) ?? state.sites.find(s => fold(v).length > 2 && fold(s.name).includes(fold(v)))
     if (s) values.site[v] = s.id
   }
   for (const v of distinct(rows, m.fields.product)) if (!values.product[v]) {
-    const p = state.products.find(p => fold(p.sku) === fold(v) || fold(p.name) === fold(v))
+    const p = state.products.find(p => codeKey(p.sku) === codeKey(v) || fold(p.name) === fold(v))
     if (p) values.product[v] = p.id
   }
   return values
@@ -156,7 +158,8 @@ const actKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'quantity' 
   [a.siteId, a.period, a.factorId, a.quantity.toPrecision(10), a.ref ?? ''].join('|')
 
 export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: Map<string, Factor>): Parsed[] {
-  const seenA = new Set(state.activities.map(actKey))
+  // Malzemesi belli olmayan eski kayıt, aynı miktardaki malzemeli satırla aynı sayılır; iki ayrı malzeme sayılmaz
+  const seenA = new Set(state.activities.flatMap(a => [`${actKey(a)}|${a.materialId ?? ''}`, `${actKey(a)}|*`]))
   const seenR = new Set(state.readings.map(r => `${r.tag}|${r.period}`))
   // Günlük veride aynı ay birçok kez gelir; satırı tekrar yapan aynı tarihtir, aynı ay değil
   const inFile = new Set<string>()
@@ -188,25 +191,27 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
       return { row, status: 'ok', production: { productId, year: period.slice(0, 4), qty } }
     }
     const fv = String(get(r, 'factor') ?? '').trim()
-    const factorId = m.fields.factor ? m.values.factor[fv] : fv
-    if (factorId === SKIP) return { row, status: 'tekrar', message: `${fv}: aktarma` }
-    const f = factors.get(factorId)
+    const picked = m.fields.factor ? m.values.factor[fv] : fv
+    if (picked === SKIP) return { row, status: 'tekrar', message: `${fv}: aktarma` }
+    const mat = picked?.startsWith(MAT) ? state.materials.find(x => MAT + x.id === picked) : undefined, res = mat && resolveMaterial(mat, factors)
+    if (res?.error) return bad(res.error)
+    const f = res?.factor ?? factors.get(picked), factorId = f?.id ?? ''
     if (!f) return bad(`Emisyon faktörü eşlenmedi: "${fv}"`)
     const sv = String(get(r, 'site') ?? '').trim()
     const siteId = m.fields.site ? m.values.site[sv] : sv
     if (siteId === SKIP) return { row, status: 'tekrar', message: `${sv}: aktarma` }
     if (!state.sites.some(s => s.id === siteId)) return bad(`Tesis eşlenmedi: "${sv}"`)
     const uv = String(get(r, 'unit') ?? '').trim()
-    let quantity = qty
+    let quantity = mat && !uv ? qty * res!.rate! : qty
     if (uv) {
-      const c = convert(qty, uv, f.unit)
+      const own = mat && convert(qty, uv, mat.unit), c = convert(qty, uv, f.unit) ?? (own != null ? own * res!.rate! : null)
       if (c == null) return bad(`${uv} birimi ${f.name} için ${f.unit} birimine çevrilemiyor`)
       quantity = c
     }
-    const activity = { siteId, period, factorId, quantity, ref: String(get(r, 'ref') ?? '').trim() || undefined, note: String(get(r, 'note') ?? '').trim() || undefined }
-    const key = actKey(activity)
-    if (twice(`${key}|${stamp}`)) return { row, status: 'tekrar', dup: true, message: 'Aynı satır ikinci kez geçiyor', activity }
-    if (seenA.has(key)) return { row, status: 'tekrar', message: 'Aynı kayıt zaten var', activity }
+    const activity = { siteId, period, factorId, ...(mat && { materialId: mat.id }), quantity, ref: String(get(r, 'ref') ?? '').trim() || undefined, note: String(get(r, 'note') ?? '').trim() || undefined }
+    const key = actKey(activity), mk = mat?.id ?? ''
+    if (twice(`${key}|${mk}|${stamp}`)) return { row, status: 'tekrar', dup: true, message: 'Aynı satır ikinci kez geçiyor', activity }
+    if (seenA.has(`${key}|${mk || '*'}`) || seenA.has(`${key}|`)) return { row, status: 'tekrar', message: 'Aynı kayıt zaten var', activity }
     return { row, status: 'ok', activity }
   })
 }

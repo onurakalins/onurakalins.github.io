@@ -4,6 +4,7 @@ import { computeRows, sumRows } from '../../engine/calc'
 import { needsYou } from '../../scheduler'
 import { computeCbam } from '../../engine/cbam'
 import { computeFlow } from '../../engine/flow'
+import { KINDS, records } from '../../engine/master'
 import { computePcf } from '../../engine/product'
 import { go, monthName, nf, num, pct, tons, useApp, useFactors, type PageId } from '../../store'
 import { YearRings } from '../charts'
@@ -35,6 +36,7 @@ export function HomePage() {
   const product = s.products[0], pcf = product && computePcf(s, factors, product, year)
   const cbam = useMemo(() => computeCbam(s, factors, year), [s, factors, year])
   const unverified = new Set(s.activities.map(a => a.factorId).filter(id => factors.get(id)?.verification === 'ikincil')).size
+  const bare = s.materials.filter(m => !factors.has(m.factorId)).length
   const missing = 12 - d.count, attention = needsYou(s.connections)
 
   return <div className="home">
@@ -63,13 +65,14 @@ export function HomePage() {
       <Tile page="faaliyet" title="Faaliyet verileri" sub="Yakıt, elektrik, malzeme, taşıma" value={nf(s.activities.filter(a => a.period.startsWith(String(year))).length)} unit={`kayıt, ${year}`} />
       <Tile page="aktarim" title="Excel aktarımı" sub="Dosyayı yükleyin, sütunları eşleyin" value={nf(s.batches.length)} unit="aktarım" />
       <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit={attention ? `bağlantı, ${attention} tanesi sizi bekliyor` : 'bağlantı'} />
+      <Tile page="anaveri" title="Ana veri kayıtları" sub="Tesis, ürün, malzeme, sayaç, ekipman, tedarikçi" value={nf(KINDS.reduce((a, k) => a + records(s, k).length, 0))} unit={bare ? `kayıt, ${bare} malzemenin faktörü eksik` : 'kayıt'} />
       <Tile page="faktor" title="Emisyon faktörleri" sub="IPCC, DEFRA ve kendi değerleriniz" value={nf(unverified)} unit="kullanılan faktör doğrulanmalı" />
     </div>
     <h2>Raporlama</h2>
     <div className="tiles">
       <Tile page="pano" title="Karbon panosu" sub="Sankey, aylık seyir, kapsamlar" wide><ScopeBar v={[d.t.s1, d.t.s2, d.t.s3]} /></Tile>
       <Tile page="gri" title="GRI raporu" sub="GRI 102 ve 103, ya da 305 ve 302" value={String(year)} unit="raporlama yılı" />
-      <Tile page="kurulus" title="Kuruluş ve tesisler" sub="Sınırlar, temel yıl, hedef, yedek" value={nf(s.sites.length)} unit="tesis" />
+      <Tile page="kurulus" title="Kuruluş ayarları" sub="Hesap sınırı, hedef, yedek" value={String(s.company.baseYear)} unit="temel yıl" />
     </div>
   </div>
 }

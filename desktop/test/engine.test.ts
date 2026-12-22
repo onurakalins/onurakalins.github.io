@@ -4,6 +4,7 @@ import { demoState, emptyState } from '../src/data/demo'
 import { fullyMetered } from '../src/data/templates'
 import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
 import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
+import { applyMaster, guessColumns, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage } from '../src/engine/master'
 import { computePcf } from '../src/engine/product'
 import { applySync, buildUrl, changes, decideAuto, DEFAULT_SCHEDULE, isDue, lastSlot, nextSlot, planSync } from '../src/engine/sync'
 import type { AppState, Connection, Schedule } from '../src/engine/types'
@@ -239,5 +240,81 @@ describe('otomatik çekme', () => {
     const a = auto(base(), [row('2026-11-01', 100), row('2026-11-01', 40, 'G2')]) as AppState
     const items = planSync(a, parseRows([row('2026-11-01', 10)], conn.mapping!, a, F), 'c1', 'okuma', now, true)
     expect(changes(items)).toBe(2); expect(vals(applySync(a, items, conn, 'okuma', id))).toEqual([['G1', '2026-11', 10]])
+  })
+})
+
+describe('ana veri', () => {
+  let n = 0
+  const id = () => `yeni${++n}`, D = demoState(), profil = D.products[0]
+  const imp = (st: AppState, k: Parameters<typeof planMaster>[2], rows: Record<string, unknown>[]) => planMaster(st, F, k, rows, guessColumns(k, Object.keys(rows[0])))
+  it('malzemeye bağlı satır, faktörü doğrudan seçilmiş satırla aynı sonucu verir', () => {
+    const plain = { ...profil, lines: profil.lines.map(l => ({ ...l, materialId: undefined, qty: l.materialId === 'm3' ? 0.012 : l.qty })) }
+    expect(computePcf(D, F, profil, 2026).gate).toBeCloseTo(computePcf(D, F, plain, 2026).gate, 8)
+  })
+  it('birim dönüşümü: adet başına kg, eksikse uyarır', () => {
+    const st = (perUnit: number | null): AppState => ({ ...D, materials: [{ id: 'k', code: '9', name: 'Kutu', unit: 'adet', factorId: 'm-board', perUnit }] })
+    const p = { ...profil, flowId: undefined, lines: [{ id: 'x', stage: 'hammadde' as const, name: 'Kutu', qty: 10, factorId: '', materialId: 'k' }] }
+    expect(computePcf(st(0.0004), F, p, 2026).stages.hammadde).toBeCloseTo(10 * 0.0004 * unitEmission(F.get('m-board')!, 'AR6').co2e)
+    const r = computePcf(st(null), F, p, 2026)
+    expect(r.stages.hammadde).toBe(0); expect(r.warnings.join()).toMatch(/birim dönüşümü/)
+  })
+  it('malzeme faktörü değişince ayak izi değişir', () => {
+    const s2 = saveRecord(D, 'malzeme', { ...records(D, 'malzeme')[0], factorId: 'm-al-primary' })
+    expect(computePcf(s2, F, profil, 2026).gate).toBeGreaterThan(computePcf(D, F, profil, 2026).gate)
+  })
+  it('SAP listesi: baştaki sıfırlar, birim, tesis, hatalı satırlar', () => {
+    const plan = imp(D, 'malzeme', [{ MATNR: '000000000000100101', MAKTX: 'İkincil biyet', MEINS: 'TO', LIFNR: '' }, { MATNR: '000000000000000400', MAKTX: 'Boya', MEINS: 'KG', LIFNR: '300020' }, { MATNR: '400', MAKTX: 'Boya', MEINS: 'KG', LIFNR: '' }, { MATNR: '401', MAKTX: 'X', MEINS: 'ZZZ', LIFNR: '' }, { MATNR: '402', MAKTX: 'Y', MEINS: 'KG', LIFNR: 'yanlış' }])
+    expect(plan.map(p => p.status)).toEqual(['guncel', 'yeni', 'hata', 'hata', 'hata'])
+    const s2 = applyMaster(D, 'malzeme', plan, id)
+    expect(s2.materials).toHaveLength(4)
+    expect(s2.materials[0]).toMatchObject({ id: 'm1', code: '100101', name: 'İkincil biyet', factorId: 'm-al-recycled', partnerId: 't-dokum' })
+    expect(s2.materials[3]).toMatchObject({ code: '400', name: 'Boya', partnerId: 't-izabe', factorId: '' })
+  })
+  it('ürün listesi: kütle birimden çıkar, çıkmıyorsa ister, geçmişi korur', () => {
+    const plan = imp(D, 'urun', [{ MATNR: 'A1', MAKTX: 'Kg ürün', MEINS: 'KG', WERKS: '1010' }, { MATNR: 'A2', MAKTX: 'Adet ürün', MEINS: 'ST', WERKS: '1010' }, { MATNR: 'PRF-6063-T5', MAKTX: 'Yeni ad', MEINS: '', WERKS: '' }])
+    expect(plan.map(p => p.status)).toEqual(['yeni', 'hata', 'guncel'])
+    const s2 = applyMaster(D, 'urun', plan, id)
+    expect(s2.products[0]).toMatchObject({ name: 'Yeni ad', massKg: 1000, production: profil.production }); expect(s2.products.at(-1)).toMatchObject({ massKg: 1, siteId: 's-gebze' })
+  })
+  it('dışa aktarılan liste geri alınınca hiçbir şey değişmez', () => {
+    const rows = [{ 'Malzeme kodu': '100101', 'Ad': 'İkincil alüminyum biyet', 'Birim': 't', 'Emisyon faktörü': F.get('m-al-recycled')!.name, 'Birim dönüşümü': '', 'Tedarikçi': '300010' }]
+    expect(imp(D, 'malzeme', rows)[0].status).toBe('ayni')
+  })
+  it('belirsiz sayı ve tanınmayan tesis reddedilir', () => {
+    expect(imp(D, 'urun', [{ Kod: 'B', Ad: 'B', Birim: 'adet', 'Birim kütlesi': '1.234', Tesis: '1010' }])[0].message).toMatch(/iki türlü/)
+    expect(imp(D, 'ekipman', [{ ARBPL: 'X', KTEXT: 'X', WERKS: '9999' }])[0].message).toMatch(/ana veride yok/)
+  })
+  it('kod çakışması, kullanım ve kilit', () => {
+    const y = records(D, 'sayac')[0]
+    expect(problem(D, 'malzeme', { id: '', code: '0100101', name: 'x', unit: 'kg' })).toMatch(/zaten kullanılıyor/)
+    expect(usage(D, 'sayac', y)).toEqual(['1 akış adımı', '11 okuma']); expect(problem(D, 'sayac', { ...y, tag: 'BAŞKA' })).toMatch(/değişmez/)
+    expect(problem(D, 'ekipman', { ...records(D, 'ekipman')[0], kind: 'altyapi' })).toMatch(/türü değişmez/)
+  })
+  it('ekipman adı ve sayaç birimi akışa yansır', () => {
+    const s2 = saveRecord(saveRecord(D, 'ekipman', { ...records(D, 'ekipman')[1], name: 'Pres 2' }), 'sayac', { ...records(D, 'sayac')[2], unit: 'kWh' })
+    expect(s2.flows[0].nodes.find(x => x.assetId === 'e-pres')!.name).toBe('Pres 2'); expect(s2.flows[0].nodes.find(x => x.tag === 'EL-PRS-01')!.unit).toBe('kWh')
+  })
+  it('kayıtsız sayaç etiketleri bulunur', () => {
+    expect(unregisteredMeters(D)).toEqual([])
+    expect(unregisteredMeters(removeRecord(D, 'sayac', 'y-NG-FRN-01'))).toMatchObject([{ tag: 'NG-FRN-01', name: 'Biyet fırını gaz', unit: 'm³', sure: true }])
+  })
+  it('faaliyet aktarımında malzeme kodu kendiliğinden eşlenir ve birim çevrilir', () => {
+    const rows = [{ BUDAT: '01.12.2026', MATNR: '000000000000200301', MENGE: 500, MEINS: 'KG', WERKS: '1010' }, { BUDAT: '01.12.2026', MATNR: '100101', MENGE: 2, MEINS: '', WERKS: '1010' }]
+    const base = { ...emptyMapping('faaliyet'), fields: guessFields(Object.keys(rows[0]), 'faaliyet') }, m = { ...base, values: suggestValues(rows, base, D, FACTORS) }
+    const r = parseRows(rows, m, D, F)
+    expect(r.map(x => x.status)).toEqual(['ok', 'ok'])
+    expect(r[0].activity).toMatchObject({ factorId: 'm-board', materialId: 'm3', quantity: 0.5 }); expect(r[1].activity).toMatchObject({ materialId: 'm1', quantity: 2 })
+    // Aynı dosya ikinci kez: tekrar; malzemesiz eski kayıt da tekrar sayılır
+    const s2 = applyParsed(D, r, 'a', 'excel', 'faaliyet', id)
+    expect(parseRows(rows, m, s2, F).every(x => x.status === 'tekrar')).toBe(true)
+    expect(parseRows(rows, m, { ...s2, activities: s2.activities.map(a => ({ ...a, materialId: undefined })) }, F).every(x => x.status === 'tekrar')).toBe(true)
+  })
+  it('aynı faktörlü iki malzeme aynı miktarda gelirse ikisi de alınır', () => {
+    const st: AppState = { ...D, materials: [...D.materials, { id: 'mx', code: '555', name: 'Hurda biyet', unit: 't', factorId: 'm-al-recycled', perUnit: null }] }
+    const rows = [{ BUDAT: '01.12.2026', MATNR: '100101', MENGE: 2, WERKS: '1010' }, { BUDAT: '01.12.2026', MATNR: '555', MENGE: 2, WERKS: '1010' }]
+    const base = { ...emptyMapping('faaliyet'), fields: guessFields(Object.keys(rows[0]), 'faaliyet') }
+    const r = parseRows(rows, { ...base, values: suggestValues(rows, base, st, FACTORS) }, st, F)
+    expect(r.map(x => x.status)).toEqual(['ok', 'ok'])
+    expect(planSync(st, r, 'c', 'faaliyet', new Date(2027, 0, 5), false)).toMatchObject([{ value: 4 }])
   })
 })

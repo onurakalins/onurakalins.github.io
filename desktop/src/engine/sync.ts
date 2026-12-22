@@ -90,7 +90,7 @@ export function planSync(state: AppState, parsed: Parsed[], connId: string, targ
     if (p.dup || !(p.activity || p.reading)) continue
     const key = p.activity ? aKey(p.activity) : rKey(p.reading!), v = p.activity ? p.activity.quantity : p.reading!.value, period = (p.activity ?? p.reading)!.period
     const g = groups.get(key)
-    if (g) g.value += v
+    if (g) { g.value += v; if (g.activity?.materialId && g.activity.materialId !== p.activity?.materialId) g.activity = { ...g.activity, materialId: undefined } }
     else groups.set(key, { status: 'yeni', period, value: v, partial: period >= cur, activity: p.activity, reading: p.reading })
   }
   const acts = target === 'faaliyet' ? state.activities : [], reads = target === 'okuma' ? state.readings : []
