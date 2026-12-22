@@ -47,6 +47,7 @@ Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yapra
 - Türkiye elektriği: [ETKB bilgi formu](https://enerji.gov.tr/evced-cevre-ve-iklim-elektrik-uretim-tuketim-emisyon-faktorleri), 2024 yılı. Dağıtım 0,462, iletim 0,433 t CO₂e/MWh.
 - Satın alınan ısı: %90 verimli doğal gaz kazanından türetildi, programda "Doğrulanmalı" görünür. Tedarikçinizin değerini girin.
 - CBAM: (AB) 2025/2547 sayılı Uygulama Tüzüğü'nün yöntemi. Çıktı bir özettir, Komisyon'un resmi rapor şablonunun ve doğrulayıcı raporunun yerine geçmez.
+- CBAM raporu İngilizce ve Türkçe alınır. Metinler `src/engine/cbamText.ts` içindedir. Mal, rota ve öncül adlarının İngilizcesini kullanıcı girer.
 - CBAM varsayılan değerleri programda yoktur, kullanıcı kaynağından girer.
 
 Resmi bir raporda kullanmadan önce faktörleri *Emisyon faktörleri* ekranında kendi kaynağınızla karşılaştırın.

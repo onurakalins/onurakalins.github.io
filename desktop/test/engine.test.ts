@@ -5,6 +5,7 @@ import { fullyMetered } from '../src/data/templates'
 import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
 import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
 import { computePcf } from '../src/engine/product'
+import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
 import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
 import { convert } from '../src/engine/units'
@@ -142,4 +143,28 @@ describe('içe aktarma', () => {
   })
   it('faktör tahmini birimi dikkate alır', () => expect(guessFactor('LPG', 'L', FACTORS)).not.toBe('lpg-kg'))
   it('JSON satırları', () => { expect(rowsFromJson({ d: { results: [{ a: 1 }] } })).toEqual([{ a: 1 }]); expect(rowsFromJson({ d: { results: [{ a: 1 }] } }, 'd.results')).toHaveLength(1) })
+})
+
+describe('İngilizce CBAM raporu', () => {
+  const words = (x: unknown): string => typeof x === 'string' ? x : Array.isArray(x) ? x.map(words).join(' | ') : typeof x === 'function' ? words([x('1'), x(null)]) : x && typeof x === 'object' ? words(Object.values(x)) : ''
+  it('kullanıcı verisi dışında Türkçe metin kalmaz ve sayılar aynıdır', () => {
+    expect(words(TEXT.en)).not.toMatch(/[ğışçöüİĞŞÇÖÜ]/)
+    expect(Object.keys(TEXT.en)).toEqual(Object.keys(TEXT.tr))
+    const s = demoState(), tr = computeCbam(s, F, 2026), en = computeCbam(s, F, 2026, 'en')
+    expect(en[0].seeRelevant).toBe(tr[0].seeRelevant)
+    expect(en[0].productName).toBe('Aluminium profile 6063')
+    expect(en.flatMap(r => r.warnings).join()).not.toMatch(/[ğışçöüİĞŞÇÖÜ]/)
+    const numbers = (l: 'tr' | 'en') => cbamSheets(s, l === 'tr' ? tr : en, l).map(x => x.rows.map(r => r.filter(c => typeof c === 'number')))
+    expect(numbers('en')).toEqual(numbers('tr'))
+  })
+  it('bütün uyarıların İngilizcesi vardır', () => {
+    const s = demoState(), g = s.cbam.goods[0]
+    s.cbam.goods = [{ ...g, id: 'a', productId: 'yok', cn: '' }, { ...g, id: 'b', cn: '7208 10' }, { ...g, id: 'c', cn: '9999' }]
+    for (const y of [2025, 2026]) { const w = computeCbam(s, F, y, 'en').flatMap(r => r.warnings); expect(w.length).toBe(computeCbam(s, F, y).flatMap(r => r.warnings).length); expect(w.join()).not.toMatch(/[ğışçöüİĞŞÇÖÜ]/) }
+  })
+  it('çevrilmeyen alanlar bildirilir', () => {
+    const s = demoState(); expect(untranslated(s)).toEqual([])
+    s.cbam.goods[0].nameEn = ' '; delete s.cbam.goods[0].precursors[0].nameEn
+    expect(untranslated(s)).toHaveLength(2)
+  })
 })

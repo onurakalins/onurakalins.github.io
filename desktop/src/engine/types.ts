@@ -135,6 +135,8 @@ export interface Precursor {
   seeDirect: number; seeIndirect: number
   basis: 'gercek' | 'varsayilan'
   installation?: string
+  /** AB'ye giden İngilizce raporda kullanılır */
+  nameEn?: string
 }
 export interface CbamGood {
   id: string; productId: string; cn: string; sector: CbamSector; route: string
@@ -144,6 +146,8 @@ export interface CbamGood {
   defaultValue: number | null
   benchmark: number | null
   carbonPricePaid: number
+  /** AB'ye giden İngilizce raporda kullanılır */
+  nameEn?: string; routeEn?: string
 }
 export interface CbamState {
   operator: string; regNo: string; installationSiteId: string

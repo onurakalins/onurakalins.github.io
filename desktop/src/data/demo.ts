@@ -79,9 +79,9 @@ export function demoState(): AppState {
     ],
     flows: [extrusionFlow(2026, 's-gebze')],
     cbam: { operator: 'Örnek Alüminyum A.Ş.', regNo: '', installationSiteId: 's-gebze', registryId: '', verifier: '', certPrice: 0, gridFactor: null, goods: [
-      { id: 'g1', productId: 'p-profil', cn: '7604 29 10', sector: 'aluminyum', route: 'Ekstrüzyon', exportedT: 2100, defaultValue: null, benchmark: null, carbonPricePaid: 0, precursors: [
-        { id: 'pr1', name: 'İşlenmemiş alüminyum, ikincil', cn: '7601 20', country: 'TR', ratio: 0.74, seeDirect: 0.35, seeIndirect: 0.12, basis: 'gercek', installation: 'Örnek dökümhane' },
-        { id: 'pr2', name: 'İşlenmemiş alüminyum, birincil', cn: '7601 10 00', country: 'TR', ratio: 0.31, seeDirect: 1.9, seeIndirect: 6.2, basis: 'gercek', installation: 'Örnek izabe tesisi' },
+      { id: 'g1', productId: 'p-profil', cn: '7604 29 10', sector: 'aluminyum', route: 'Ekstrüzyon', nameEn: 'Aluminium profile 6063', routeEn: 'Extrusion', exportedT: 2100, defaultValue: null, benchmark: null, carbonPricePaid: 0, precursors: [
+        { id: 'pr1', name: 'İşlenmemiş alüminyum, ikincil', nameEn: 'Unwrought aluminium, secondary', cn: '7601 20', country: 'TR', ratio: 0.74, seeDirect: 0.35, seeIndirect: 0.12, basis: 'gercek', installation: 'Örnek dökümhane' },
+        { id: 'pr2', name: 'İşlenmemiş alüminyum, birincil', nameEn: 'Unwrought aluminium, primary', cn: '7601 10 00', country: 'TR', ratio: 0.31, seeDirect: 1.9, seeIndirect: 6.2, basis: 'gercek', installation: 'Örnek izabe tesisi' },
       ] },
     ] },
     connections: [{ id: 'c-mii', name: 'MII enerji sayaçları', type: 'mii', url: 'http://mii-sunucu:50000', queryTemplate: 'Enerji/Sorgu/SayacAylik', params: '', auth: 'basic', username: '' }],
