@@ -1,0 +1,73 @@
+import { useMemo } from 'react'
+import { applyParsed, detectDecimal, distinct, FIELDS, guessFields, parseRows, suggestValues, type RawRow } from '../../engine/importer'
+import type { DataSource, ImportTarget, Mapping } from '../../engine/types'
+import { nf, num, periodLabel, uid, update, useApp, useFactors } from '../../store'
+import { Button, Notes, Panel, Segmented } from '../kit'
+import { useFactorOptions } from './Activities'
+import { Options } from '../kit'
+
+export const TARGETS: { value: ImportTarget; label: string }[] = [{ value: 'faaliyet', label: 'Faaliyet verisi' }, { value: 'okuma', label: 'Sayaç okuması' }, { value: 'uretim', label: 'Üretim miktarı' }]
+
+/** Kaynak sütunları → program alanları, kaynak değerler → faktör / tesis / ürün. */
+export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, name }: { rows: RawRow[]; columns: string[]; mapping: Mapping; setMapping: (m: Mapping) => void; onDone?: (rows: number) => void; source: DataSource; name: string }) {
+  const s = useApp(), factors = useFactors(), options = useFactorOptions()
+  const list = useMemo(() => [...factors.values()], [factors])
+  const defs = FIELDS[m.target]
+  const setField = (k: string, col: string) => {
+    const fields = { ...m.fields }; if (col) fields[k] = col; else delete fields[k]
+    const n = { ...m, fields }
+    setMapping({ ...n, values: suggestValues(rows, n, s, list) })
+  }
+  const setTarget = (target: ImportTarget) => { const n = { ...m, target, fields: guessFields(columns, target) }; setMapping({ ...n, values: suggestValues(rows, n, s, list) }) }
+  const setValue = (kind: 'factor' | 'site' | 'product', v: string, id: string) => setMapping({ ...m, values: { ...m.values, [kind]: { ...m.values[kind], [v]: id } } })
+  const setFixed = (k: string, v: string) => setMapping({ ...m, fixed: { ...m.fixed, [k]: v } })
+
+  const siteOpts = s.sites.map(x => ({ value: x.id, label: `${x.code} ${x.name}` })), prodOpts = s.products.map(p => ({ value: p.id, label: `${p.sku} ${p.name}` }))
+  const pickers = ([['factor', options], ['site', siteOpts], ['product', prodOpts]] as const).filter(([k]) => defs.some(d => d.key === k))
+  const qtyCol = m.fields.quantity
+  const ambiguous = m.decimal === 'auto' && !!qtyCol && detectDecimal(rows.map(r => r[qtyCol])) === null
+  const missing = defs.filter(d => d.required && !m.fields[d.key] && !m.fixed[d.key])
+  const parsed = useMemo(() => missing.length ? [] : parseRows(rows, m, s, factors), [rows, m, s, factors, missing.length])
+  const ok = parsed.filter(p => p.status === 'ok').length, dup = parsed.filter(p => p.status === 'tekrar').length, bad = parsed.filter(p => p.status === 'hata')
+  const reasons = [...bad.reduce((a, p) => a.set(p.message!, (a.get(p.message!) ?? 0) + 1), new Map<string, number>())].slice(0, 6)
+  const importNow = () => {
+    update(x => applyParsed(x, parsed, name, source, m.target, uid), `${nf(ok)} satır aktarıldı`)
+    onDone?.(ok)
+  }
+  return <>
+    <Panel title="Sütunları eşleyin" sub={`${nf(rows.length)} satır, ${columns.length} sütun bulundu`} actions={<Segmented label="Veri türü" value={m.target} onChange={setTarget} options={TARGETS} />}>
+      <div className="maprows">{defs.map(d => <div key={d.key} className={d.required && !m.fields[d.key] && !m.fixed[d.key] ? 'todo' : ''}>
+        <label htmlFor={`m-${d.key}`}>{d.label}{d.required && <abbr title="Zorunlu">*</abbr>}{d.hint && <small>{d.hint}</small>}</label>
+        <select id={`m-${d.key}`} value={m.fields[d.key] ?? ''} onChange={e => setField(d.key, e.target.value)}><option value="">{d.required ? 'Sütun seçin' : 'Yok'}</option>{columns.map(c => <option key={c}>{c}</option>)}</select>
+        {!m.fields[d.key] && (d.key === 'site' || d.key === 'factor' || d.key === 'product') ? <select aria-label={`${d.label}, tüm satırlar için`} value={m.fixed[d.key] ?? ''} onChange={e => setFixed(d.key, e.target.value)}><option value="">ya da tüm satırlar için seçin</option><Options options={d.key === 'site' ? siteOpts : d.key === 'factor' ? options : prodOpts} /></select>
+          : <span className="sample">{m.fields[d.key] && rows.slice(0, 3).map(r => r[m.fields[d.key]]).map(v => v instanceof Date ? v.toLocaleDateString('tr-TR') : String(v ?? '')).join(', ')}</span>}
+      </div>)}
+        <div className={ambiguous ? 'todo' : ''}><label htmlFor="m-dec">Ondalık ayracı</label>
+          <select id="m-dec" value={m.decimal} onChange={e => setMapping({ ...m, decimal: e.target.value as Mapping['decimal'] })}><option value="auto">Otomatik algıla</option><option value=",">Virgül: 1.234,56</option><option value=".">Nokta: 1,234.56</option></select>
+          <span className="sample">{ambiguous && 'Sayılar iki türlü de okunabiliyor. Lütfen seçin.'}</span></div>
+      </div>
+    </Panel>
+    {pickers.map(([kind, opts]) => {
+      const vals = distinct(rows, m.fields[kind])
+      if (!vals.length) return null
+      const left = vals.filter(v => !m.values[kind][v]).length
+      return <Panel key={kind} title={{ factor: 'Enerji ve malzeme adlarını eşleyin', site: 'Tesisleri eşleyin', product: 'Ürünleri eşleyin' }[kind]} sub={left ? `${left} değer eşlenmedi` : 'Tüm değerler eşlendi'}>
+        <div className="maprows">{vals.slice(0, 200).map((v, i) => <div key={v} className={m.values[kind][v] ? '' : 'todo'}><label htmlFor={`v-${kind}-${i}`}>{v}</label>
+          <select id={`v-${kind}-${i}`} value={m.values[kind][v] ?? ''} onChange={e => setValue(kind, v, e.target.value)}><option value="">Seçin</option><Options options={opts} /></select>
+          <span className="sample">{nf(rows.filter(r => String(r[m.fields[kind]] ?? '').trim() === v).length)} satır</span></div>)}</div>
+      </Panel>
+    })}
+    <Panel title="Önizleme" sub={missing.length ? `Eksik alan: ${missing.map(d => d.label).join(', ')}` : `${nf(ok)} satır hazır, ${nf(dup)} tekrar, ${nf(bad.length)} hatalı`}
+      actions={<Button kind="primary" disabled={!ok || ambiguous} onClick={importNow}>{ok ? `${nf(ok)} satırı aktar` : 'Aktar'}</Button>}>
+      <Notes items={reasons.map(([t, n]) => ({ level: 'hata', text: `${t} (${nf(n)} satır)` }))} />
+      {!!parsed.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Miktar</th><th>Birim</th></tr></thead><tbody>
+        {[...bad.slice(0, 5), ...parsed.filter(p => p.status !== 'hata').slice(0, 12)].map(p => {
+          const f = p.activity && factors.get(p.activity.factorId)
+          return <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status}`}>{{ ok: 'Hazır', hata: 'Hatalı', tekrar: 'Tekrar, atlanacak' }[p.status]}</span></td>
+            <td>{p.activity ? periodLabel(p.activity.period) : p.reading ? periodLabel(p.reading.period) : p.production?.year ?? ''}</td>
+            <td>{f ? `${f.name}, ${s.sites.find(x => x.id === p.activity!.siteId)?.name}` : p.reading ? p.reading.tag : p.production ? s.products.find(x => x.id === p.production!.productId)?.name : p.message}</td>
+            <td className="r">{p.activity ? num(p.activity.quantity) : p.reading ? num(p.reading.value) : p.production ? num(p.production.qty) : ''}</td><td>{f?.unit ?? ''}</td></tr>
+        })}</tbody></table>}
+    </Panel>
+  </>
+}

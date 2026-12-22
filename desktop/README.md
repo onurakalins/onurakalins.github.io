@@ -1,0 +1,51 @@
+# Yaprak
+
+Kurumsal karbon ayak izi, ürün karbon ayak izi ve CBAM hesaplayan masaüstü programı. "Yaprak" geçici addır.
+
+## Çalıştırma
+
+Node.js 22 veya üstü gerekir.
+
+```bash
+npm install
+npm start
+```
+
+| Komut | Ne yapar |
+| --- | --- |
+| `npm test` | Hesap motorunun testleri |
+| `npm run dev` | Arayüzü tarayıcıda açar. Sistem bağlantıları bu modda çalışmaz |
+| `npm run build:web` | Tek dosyalık tarayıcı önizlemesi, `dist-web/index.html` |
+| `npm run dist:win` | Windows kurulum dosyası, `release/`. Windows'ta çalıştırın. Linux'ta `wine` ister ve henüz denenemedi |
+| `npm run dist:win-zip` | Kurulum gerektirmeyen Windows paketi. Linux'ta da üretilir |
+| `npm run dist:mac`, `npm run dist:linux` | macOS ve Linux paketleri (denenmedi) |
+
+Kurulum dosyasını depoya eklemeyin, GitHub Releases'a yükleyin. Dosya imzasızdır, bu yüzden Windows SmartScreen uyarı gösterir. Uyarıyı kaldırmak için kod imzalama sertifikası gerekir.
+
+## Klasörler
+
+- `src/engine`: hesaplar. Arayüzden bağımsızdır ve testleri `test/` altındadır
+- `src/data`: emisyon faktörleri, hazır akışlar, kurgusal örnek şirket
+- `src/ui`: ekranlar
+- `electron`: dosya kaydı, parolalar, SAP MII bağlantısı, dışarıdan veri alma, PDF
+
+## Veriler
+
+Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
+
+## Dışarıdan veri
+
+- **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.
+- **SAP MII, OData, REST:** Program adresten XML veya JSON çeker. Çekme elle başlatılır, zamanlanmış çekme henüz yok.
+- **Gönderim:** Dış sistem `http://<bilgisayar>:47820/api/v1/ingest/<bağlantı kimliği>` adresine `Authorization: Bearer <anahtar>` başlığıyla POST yapar. Kapalı gelir, *Sistem bağlantıları* ekranından açılır. Gelen veri onaylanana kadar gelen kutusunda bekler.
+
+## Hesap ve kaynaklar
+
+- Rapor GRI 102 (İklim Değişikliği 2025) ve GRI 103 (Enerji 2025) bildirimlerine göre düzenlenir. GRI emisyon faktörü yayımlamaz, kullanılan faktörlerin kaynağının açıklanmasını ister.
+- Yakıtlar: IPCC 2006 Kılavuzu.
+- Malzeme, taşıma, atık: UK DESNZ/DEFRA 2025. Değerler `carbonlog-cf` paketinden alındı, resmi çalışma kitabıyla karşılaştırılmadı.
+- Türkiye elektrik faktörü: ikincil kaynaktan alındı, programda "Doğrulanmalı" görünür.
+- CBAM: (AB) 2025/2547 sayılı Uygulama Tüzüğü'nün yöntemi. Çıktı bir özettir, Komisyon'un resmi rapor şablonunun ve doğrulayıcı raporunun yerine geçmez.
+- CBAM varsayılan değerleri programda yoktur, kullanıcı kaynağından girer.
+
+Resmi bir raporda kullanmadan önce faktörleri *Emisyon faktörleri* ekranında kendi kaynağınızla karşılaştırın.

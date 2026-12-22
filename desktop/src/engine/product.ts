@@ -1,0 +1,52 @@
+import { unitEmission } from './calc'
+import { computeFlow, flowByProduct } from './flow'
+import type { AppState, Factor, Product, StageKey } from './types'
+
+export const STAGES: { key: StageKey; label: string; gate: boolean }[] = [
+  { key: 'hammadde', label: 'Hammadde', gate: true },
+  { key: 'tasima', label: 'Tedarik taşıması', gate: true },
+  { key: 'uretim', label: 'Üretim', gate: true },
+  { key: 'dagitim', label: 'Dağıtım', gate: false },
+  { key: 'kullanim', label: 'Kullanım', gate: false },
+  { key: 'omursonu', label: 'Ömür sonu', gate: false },
+]
+export type Boundary = 'kapi' | 'mezar'
+export interface PcfItem { stage: StageKey; name: string; kg: number; origin: 'satir' | 'akis'; factorId?: string }
+export interface Pcf {
+  /** kg CO2e / ürün birimi */
+  stages: Record<StageKey, number>
+  gate: number; grave: number
+  items: PcfItem[]
+  warnings: string[]
+}
+
+export function computePcf(state: AppState, factors: Map<string, Factor>, p: Product, year: number): Pcf {
+  const stages = Object.fromEntries(STAGES.map(s => [s.key, 0])) as Record<StageKey, number>
+  const items: PcfItem[] = [], warnings: string[] = []
+  for (const l of p.lines) {
+    const f = factors.get(l.factorId)
+    if (!f) { warnings.push(`${l.name || 'Adsız satır'}: emisyon faktörü seçilmedi.`); continue }
+    const kg = l.qty * unitEmission(f, state.company.gwp).co2e
+    stages[l.stage] += kg
+    items.push({ stage: l.stage, name: l.name, kg, origin: 'satir', factorId: f.id })
+  }
+  const flow = state.flows.find(f => f.id === p.flowId)
+  if (flow) {
+    const qty = p.production[flow.year] ?? 0
+    if (flow.year !== year) warnings.push(`Üretim emisyonu ${flow.year} yılı enerji akışından alındı.`)
+    if (!qty) warnings.push(`${flow.year} üretim miktarı girilmedi; üretim aşaması hesaplanamadı.`)
+    else {
+      const res = computeFlow(state, flow, factors, state.company.gwp)
+      const share = flowByProduct(flow, res, state.products)[p.id]
+      if (!share) warnings.push('Ürün, bağlı enerji akışında hiçbir üretim adımına atanmamış.')
+      else for (const s of share.steps) {
+        stages.uretim += s.kg / qty
+        items.push({ stage: 'uretim', name: s.name, kg: s.kg / qty, origin: 'akis' })
+      }
+      if (res.issues.some(i => i.level === 'hata')) warnings.push('Enerji akışında düzeltilmesi gereken hatalar var.')
+    }
+  } else if (!stages.uretim) warnings.push('Üretim aşaması için enerji akışı bağlanmadı.')
+  const gate = STAGES.filter(s => s.gate).reduce((a, s) => a + stages[s.key], 0)
+  const grave = STAGES.reduce((a, s) => a + stages[s.key], 0)
+  return { stages, gate, grave, items, warnings }
+}

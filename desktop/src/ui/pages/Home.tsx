@@ -1,0 +1,74 @@
+import { useMemo, type ReactNode } from 'react'
+import { ArrowRight } from 'lucide-react'
+import { computeRows, sumRows } from '../../engine/calc'
+import { computeCbam } from '../../engine/cbam'
+import { computeFlow } from '../../engine/flow'
+import { computePcf } from '../../engine/product'
+import { go, monthName, nf, num, pct, tons, useApp, useFactors, type PageId } from '../../store'
+import { YearRings } from '../charts'
+import { SCOPE_COLOR } from '../kit'
+
+function Tile({ page, id, title, sub, value, unit, children, wide }: { page: PageId; id?: string; title: string; sub: string; value?: string; unit?: string; children?: ReactNode; wide?: boolean }) {
+  return <button type="button" className={`tile ${wide ? 'w2' : ''}`} onClick={() => go(page, id)}>
+    <strong>{title}</strong><span>{sub}</span>
+    <div className="t-body">{children}</div>
+    {value !== undefined && <div className="t-val"><b>{value}</b>{unit && <i>{unit}</i>}</div>}
+  </button>
+}
+/** Kapsam paylarını tek çubukta gösterir */
+export const ScopeBar = ({ v }: { v: [number, number, number] }) => {
+  const t = v[0] + v[1] + v[2]
+  return <span className="scopebar" aria-hidden>{v.map((x, i) => x > 0 && <i key={i} style={{ flexGrow: x / t, background: SCOPE_COLOR[(i + 1) as 1] }} />)}</span>
+}
+
+export function HomePage() {
+  const s = useApp(), factors = useFactors(), year = s.company.year
+  const d = useMemo(() => {
+    const rows = computeRows(s, factors, { year }), t = sumRows(rows), prev = sumRows(computeRows(s, factors, { year: year - 1 }))
+    const months = Array.from({ length: 12 }, (_, m) => ({ label: monthName(m), value: rows.reduce((a, r) => +r.activity.period.slice(5) === m + 1 ? a + r.kg / 1000 : a, 0) }))
+    const have = new Set(rows.map(r => r.activity.period))
+    const prevSame = sumRows(computeRows(s, factors, { year: year - 1 }).filter(r => have.has(`${year}${r.activity.period.slice(4)}`)))
+    return { t, prev, months, count: have.size, delta: prevSame.total ? t.total / prevSame.total - 1 : null }
+  }, [s, factors, year])
+  const flow = s.flows[0], fr = useMemo(() => flow && computeFlow(s, flow, factors, s.company.gwp), [s, factors, flow])
+  const product = s.products[0], pcf = product && computePcf(s, factors, product, year)
+  const cbam = useMemo(() => computeCbam(s, factors, year), [s, factors, year])
+  const unverified = new Set(s.activities.map(a => a.factorId).filter(id => factors.get(id)?.verification === 'ikincil')).size
+  const missing = 12 - d.count
+
+  return <div className="home">
+    <section className="hero">
+      <div>
+        <p>{year} yılı toplam emisyon</p>
+        <h1>{tons(d.t.total)} <small>t CO₂e</small></h1>
+        <dl>{([1, 2, 3] as const).map(k => <div key={k}><dt><i style={{ background: SCOPE_COLOR[k] }} />Kapsam {k}</dt><dd>{tons([d.t.s1, d.t.s2, d.t.s3][k - 1])}</dd></div>)}</dl>
+        <p className="line">{d.delta != null && <>{year - 1} yılının aynı aylarına göre <b>{d.delta <= 0 ? pct(-d.delta) + ' azaldı' : pct(d.delta) + ' arttı'}</b>. </>}
+          {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayın verisi eksik.` : '12 ayın verisi tamam.'}</p>
+        <button type="button" className="btn lime" onClick={() => go(d.count ? 'pano' : 'aktarim')}>{d.count ? 'Panoyu aç' : 'Excel ile veri aktar'}<ArrowRight size={16} /></button>
+      </div>
+      {d.count > 0 && <figure><YearRings months={d.months} year={year} /><figcaption>Yıl halkası. Her halka bir ay, kalınlığı o ayın emisyonu.</figcaption></figure>}
+    </section>
+
+    <h2>Ürün ve süreç</h2>
+    <div className="tiles">
+      <Tile page="akis" title="Enerji akışı" sub={flow ? flow.name : 'Üretim hattını sürükle bırak ile kurun'} wide value={flow ? tons(fr!.allocated) : nf(0)} unit={flow ? `t CO₂e, ${flow.nodes.filter(n => n.kind === 'sayac').length} sayaçla dağıtıldı` : 'akış tanımlı'}>
+        <svg viewBox="0 0 300 70" className="miniflow" aria-hidden><path d="M20 35H70C95 35 90 14 115 14H270M70 35C95 35 90 56 115 56H190C205 56 200 42 215 42H270M190 56C205 56 200 64 215 64H270" /><circle cx="20" cy="35" r="9" /><circle cx="130" cy="14" r="6" /><circle cx="130" cy="56" r="6" /><rect x="262" y="7" width="14" height="14" rx="3" /><rect x="262" y="35" width="14" height="14" rx="3" /><rect x="262" y="57" width="14" height="14" rx="3" /></svg>
+      </Tile>
+      <Tile page="urun" title="Ürün ayak izi" sub={product ? product.name : 'Beşikten kapıya ve mezara'} value={pcf ? num(pcf.gate) : '0'} unit={product ? `kg CO₂e / ${product.unit}, beşikten kapıya` : 'ürün'} />
+      <Tile page="cbam" title="CBAM" sub={cbam.length ? cbam[0].productName : 'AB ihracatı için gömülü emisyon'} value={cbam.length ? num(cbam[0].seeRelevant) : '0'} unit={cbam.length ? 't CO₂e / t ürün' : 'ürün'} />
+    </div>
+    <h2>Veri</h2>
+    <div className="tiles">
+      <Tile page="faaliyet" title="Faaliyet verileri" sub="Yakıt, elektrik, malzeme, taşıma" value={nf(s.activities.filter(a => a.period.startsWith(String(year))).length)} unit={`kayıt, ${year}`} />
+      <Tile page="aktarim" title="Excel aktarımı" sub="Dosyayı yükleyin, sütunları eşleyin" value={nf(s.batches.length)} unit="aktarım" />
+      <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit="bağlantı" />
+      <Tile page="faktor" title="Emisyon faktörleri" sub="IPCC, DEFRA ve kendi değerleriniz" value={nf(unverified)} unit="kullanılan faktör doğrulanmalı" />
+    </div>
+    <h2>Raporlama</h2>
+    <div className="tiles">
+      <Tile page="pano" title="Karbon panosu" sub="Sankey, aylık seyir, kapsamlar" wide><ScopeBar v={[d.t.s1, d.t.s2, d.t.s3]} /></Tile>
+      <Tile page="gri" title="GRI raporu" sub="GRI 102 ve 103, ya da 305 ve 302" value={String(year)} unit="raporlama yılı" />
+      <Tile page="kurulus" title="Kuruluş ve tesisler" sub="Sınırlar, temel yıl, hedef, yedek" value={nf(s.sites.length)} unit="tesis" />
+    </div>
+  </div>
+}

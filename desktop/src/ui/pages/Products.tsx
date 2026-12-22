@@ -1,0 +1,61 @@
+import { useMemo, useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { unitEmission } from '../../engine/calc'
+import { computePcf, STAGES, type Boundary } from '../../engine/product'
+import type { Product, StageKey } from '../../engine/types'
+import { exportSheets } from '../../excel'
+import { go, nf, num, pct, run, uid, update, useApp, useFactors } from '../../store'
+import { Bars } from '../charts'
+import { Button, Empty, Notes, Num, NumInput, Options, Page, Panel, Segmented, Select, Text } from '../kit'
+import { useFactorOptions } from './Activities'
+
+export function Products({ id }: { id?: string }) {
+  const s = useApp(), factors = useFactors(), year = s.company.year
+  const p = s.products.find(x => x.id === id)
+  const add = () => { const n: Product = { id: uid(), sku: '', name: 'Yeni ürün', unit: 'adet', massKg: 1, siteId: s.sites[0]?.id ?? '', production: {}, lines: [] }; update(x => ({ ...x, products: [...x.products, n] })); go('urun', n.id) }
+  if (p) return <Detail key={p.id} p={p} />
+  return <Page title="Ürün ayak izi" sub={`Birim ürün başına kg CO₂e, ${year}`} actions={<Button kind="primary" icon={<Plus size={16} />} onClick={add}>Ürün ekle</Button>}>
+    <Panel>{!s.products.length ? <Empty title="Ürün yok">Ürün ekleyip hammadde, taşıma ve üretim aşamalarını tanımlayın.</Empty> :
+      <table className="hover"><thead><tr><th>Ürün</th><th>Kod</th><th>CN kodu</th><th className="r">Üretim</th><th className="r">Beşikten kapıya</th><th className="r">Beşikten mezara</th><th>Birim</th></tr></thead><tbody>{s.products.map(x => { const r = computePcf(s, factors, x, year); return <tr key={x.id}>
+        <td><button type="button" className="linkish" onClick={() => go('urun', x.id)}>{x.name}</button>{!!r.warnings.length && <small>{r.warnings.length} uyarı</small>}</td><td>{x.sku}</td><td>{x.cn}</td><td className="r">{nf(x.production[year] ?? 0)} {x.unit}</td><td className="r">{num(r.gate)}</td><td className="r">{num(r.grave)}</td><td>kg CO₂e / {x.unit}</td></tr> })}</tbody></table>}</Panel>
+  </Page>
+}
+
+function Detail({ p }: { p: Product }) {
+  const s = useApp(), factors = useFactors(), options = useFactorOptions(), year = s.company.year
+  const [b, setB] = useState<Boundary>('kapi')
+  const r = useMemo(() => computePcf(s, factors, p, year), [s, factors, p, year])
+  const set = (x: Partial<Product>) => update(st => ({ ...st, products: st.products.map(o => o.id === p.id ? { ...o, ...x } : o) }))
+  const setLine = (id: string, x: object) => set({ lines: p.lines.map(l => l.id === id ? { ...l, ...x } : l) })
+  const shown = STAGES.filter(x => b === 'mezar' || x.gate), total = b === 'kapi' ? r.gate : r.grave
+  const steps = r.items.filter(i => i.stage === 'uretim')
+  const flow = s.flows.find(f => f.id === p.flowId)
+  const remove = () => { update(x => ({ ...x, products: x.products.filter(o => o.id !== p.id), flows: x.flows.map(f => ({ ...f, nodes: f.nodes.map(n => n.productIds?.includes(p.id) ? { ...n, productIds: n.productIds.filter(i => i !== p.id) } : n) })), cbam: { ...x.cbam, goods: x.cbam.goods.filter(g => g.productId !== p.id) } }), 'Ürün silindi'); go('urun') }
+  const exp = () => exportSheets(`urun-ayak-izi-${p.sku || 'urun'}.xlsx`, [{ name: 'Ürün ayak izi', intro: [`${p.name}, ${year}, kg CO2e / ${p.unit}. Beşikten kapıya: ${num(r.gate)}. Beşikten mezara: ${num(r.grave)}`], head: ['Aşama', 'Kalem', 'kg CO2e / birim', 'Faktör', 'Kaynak'], rows: r.items.map(i => { const f = factors.get(i.factorId ?? ''); return [STAGES.find(x => x.key === i.stage)!.label, i.name, i.kg, f?.name ?? 'Enerji akışı', f?.source ?? ''] }) }])
+
+  return <Page title={p.name || 'Adsız ürün'} sub={`${p.sku} · ${year}`} actions={<><Button onClick={() => go('urun')}>Tüm ürünler</Button><Button onClick={() => run(exp())}>Excel'e aktar</Button><Button kind="ghost" aria-label="Ürünü sil" icon={<Trash2 size={16} />} onClick={remove} /></>}>
+    <div className="pcf">
+      <Panel><Segmented label="Sistem sınırı" value={b} onChange={setB} options={[{ value: 'kapi', label: 'Beşikten kapıya' }, { value: 'mezar', label: 'Beşikten mezara' }]} />
+        <p className="big">{num(total)}<small> kg CO₂e / {p.unit}</small></p>
+        <Bars unit={`kg CO₂e / ${p.unit}`} rows={shown.map(x => ({ key: x.key, label: x.label, value: r.stages[x.key], color: x.gate ? 'var(--brand)' : 'var(--gravebar)' }))} />
+        <Notes items={r.warnings.map(text => ({ level: 'uyari', text }))} /></Panel>
+      <Panel title="Üretim adımları" sub={flow ? `${flow.name}, kg CO₂e / ${p.unit}` : 'Enerji akışı bağlayın'} actions={flow && <Button onClick={() => go('akis', flow.id)}>Akışı aç</Button>}>
+        {steps.length ? <Bars unit={`kg CO₂e / ${p.unit}`} rows={steps.map((x, i) => ({ key: String(i), label: x.name, value: x.kg }))} /> : <p className="muted">Üretim aşaması, bağlı akıştaki sayaçlardan hesaplanır.</p>}</Panel>
+    </div>
+    <Panel title="Ürün bilgileri"><div className="form four">
+      <Text label="Ürün adı" value={p.name} onChange={name => set({ name })} /><Text label="Ürün kodu" value={p.sku} onChange={sku => set({ sku })} /><Text label="CN kodu" value={p.cn ?? ''} onChange={cn => set({ cn })} hint="CBAM için" /><Text label="Birim" value={p.unit} onChange={unit => set({ unit })} />
+      <Num label="Birim kütlesi" unit="kg" value={p.massKg} onChange={v => set({ massKg: v ?? 0 })} /><Num label={`${year} üretimi`} unit={p.unit} value={p.production[year] ?? 0} onChange={v => set({ production: { ...p.production, [year]: v ?? 0 } })} />
+      <Select label="Tesis" value={p.siteId} onChange={siteId => set({ siteId })} options={s.sites.map(x => ({ value: x.id, label: x.name }))} /><Select label="Enerji akışı" value={p.flowId ?? ''} onChange={v => set({ flowId: v || undefined })} empty="Bağlı değil" options={s.flows.map(f => ({ value: f.id, label: `${f.name} (${f.year})` }))} />
+    </div></Panel>
+    <Panel title="Yaşam döngüsü" sub={`Miktarları bir ${p.unit} ürün için girin`}>
+      {STAGES.map(st => { const lines = p.lines.filter(l => l.stage === st.key); return <div key={st.key} className="stage">
+        <h3>{st.label}<span>{num(r.stages[st.key])} kg CO₂e{total ? `, ${pct(r.stages[st.key] / r.grave)}` : ''}</span></h3>
+        {st.key === 'uretim' && flow && <p className="muted">{steps.filter(x => x).length} adım enerji akışından geliyor. Akışta olmayan kalemleri buraya ekleyebilirsiniz.</p>}
+        {lines.map(l => { const f = factors.get(l.factorId); return <div key={l.id} className="line-edit"><input aria-label="Kalem adı" value={l.name} onChange={e => setLine(l.id, { name: e.target.value })} />
+          <NumInput aria-label="Miktar" value={l.qty} unit={f?.unit} onChange={v => setLine(l.id, { qty: v ?? 0 })} /><select aria-label="Emisyon faktörü" value={l.factorId} onChange={e => setLine(l.id, { factorId: e.target.value })}><Options options={options} /></select>
+          <b>{f ? num(l.qty * unitEmission(f, s.company.gwp).co2e) : '—'} kg</b><Button kind="ghost" aria-label={`${l.name} kalemini sil`} icon={<Trash2 size={15} />} onClick={() => set({ lines: p.lines.filter(o => o.id !== l.id) })} /></div> })}
+        <Button kind="ghost" icon={<Plus size={15} />} onClick={() => set({ lines: [...p.lines, { id: uid(), stage: st.key, name: '', qty: 0, factorId: DEFAULTS[st.key] }] })}>Kalem ekle</Button></div> })}
+    </Panel>
+  </Page>
+}
+const DEFAULTS: Record<StageKey, string> = { hammadde: 'm-steel-primary', tasima: 'f-hgv-up', uretim: 'el-dist', dagitim: 'f-hgv-down', kullanim: 'use-el', omursonu: 'eol-metal' }

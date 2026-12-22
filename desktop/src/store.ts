@@ -1,0 +1,132 @@
+import { useMemo, useSyncExternalStore } from 'react'
+import { FACTORS } from './data/factors'
+import { emptyState } from './data/demo'
+import type { AppState, Factor } from './engine/types'
+
+export interface Inbox { id: string; connectionId: string; at: string; text: string }
+export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
+interface Native {
+  load(): Promise<{ state: AppState | null; warning?: string }>
+  save(text: string): Promise<void>
+  pull(r: { id: string; url: string; auth: string; username?: string }): Promise<{ status: number; ok: boolean; text: string }>
+  setSecret(id: string, v: string): Promise<{ persisted: boolean }>
+  hasSecret(id: string): Promise<boolean>
+  serverInfo(): Promise<ServerInfo>
+  serverSet(c: { enabled: boolean; lan: boolean }): Promise<ServerInfo>
+  serverRotate(): Promise<ServerInfo>
+  inboxList(): Promise<Inbox[]>
+  inboxRemove(id: string): Promise<void>
+  saveFile(name: string, bytes: Uint8Array): Promise<string | null>
+  pdf(name: string, title: string): Promise<string | null>
+  onInbox(cb: () => void): () => void
+  onFlush(cb: () => Promise<void> | void): void
+}
+declare global { interface Window { yaprak?: Native } }
+export const native = window.yaprak
+const KEY = 'yaprak-veri'
+
+let state: AppState | null = null
+let loaded = false
+const subs = new Set<() => void>()
+const emit = () => subs.forEach(f => f())
+export const uid = () => crypto.randomUUID()
+
+export interface Toast { id: number; text: string; kind: 'ok' | 'hata'; undo?: AppState }
+let toasts: Toast[] = [], toastId = 0
+export function toast(text: string, kind: Toast['kind'] = 'ok', undo?: AppState) {
+  const t = { id: ++toastId, text, kind, undo }
+  toasts = [...toasts.slice(-2), t]
+  emit()
+  setTimeout(() => dismiss(t.id), undo || kind === 'hata' ? 9000 : 4000)
+}
+export const dismiss = (id: number) => { toasts = toasts.filter(t => t.id !== id); emit() }
+export const useToasts = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => toasts)
+
+let timer: ReturnType<typeof setTimeout> | null = null
+async function persist() {
+  timer = null
+  if (!state) return
+  const text = JSON.stringify(state)
+  try { if (native) await native.save(text); else localStorage.setItem(KEY, text) }
+  catch (e) { toast(`Kaydedilemedi: ${(e as Error).message}`, 'hata') }
+}
+native?.onFlush(async () => { if (timer) { clearTimeout(timer); await persist() } })
+
+const migrate = (s: AppState): AppState => {
+  const e = emptyState()
+  return { ...e, ...s, company: { ...e.company, ...s.company }, cbam: { ...e.cbam, ...s.cbam }, gri: { ...e.gri, ...s.gri } }
+}
+export async function load() {
+  try {
+    if (native) {
+      const r = await native.load()
+      state = r.state && migrate(r.state)
+      if (r.warning) toast(r.warning, 'hata')
+    } else { const t = localStorage.getItem(KEY); state = t ? migrate(JSON.parse(t)) : null }
+  } catch (e) { toast(`Veri açılamadı: ${(e as Error).message}`, 'hata') }
+  loaded = true
+  emit()
+}
+export function replaceState(s: AppState) { state = migrate(s); toasts = toasts.filter(t => !t.undo); emit(); void persist() }
+/** Durumu değiştirir ve kaydı planlar. undoText verilirse geri alınabilir bildirim gösterir. */
+export function update(fn: (s: AppState) => AppState, undoText?: string) {
+  const prev = state!
+  state = fn(prev)
+  // Eski bir geri alma, arada yapılan değişiklikleri de silerdi
+  toasts = toasts.filter(t => !t.undo)
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(persist, 400)
+  if (undoText) toast(undoText, 'ok', prev); else emit()
+}
+export const getState = () => state!
+export const useStore = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => state)
+export const useLoaded = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => loaded)
+export const useApp = () => useStore()!
+
+export const factorMap = (s: Pick<AppState, 'customFactors' | 'factorOverrides'>): Map<string, Factor> =>
+  new Map([...FACTORS.map(f => s.factorOverrides[f.id] ? { ...f, ...s.factorOverrides[f.id] } as Factor : f), ...s.customFactors].map(f => [f.id, f]))
+export function useFactors() {
+  const s = useApp()
+  return useMemo(() => factorMap(s), [s.customFactors, s.factorOverrides])
+}
+
+/* ---------- Yönlendirme ---------- */
+export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'faktor' | 'kurulus'
+export interface Route { page: PageId; id?: string }
+let route: Route = { page: 'ana' }
+export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }
+export const useRoute = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => route)
+
+/* ---------- Biçim ---------- */
+export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })
+/** Büyüklüğe göre anlamlı hane */
+export const num = (n: number) => { const a = Math.abs(n); return nf(n, a === 0 || a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 2 : a >= 0.01 ? 3 : 5) }
+export const tons = (kg: number) => num(kg / 1000)
+export const pct = (x: number, d = 1) => `%${nf(x * 100, d)}`
+const MON = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
+export const monthName = (m: number) => MON[m]
+export const periodLabel = (p: string) => `${MON[+p.slice(5, 7) - 1]} ${p.slice(0, 4)}`
+
+declare global { interface Window { claude?: { use(name: 'downloads'): Promise<{ save(f: { filename: string; data: Blob }): Promise<unknown> } | null> } } }
+export async function savePdf(name: string, title: string) {
+  if (native) { const p = await native.pdf(name, title); if (p) toast(`Kaydedildi: ${p}`) }
+  else if (window.claude) throw new Error('PDF çıktısı masaüstü sürümünde alınır. Buradan Excel dosyasını indirebilirsiniz.')
+  else window.print()
+}
+export async function saveFile(name: string, bytes: Uint8Array | string) {
+  const data = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes
+  if (native) { const p = await native.saveFile(name, data); if (p) toast(`Kaydedildi: ${p}`); return }
+  // Yayımlanan önizleme indirmeye yalnızca bu yoldan izin verir
+  if (window.claude) {
+    const d = await window.claude.use('downloads')
+    if (!d) throw new Error('Bu önizlemede dosya indirilemiyor. Masaüstü sürümünü kullanın.')
+    await d.save({ filename: name, data: new Blob([data as BlobPart]) })
+    return
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([data as BlobPart]))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
+export const run = (p: Promise<unknown>) => { p.catch(e => toast((e as Error).message, 'hata')) }

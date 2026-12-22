@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+import { FACTORS } from '../src/data/factors'
+import { demoState, emptyState } from '../src/data/demo'
+import { fullyMetered } from '../src/data/templates'
+import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
+import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
+import { computePcf } from '../src/engine/product'
+import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
+import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
+import { convert } from '../src/engine/units'
+import type { Flow, FlowNode } from '../src/engine/types'
+
+const F = new Map(FACTORS.map(f => [f.id, f]))
+const flowOf = (nodes: FlowNode[], links: [string, string][], year = 2026): Flow => ({ id: 'f', name: 'f', siteId: 's', year, nodes, edges: links.map(([from, to]) => ({ id: `${from}-${to}`, from, to })) })
+const N = (id: string, kind: FlowNode['kind'], x: Partial<FlowNode> = {}): FlowNode => ({ id, kind, name: id, x: 0, y: 0, ...x })
+const none = { activities: [], readings: [] }
+
+describe('enerji akışı', () => {
+  it('tam sayaçlı örnek: 1000 kg → 800 / 150 / 50', () => {
+    const r = computeFlow(none, { ...flowOf([], []), ...fullyMetered() }, F, 'AR6')
+    expect(r.node.s1.total).toBeCloseTo(800)
+    expect(r.node.s2.total).toBeCloseTo(200)
+    expect(r.node.firin.total).toBeCloseTo(800)
+    expect(r.node.cikolata.total).toBeCloseTo(150)
+    expect(r.node.meyve.total).toBeCloseTo(50)
+    expect(r.allocated).toBeCloseTo(1000)
+    expect(r.issues.filter(i => i.level === 'hata')).toEqual([])
+  })
+  it('sayaçsız dal ölçülmeyen kısmı alır', () => {
+    const r = computeFlow(none, flowOf([N('k', 'kaynak', { factorId: 'ng-m3', quantity: 500, manualKg: 1000 }), N('m', 'sayac', { reading: 300, unit: 'm³' }), N('a', 'hat'), N('b', 'hat')], [['k', 'm'], ['m', 'a'], ['k', 'b']]), F, 'AR6')
+    expect(r.node.a.total).toBeCloseTo(600); expect(r.node.b.total).toBeCloseTo(400)
+  })
+  it('ölçülmeyen fark kaybolmaz, ayrı gösterilir', () => {
+    const r = computeFlow(none, flowOf([N('k', 'kaynak', { factorId: 'ng-m3', quantity: 500, manualKg: 1000 }), N('m', 'sayac', { reading: 450, unit: 'm³' }), N('a', 'hat')], [['k', 'm'], ['m', 'a']]), F, 'AR6')
+    expect(r.node.a.total).toBeCloseTo(900); expect(r.lost.k).toBeCloseTo(100)
+  })
+  it('farklı birimli sayaçları çevirir (400.000 L = 400 m³)', () => {
+    const r = computeFlow(none, flowOf([N('k', 'kaynak', { factorId: 'ng-m3', quantity: 500, manualKg: 1000 }), N('m', 'sayac', { reading: 400000, unit: 'L' }), N('m2', 'sayac', { reading: 100, unit: 'm³' }), N('a', 'hat'), N('b', 'hat')], [['k', 'm'], ['k', 'm2'], ['m', 'a'], ['m2', 'b']]), F, 'AR6')
+    expect(r.node.a.total).toBeCloseTo(800)
+  })
+  it('sayaçlar girişi aşarsa toplam korunur ve uyarı verir', () => {
+    const r = computeFlow(none, flowOf([N('k', 'kaynak', { factorId: 'ng-m3', quantity: 500, manualKg: 1000 }), N('m', 'sayac', { reading: 600, unit: 'm³' }), N('m2', 'sayac', { reading: 200, unit: 'm³' }), N('a', 'hat'), N('b', 'hat')], [['k', 'm'], ['k', 'm2'], ['m', 'a'], ['m2', 'b']]), F, 'AR6')
+    expect(r.node.a.total).toBeCloseTo(750); expect(r.allocated).toBeCloseTo(1000); expect(r.issues.length).toBeGreaterThan(0)
+  })
+  it('altyapıda birleşen iki kaynak kapsamını korur', () => {
+    const r = computeFlow(none, flowOf([N('g', 'kaynak', { factorId: 'ng-m3', quantity: 100, manualKg: 100 }), N('e', 'kaynak', { factorId: 'el-dist', quantity: 1 }), N('i', 'altyapi'), N('a', 'hat')], [['g', 'i'], ['e', 'i'], ['i', 'a']]), F, 'AR6')
+    expect(r.node.a.s1).toBeCloseTo(100); expect(r.node.a.s2).toBeCloseTo(462)
+  })
+  it('döngü ve geçersiz bağlantıları reddeder', () => {
+    const f = flowOf([N('k', 'kaynak'), N('i', 'altyapi'), N('j', 'altyapi'), N('m', 'sayac'), N('h', 'hat')], [['i', 'j'], ['i', 'm']])
+    expect(canConnect(f, 'j', 'i')).toMatch(/döngü/); expect(canConnect(f, 'i', 'k')).toBeTruthy()
+    expect(canConnect(f, 'j', 'm')).toMatch(/tek bir/); expect(canConnect(f, 'h', 'i')).toBeTruthy(); expect(canConnect(f, 'j', 'h')).toBeNull()
+  })
+  it('hat emisyonunu ürünlere üretim kütlesiyle böler', () => {
+    const f = flowOf([N('k', 'kaynak', { factorId: 'ng-m3', quantity: 1, manualKg: 900 }), N('h', 'hat', { productIds: ['a', 'b'] })], [['k', 'h']])
+    const s = flowByProduct(f, computeFlow(none, f, F, 'AR6'), [{ id: 'a', massKg: 2, production: { 2026: 100 } }, { id: 'b', massKg: 1, production: { 2026: 100 } }])
+    expect(s.a.total).toBeCloseTo(600); expect(s.b.total).toBeCloseTo(300)
+  })
+})
+
+describe('faktörler', () => {
+  it('doğal gaz, IPCC değerlerinden elle hesapla aynı', () => {
+    const u = unitEmission(F.get('ng-m3')!, 'AR6')
+    expect(u.co2e).toBeCloseTo(0.03454 * (56.1 + 0.001 * 29.8 + 0.0001 * 273), 8)
+  })
+  it('R-410A karışımı', () => expect(unitEmission(F.get('r410a')!, 'AR6').co2e).toBeCloseTo(2255.5))
+  it('biyokütle CO2 toplam dışında, ayrı', () => {
+    const u = unitEmission(F.get('wood-t')!, 'AR6')
+    expect(u.biogenic).toBeCloseTo(15.6 * 112); expect(u.co2e).toBeLessThan(50)
+  })
+  it('kimlikler benzersiz, Kapsam 3 kategorili', () => {
+    expect(F.size).toBe(FACTORS.length)
+    for (const f of FACTORS) if (f.scope === 3) expect(f.s3cat).toBeGreaterThan(0)
+  })
+})
+
+describe('kurumsal toplam', () => {
+  it('konuma ve pazara dayalı Kapsam 2 ayrılır, toplam kapsamların toplamıdır', () => {
+    const s = demoState(), t = sumRows(computeRows(s, F, { year: 2026 }))
+    expect(t.s2m).toBeLessThan(t.s2); expect(t.total).toBeCloseTo(t.s1 + t.s2 + t.s3)
+    expect(Object.values(t.gases1).reduce((a, b) => a! + b!, 0)).toBeCloseTo(t.s1)
+  })
+  it('sermaye payı yalnızca o yaklaşımda uygulanır', () => {
+    const s = demoState(); s.sites[0].share = 40
+    const full = sumRows(computeRows(s, F, { year: 2026, siteId: 's-gebze' })).s1
+    s.company.consolidation = 'sermaye'
+    expect(sumRows(computeRows(s, F, { year: 2026, siteId: 's-gebze' })).s1).toBeCloseTo(full * 0.4)
+  })
+})
+
+describe('ürün ve CBAM', () => {
+  it('beşikten kapıya ≤ beşikten mezara, aşamalar kalemlerle tutar', () => {
+    const s = demoState(), p = computePcf(s, F, s.products[0], 2026)
+    expect(p.grave).toBeGreaterThan(p.gate); expect(p.items.reduce((a, i) => a + i.kg, 0)).toBeCloseTo(p.grave); expect(p.warnings).toEqual([])
+  })
+  it('ürünlere dağıtılan toplam, akışta dağıtılan toplama eşit', () => {
+    const s = demoState(), r = computeFlow(s, s.flows[0], F, 'AR6'), b = flowByProduct(s.flows[0], r, s.products)
+    expect(b['p-profil'].total + b['p-boru'].total).toBeCloseTo(r.allocated)
+    expect(r.allocated + Object.values(r.lost).reduce((a, x) => a + x, 0)).toBeCloseTo(r.sourceTotal)
+  })
+  it('gömülü emisyon = tesis içi + Σ oran × girdi', () => {
+    const s = demoState(), c = computeCbam(s, F, 2026)[0]
+    expect(c.preDirect).toBeCloseTo(0.74 * 0.35 + 0.31 * 1.9); expect(c.seeRelevant).toBeCloseTo(c.ownDirect + c.preDirect)
+    const co2 = computeFlow(s, s.flows[0], F, 'AR6')
+    expect(c.ownDirect).toBeLessThan(co2.node['n-gaz'].s1 / 1000 / 5650)
+  })
+  it('sektör, artırım ve tahsis takvimi', () => {
+    expect(sectorOf('7604 29 10')).toBe('aluminyum'); expect(sectorOf('2804 10 00')).toBe('hidrojen'); expect(sectorOf('8471')).toBeNull()
+    expect(markup('aluminyum', 2026)).toBe(.1); expect(markup('gubre', 2028)).toBe(.01); expect(cbamFactor(2026)).toBe(.975); expect(cbamFactor(2034)).toBe(0)
+  })
+})
+
+describe('içe aktarma', () => {
+  it('tarih yazımları', () => {
+    for (const v of ['15.03.2026', '2026-03', '03/2026', '20260315', 'Mart 2026', 'mar 2026', new Date(Date.UTC(2026, 2, 5)), 46096, '2026-03-01T00:00:00', 202603]) expect(parsePeriod(v), String(v)).toBe('2026-03')
+    expect(parsePeriod('Şubat 2026')).toBe('2026-02'); expect(parsePeriod('AĞUSTOS 2026')).toBe('2026-08'); expect(parsePeriod('13/2026')).toBeNull(); expect(parsePeriod('abc')).toBeNull()
+  })
+  it('sayı yazımları', () => {
+    expect(parseNumber('1.234,56', 'auto')).toBe(1234.56); expect(parseNumber('1,234.56', 'auto')).toBe(1234.56); expect(parseNumber('1.234', ',')).toBe(1234)
+    expect(parseNumber('1.234.567', 'auto')).toBe(1234567); expect(parseNumber('12,5-', 'auto')).toBe(-12.5); expect(parseNumber('yok', 'auto')).toBeNull(); expect(parseNumber('', 'auto')).toBeNull()
+    expect(detectDecimal(['1.234', '12,5'])).toBe(','); expect(detectDecimal(['1.234'])).toBeNull(); expect(detectDecimal([5, 6])).toBe('.')
+  })
+  it('birim çevirme', () => { expect(convert(1500, 'kWh', 'MWh')).toBe(1.5); expect(convert(1, 'Sm3', 'm³')).toBe(1); expect(convert(1, 'kg', 'L')).toBeNull(); expect(convert(1, 'GJ', 'kWh')).toBeCloseTo(277.78, 1) })
+  it('uçtan uca: tahmin, doğrulama, tekrar engelleme', () => {
+    const s = { ...emptyState(), sites: demoState().sites }
+    const rows = [
+      { 'Tarih': '01.2026', 'Enerji Türü': 'Doğalgaz', 'Tüketim': '12.500,5', 'Birim': 'Sm3', 'Üretim Yeri': '1010' },
+      { 'Tarih': '01.2026', 'Enerji Türü': 'Elektrik', 'Tüketim': '250.000', 'Birim': 'kWh', 'Üretim Yeri': '1010' },
+      { 'Tarih': '??', 'Enerji Türü': 'Elektrik', 'Tüketim': '1', 'Birim': 'kWh', 'Üretim Yeri': '1010' },
+    ]
+    const m = emptyMapping('faaliyet'); m.fields = guessFields(Object.keys(rows[0]), 'faaliyet')
+    expect(m.fields).toEqual({ period: 'Tarih', factor: 'Enerji Türü', quantity: 'Tüketim', unit: 'Birim', site: 'Üretim Yeri' })
+    m.values = suggestValues(rows, m, s, FACTORS)
+    const p = parseRows(rows, m, s, F)
+    expect(p.map(x => x.status)).toEqual(['ok', 'ok', 'hata'])
+    expect(p[0].activity).toMatchObject({ factorId: 'ng-m3', quantity: 12500.5, period: '2026-01', siteId: 's-gebze' })
+    expect(p[1].activity).toMatchObject({ factorId: 'el-dist', quantity: 250 })
+    let i = 0
+    const s2 = applyParsed(s, p, 'x', 'excel', 'faaliyet', () => `u${i++}`)
+    expect(s2.activities).toHaveLength(2); expect(s2.batches[0]).toMatchObject({ rows: 2, skipped: 1 })
+    expect(parseRows(rows, m, s2, F).map(x => x.status)).toEqual(['tekrar', 'tekrar', 'hata'])
+  })
+  it('faktör tahmini birimi dikkate alır', () => expect(guessFactor('LPG', 'L', FACTORS)).not.toBe('lpg-kg'))
+  it('JSON satırları', () => { expect(rowsFromJson({ d: { results: [{ a: 1 }] } })).toEqual([{ a: 1 }]); expect(rowsFromJson({ d: { results: [{ a: 1 }] } }, 'd.results')).toHaveLength(1) })
+})

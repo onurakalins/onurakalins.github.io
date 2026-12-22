@@ -1,0 +1,207 @@
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage, shell } = require('electron')
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+
+if (process.env.YAPRAK_DATA) app.setPath('userData', process.env.YAPRAK_DATA)
+const dir = () => app.getPath('userData')
+const file = (...p) => path.join(dir(), ...p)
+const readJson = (p, fallback) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch { return fallback } }
+/** Yarım kalmış yazma veriyi bozmasın diye önce geçici dosyaya yazılır. */
+function writeAtomic(p, text) {
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  const tmp = `${p}.tmp`
+  fs.writeFileSync(tmp, text, { mode: 0o600 })
+  fs.renameSync(tmp, p)
+}
+
+/* ---------- Veri ---------- */
+function loadState() {
+  const p = file('veri.json')
+  if (!fs.existsSync(p)) return { state: null }
+  try { return { state: JSON.parse(fs.readFileSync(p, 'utf8')) } } catch (e) {
+    // Bozuk dosyanın üzerine yazma; kenara al ve son yedeği dene
+    const aside = file(`veri-bozuk-${Date.now()}.json`)
+    fs.renameSync(p, aside)
+    const backups = listBackups()
+    const last = backups.length ? readJson(file('yedek', backups.at(-1)), null) : null
+    return { state: last, warning: `Veri dosyası okunamadı ve ${aside} olarak saklandı. ${last ? `${backups.at(-1)} yedeği açıldı.` : 'Yedek bulunamadı.'}` }
+  }
+}
+const listBackups = () => { try { return fs.readdirSync(file('yedek')).filter(f => /^veri-\d{4}-\d\d-\d\d\.json$/.test(f)).sort() } catch { return [] } }
+function saveState(text) {
+  JSON.parse(text)
+  const p = file('veri.json')
+  const today = file('yedek', `veri-${new Date().toISOString().slice(0, 10)}.json`)
+  if (fs.existsSync(p) && !fs.existsSync(today)) {
+    fs.mkdirSync(path.dirname(today), { recursive: true })
+    fs.copyFileSync(p, today)
+    for (const old of listBackups().slice(0, -14)) fs.unlinkSync(file('yedek', old))
+  }
+  writeAtomic(p, text)
+}
+
+/* ---------- Parolalar: işletim sisteminin anahtarlığıyla şifrelenir, arayüze geri verilmez ---------- */
+const memorySecrets = new Map()
+function setSecret(id, value) {
+  if (!safeStorage.isEncryptionAvailable()) { value ? memorySecrets.set(id, value) : memorySecrets.delete(id); return { persisted: false } }
+  const all = readJson(file('gizli.json'), {})
+  if (value) all[id] = safeStorage.encryptString(value).toString('base64'); else delete all[id]
+  writeAtomic(file('gizli.json'), JSON.stringify(all))
+  return { persisted: true }
+}
+function getSecret(id) {
+  if (memorySecrets.has(id)) return memorySecrets.get(id)
+  const v = readJson(file('gizli.json'), {})[id]
+  if (!v) return null
+  try { return safeStorage.decryptString(Buffer.from(v, 'base64')) } catch { return null }
+}
+
+/* ---------- Dışarıdan çekme (SAP MII, OData, REST) ---------- */
+const MAX_BODY = 25 * 1024 * 1024
+async function pull({ id, url, auth, username }) {
+  const u = new URL(url)
+  if (!['http:', 'https:'].includes(u.protocol)) throw new Error('Yalnızca http ve https adresleri desteklenir.')
+  const headers = { Accept: 'application/json, text/xml;q=0.9, */*;q=0.5' }
+  if (auth !== 'none') {
+    const secret = getSecret(id)
+    if (!secret) throw new Error('Bu bağlantı için parola ya da anahtar kayıtlı değil.')
+    headers.Authorization = auth === 'basic' ? 'Basic ' + Buffer.from(`${username ?? ''}:${secret}`).toString('base64') : `Bearer ${secret}`
+  }
+  const r = await net.fetch(u.href, { headers, signal: AbortSignal.timeout(30000), credentials: 'omit' })
+  if (Number(r.headers.get('content-length') ?? 0) > MAX_BODY) throw new Error('Yanıt 25 MB sınırını aşıyor.')
+  const text = await r.text()
+  if (text.length > MAX_BODY) throw new Error('Yanıt 25 MB sınırını aşıyor.')
+  return { status: r.status, ok: r.ok, text }
+}
+
+/* ---------- Dışarıdan alma (webhook) ---------- */
+let server = null, win = null
+const PORT = Number(process.env.YAPRAK_PORT) || 47820
+const serverConf = () => readJson(file('sunucu.json'), { enabled: false, lan: false })
+function serverInfo() {
+  const c = serverConf()
+  const lan = Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address)
+  return { ...c, running: !!server?.listening, port: PORT, token: getSecret('webhook'), hosts: ['127.0.0.1', ...(c.lan ? lan : [])] }
+}
+const safeEq = (a, b) => { const h = s => crypto.createHash('sha256').update(s).digest(); return crypto.timingSafeEqual(h(a), h(b)) }
+function handle(req, res) {
+  const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)) }
+  const m = req.url.match(/^\/api\/v1\/ingest\/([\w-]{1,64})$/)
+  if (!m) return send(404, { hata: 'Adres bulunamadı' })
+  if (req.method !== 'POST') return send(405, { hata: 'POST kullanın' })
+  const token = getSecret('webhook')
+  if (!token || !safeEq(req.headers.authorization ?? '', `Bearer ${token}`)) return send(401, { hata: 'Anahtar geçersiz' })
+  const known = (readJson(file('veri.json'), {}).connections ?? []).some(c => c.id === m[1] && c.type === 'webhook')
+  if (!known) return send(404, { hata: 'Bağlantı tanımlı değil' })
+  const chunks = []; let size = 0, over = false
+  req.on('data', c => {
+    size += c.length
+    if (size > MAX_BODY) { if (!over) { over = true; send(413, { hata: 'Gövde 25 MB sınırını aşıyor' }); req.destroy() } } else chunks.push(c)
+  })
+  req.on('end', () => {
+    if (over) return
+    const text = Buffer.concat(chunks).toString('utf8')
+    if (!text.trim()) return send(400, { hata: 'Gövde boş' })
+    const item = { id: crypto.randomUUID(), connectionId: m[1], at: new Date().toISOString(), text }
+    // Uygulama kapansa da kaybolmasın: önce diske, sonra 202
+    writeAtomic(file('gelen', `${item.id}.json`), JSON.stringify(item))
+    win?.webContents.send('inbox')
+    send(202, { kabul: item.id })
+  })
+}
+const stopServer = () => new Promise(r => server ? server.close(() => { server = null; r() }) : r())
+async function startServer() {
+  await stopServer()
+  const c = serverConf()
+  if (!c.enabled) return
+  if (!getSecret('webhook')) setSecret('webhook', crypto.randomBytes(24).toString('base64url'))
+  server = http.createServer(handle)
+  server.requestTimeout = 30000
+  await new Promise((ok, no) => { server.once('error', no); server.listen(PORT, c.lan ? '0.0.0.0' : '127.0.0.1', ok) }).catch(e => { server = null; throw e })
+}
+const inbox = () => { try { return fs.readdirSync(file('gelen')).filter(f => f.endsWith('.json')).map(f => readJson(file('gelen', f), null)).filter(Boolean).sort((a, b) => a.at.localeCompare(b.at)) } catch { return [] } }
+
+/* ---------- IPC ---------- */
+const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
+  if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
+  try { return { ok: true, value: await fn(...a) } } catch (err) { return { ok: false, error: explain(err) } }
+})
+const explain = err => {
+  const s = String(err?.message ?? err)
+  if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND/.test(s)) return 'Sunucu adı bulunamadı. Adresi ve VPN bağlantısını kontrol edin.'
+  if (/ERR_CONNECTION_REFUSED|ECONNREFUSED/.test(s)) return 'Sunucu bağlantıyı reddetti. Port numarasını kontrol edin.'
+  if (/timeout|TIMED_OUT/i.test(s)) return 'Sunucu 30 saniye içinde yanıt vermedi.'
+  if (/ERR_CERT/.test(s)) return 'Sunucu sertifikasına güvenilmiyor. Kurum sertifikasının bu bilgisayarda yüklü olması gerekir.'
+  if (/EADDRINUSE/.test(s)) return `${PORT} numaralı port başka bir program tarafından kullanılıyor.`
+  return s
+}
+on('load', loadState)
+on('save', saveState)
+on('pull', pull)
+on('secret:set', setSecret)
+on('secret:has', id => !!getSecret(id))
+on('server:info', serverInfo)
+on('server:set', async c => { writeAtomic(file('sunucu.json'), JSON.stringify({ enabled: !!c.enabled, lan: !!c.lan })); await startServer(); return serverInfo() })
+on('server:rotate', () => { setSecret('webhook', crypto.randomBytes(24).toString('base64url')); return serverInfo() })
+on('inbox:list', inbox)
+on('inbox:remove', id => { if (!/^[\w-]+$/.test(id)) throw new Error('Geçersiz kimlik'); fs.rmSync(file('gelen', `${id}.json`), { force: true }) })
+async function saveAs(name, data) {
+  const ext = path.extname(name).slice(1)
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+  if (r.canceled) return null
+  fs.writeFileSync(r.filePath, data)
+  return r.filePath
+}
+on('file:save', (name, bytes) => saveAs(name, Buffer.from(bytes)))
+on('pdf', async (name, title) => {
+  const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
+  win.setBackgroundColor('#ffffff')
+  const data = await win.webContents.printToPDF({
+    pageSize: 'A4', printBackground: true, preferCSSPageSize: false, margins: { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 },
+    displayHeaderFooter: true, headerTemplate: '<span></span>',
+    footerTemplate: `<div style="font:8px sans-serif;color:#4a6153;width:100%;padding:0 0.6in;display:flex;justify-content:space-between"><span>${esc(title)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+  }).finally(() => win.setBackgroundColor('#eff5f0'))
+  return saveAs(name, data)
+})
+
+/* ---------- Pencere ---------- */
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1080, minHeight: 680, show: false, backgroundColor: '#eff5f0', title: 'Yaprak',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  })
+  win.once('ready-to-show', () => win.show())
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
+  win.webContents.on('will-navigate', e => e.preventDefault())
+  // Kapanmadan önce bekleyen kaydı tamamla
+  let flushed = false
+  win.on('close', e => {
+    if (flushed) return
+    e.preventDefault()
+    const done = () => { if (flushed) return; flushed = true; win.close() }
+    ipcMain.once('flushed', done)
+    win.webContents.send('flush')
+    setTimeout(done, 1500)
+  })
+  win.on('closed', () => { win = null })
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu', label: 'Yaprak' }] : [{ label: 'Dosya', submenu: [{ label: 'Veri klasörünü aç', click: () => shell.openPath(dir()) }, { type: 'separator' }, { role: 'quit', label: 'Çıkış' }] }]),
+      { label: 'Düzen', submenu: [{ role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü seç' }] },
+      { label: 'Görünüm', submenu: [{ role: 'zoomIn', label: 'Yakınlaştır' }, { role: 'zoomOut', label: 'Uzaklaştır' }, { role: 'resetZoom', label: 'Gerçek boyut' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tam ekran' }] },
+    ]))
+    createWindow()
+    startServer().catch(e => console.error('Alıcı uç başlatılamadı:', e.message))
+  })
+  app.on('window-all-closed', () => app.quit())
+}

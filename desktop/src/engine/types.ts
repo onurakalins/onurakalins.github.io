@@ -1,0 +1,201 @@
+export type Scope = 1 | 2 | 3
+export type GwpSet = 'AR6' | 'AR5'
+
+/** Yakıt faktörü: kütle/hacim birimini NCV ile enerjiye, enerjiyi gaz bazında emisyona çevirir. */
+export interface FuelBasis {
+  kind: 'fuel'
+  /** GJ / birim (net kalorifik değer) */
+  ncv: number
+  /** kg CO2 / GJ (kg/TJ değil) */
+  co2: number
+  /** g CH4 / GJ = kg / TJ */
+  ch4: number
+  /** g N2O / GJ = kg / TJ */
+  n2o: number
+  /** Yakıt biyokütle ise CO2 kapsam toplamına girmez, ayrı raporlanır */
+  biogenic?: boolean
+}
+/** Doğrudan kg CO2e / birim */
+export interface DirectBasis { kind: 'direct'; co2e: number; gj?: number; gas?: GasKey }
+/** Kaçak gaz: kg gaz / birim × GWP */
+export interface GasBasis { kind: 'gas'; mix: Partial<Record<string, number>> }
+
+export type GasKey = 'CO2' | 'CH4' | 'N2O' | 'HFC' | 'PFC' | 'SF6' | 'NF3' | 'CO2e'
+export type Basis = FuelBasis | DirectBasis | GasBasis
+export type Verification = 'standart' | 'veritabani' | 'ikincil' | 'kullanici'
+
+export interface Factor {
+  id: string
+  name: string
+  group: string
+  scope: Scope
+  /** Kapsam 3 kategorisi 1..15 */
+  s3cat?: number
+  unit: string
+  basis: Basis
+  source: string
+  year: number
+  verification: Verification
+  energy?: 'fuel' | 'electricity' | 'heat'
+  /** İçe aktarmada otomatik eşleme için */
+  aliases?: string[]
+}
+
+export interface Site {
+  id: string; code: string; name: string; city: string; country: string
+  address?: string; unlocode?: string; lat?: string; lon?: string
+  /** Konsolidasyon payı % */
+  share: number
+}
+
+export type DataSource = 'elle' | 'excel' | 'api'
+export interface Activity {
+  id: string
+  siteId: string
+  /** YYYY-MM */
+  period: string
+  factorId: string
+  quantity: number
+  source: DataSource
+  ref?: string
+  note?: string
+  /** Pazara dayalı elektrik faktörü (kg CO2e/birim); boşsa şebeke faktörü */
+  marketFactor?: number | null
+  batchId?: string
+}
+
+export interface Company {
+  name: string; sector: string; address: string; country: string; contact: string
+  consolidation: 'operasyonel' | 'finansal' | 'sermaye'
+  gwp: GwpSet
+  year: number
+  baseYear: number
+  /** Temel yıl için elle girilen toplam (t CO2e); veri yoksa kullanılır */
+  baseline: { s1: number; s2: number; s3: number } | null
+  baseYearReason: string
+  target: { year: number; s12pct: number; s3pct: number } | null
+  revenueMTRY: number
+  employees: number
+}
+
+export type StageKey = 'hammadde' | 'tasima' | 'uretim' | 'dagitim' | 'kullanim' | 'omursonu'
+export interface StageLine {
+  id: string; stage: StageKey; name: string
+  /** Bir birim ürün için miktar */
+  qty: number
+  factorId: string
+}
+export interface Product {
+  id: string; sku: string; name: string
+  unit: string
+  /** Bir birimin kütlesi, kg */
+  massKg: number
+  siteId: string
+  cn?: string
+  /** Yıllık üretim (birim) */
+  production: Record<string, number>
+  flowId?: string
+  lines: StageLine[]
+}
+
+/* ---------- Enerji akışı ---------- */
+export type NodeKind = 'kaynak' | 'sayac' | 'altyapi' | 'hat'
+export interface FlowNode {
+  id: string; kind: NodeKind; name: string; x: number; y: number
+  icon?: string
+  /* kaynak */
+  factorId?: string
+  qtyMode?: 'elle' | 'faaliyet'
+  quantity?: number
+  /** Elle girilen toplam emisyon (kg CO2e); verilirse faktör yerine geçer */
+  manualKg?: number | null
+  /* sayaç */
+  tag?: string
+  reading?: number | null
+  readingMode?: 'elle' | 'okuma'
+  unit?: string
+  /* altyapı */
+  outputTotal?: number | null
+  /* hat */
+  productIds?: string[]
+}
+export interface FlowEdge { id: string; from: string; to: string }
+export interface Flow {
+  id: string; name: string; siteId: string; year: number
+  nodes: FlowNode[]; edges: FlowEdge[]
+}
+export interface MeterReading { id: string; tag: string; period: string; value: number; source: DataSource; batchId?: string }
+
+/* ---------- CBAM ---------- */
+export type CbamSector = 'demir-celik' | 'aluminyum' | 'cimento' | 'gubre' | 'hidrojen'
+export interface Precursor {
+  id: string; name: string; cn: string; country: string
+  /** t girdi / t ürün */
+  ratio: number
+  seeDirect: number; seeIndirect: number
+  basis: 'gercek' | 'varsayilan'
+  installation?: string
+}
+export interface CbamGood {
+  id: string; productId: string; cn: string; sector: CbamSector; route: string
+  /** AB'ye ihraç edilen miktar, t */
+  exportedT: number
+  precursors: Precursor[]
+  defaultValue: number | null
+  benchmark: number | null
+  carbonPricePaid: number
+}
+export interface CbamState {
+  operator: string; regNo: string; installationSiteId: string
+  registryId: string; verifier: string
+  certPrice: number
+  /** CBAM için şebeke faktörü, kg CO2/MWh; boşsa kütüphanedeki elektrik faktörü */
+  gridFactor: number | null
+  goods: CbamGood[]
+}
+
+/* ---------- Bağlantılar ---------- */
+export type ImportTarget = 'faaliyet' | 'okuma' | 'uretim'
+export interface Mapping {
+  target: ImportTarget
+  /** hedef alan -> kaynak sütun */
+  fields: Record<string, string>
+  /** kaynak değer -> factorId / siteId / productId */
+  values: { factor: Record<string, string>; site: Record<string, string>; product: Record<string, string> }
+  /** sütun yoksa sabit değerler */
+  fixed: Record<string, string>
+  decimal: 'auto' | ',' | '.'
+}
+export interface Connection {
+  id: string; name: string
+  type: 'mii' | 'odata' | 'rest' | 'webhook'
+  url: string
+  /** MII */
+  queryTemplate?: string
+  params?: string
+  auth: 'none' | 'basic' | 'bearer'
+  username?: string
+  rowPath?: string
+  mapping?: Mapping
+  lastRun?: string
+  lastStatus?: string
+}
+export interface ImportBatch { id: string; at: string; name: string; source: DataSource; target: ImportTarget; rows: number; skipped: number }
+
+export interface AppState {
+  schema: 1
+  demo: boolean
+  company: Company
+  sites: Site[]
+  customFactors: Factor[]
+  factorOverrides: Record<string, Partial<Factor>>
+  activities: Activity[]
+  products: Product[]
+  flows: Flow[]
+  readings: MeterReading[]
+  cbam: CbamState
+  connections: Connection[]
+  mappings: { id: string; name: string; columns: string[]; mapping: Mapping }[]
+  batches: ImportBatch[]
+  gri: { edition: '2025' | '2016'; notes: Record<string, string> }
+}

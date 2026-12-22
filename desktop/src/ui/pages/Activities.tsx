@@ -1,0 +1,68 @@
+import { useMemo, useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { computeRows, unitEmission } from '../../engine/calc'
+import { exportTable } from '../../excel'
+import type { Activity } from '../../engine/types'
+import { nf, num, periodLabel, run, tons, uid, update, useApp, useFactors } from '../../store'
+import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Select, sourceLabel, Text } from '../kit'
+
+const PAGE = 100
+const SRC = { elle: 'Elle', excel: 'Excel', api: 'Bağlantı' }
+
+export function useFactorOptions() {
+  const factors = useFactors()
+  return useMemo(() => [...factors.values()].map(f => ({ value: f.id, label: `${f.name} (${f.unit})`, group: `Kapsam ${f.scope}: ${f.group}` })), [factors])
+}
+
+export function Activities() {
+  const s = useApp(), factors = useFactors(), year = s.company.year
+  const [q, setQ] = useState(''), [scope, setScope] = useState(''), [site, setSite] = useState(''), [page, setPage] = useState(0)
+  const [edit, setEdit] = useState<Activity | null>(null)
+  const rows = useMemo(() => computeRows(s, factors, { year, siteId: site || undefined })
+    .filter(r => (!scope || r.scope === +scope) && (!q || `${r.factor.name} ${r.activity.ref ?? ''} ${r.activity.note ?? ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))))
+    .sort((a, b) => b.activity.period.localeCompare(a.activity.period) || a.scope - b.scope), [s, factors, year, site, scope, q])
+  const siteName = (id: string) => s.sites.find(x => x.id === id)?.name ?? '—'
+  const fresh = (): Activity => ({ id: '', siteId: s.sites[0]?.id ?? '', period: `${year}-01`, factorId: 'ng-m3', quantity: 0, source: 'elle' })
+  const last = Math.max(0, Math.ceil(rows.length / PAGE) - 1), p = Math.min(page, last)
+
+  return <Page title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${tons(rows.reduce((a, r) => a + r.kg, 0))} t CO₂e`} actions={<>
+    <Button onClick={() => run(exportTable(`faaliyet-${year}.xlsx`, 'Faaliyet verisi', ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Pazara dayalı kg CO2e', 'Belge no', 'Not', 'Giriş'],
+      rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, r.factor.s3cat ?? '', r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source]])))} disabled={!rows.length}>Excel'e aktar</Button>
+    <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(fresh())} disabled={!s.sites.length}>Kayıt ekle</Button></>}>
+    <div className="filters">
+      <label>Ara<input value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder="Kaynak, belge no, not" /></label>
+      <label>Kapsam<select value={scope} onChange={e => { setScope(e.target.value); setPage(0) }}><option value="">Hepsi</option><option value="1">Kapsam 1</option><option value="2">Kapsam 2</option><option value="3">Kapsam 3</option></select></label>
+      <label>Tesis<select value={site} onChange={e => { setSite(e.target.value); setPage(0) }}><option value="">Hepsi</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    </div>
+    <Panel>{!rows.length ? <Empty title="Kayıt bulunamadı">{q || scope || site ? 'Filtreleri değiştirin.' : 'Kayıt ekleyin ya da Excel ile toplu aktarın.'}</Empty> : <>
+      <table className="hover"><thead><tr><th>Dönem</th><th>Kaynak</th><th>Kapsam</th><th>Tesis</th><th className="r">Miktar</th><th>Birim</th><th className="r">t CO₂e</th><th>Giriş</th><th /></tr></thead>
+        <tbody>{rows.slice(p * PAGE, (p + 1) * PAGE).map(r => <tr key={r.activity.id}>
+          <td>{periodLabel(r.activity.period)}</td><td><button type="button" className="linkish" onClick={() => setEdit(r.activity)}>{r.factor.name}</button>{r.activity.note && <small>{r.activity.note}</small>}</td>
+          <td><ScopeTag scope={r.scope} /></td><td>{siteName(r.activity.siteId)}</td><td className="r">{nf(r.activity.quantity, r.activity.quantity < 100 ? 2 : 0)}</td><td>{r.factor.unit}</td><td className="r">{tons(r.kg)}</td><td>{SRC[r.activity.source]}</td>
+          <td className="r"><Button kind="ghost" aria-label={`${r.factor.name} ${periodLabel(r.activity.period)} kaydını sil`} icon={<Trash2 size={15} />} onClick={() => update(x => ({ ...x, activities: x.activities.filter(a => a.id !== r.activity.id) }), 'Kayıt silindi')} /></td></tr>)}</tbody></table>
+      {last > 0 && <div className="pager"><Button disabled={!p} onClick={() => setPage(p - 1)}>Önceki</Button><span>{p + 1} / {last + 1}</span><Button disabled={p === last} onClick={() => setPage(p + 1)}>Sonraki</Button></div>}</>}
+    </Panel>
+    {edit && <ActivityForm value={edit} onClose={() => setEdit(null)} />}
+  </Page>
+}
+
+function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void }) {
+  const s = useApp(), factors = useFactors(), options = useFactorOptions()
+  const [a, setA] = useState(value)
+  const set = (p: Partial<Activity>) => setA({ ...a, ...p })
+  const f = factors.get(a.factorId), u = f && unitEmission(f, s.company.gwp)
+  const valid = f && /^\d{4}-\d\d$/.test(a.period) && s.sites.some(x => x.id === a.siteId) && Number.isFinite(a.quantity) && a.quantity !== 0
+  const save = () => { update(x => ({ ...x, activities: a.id ? x.activities.map(o => o.id === a.id ? a : o) : [...x.activities, { ...a, id: uid() }] })); onClose() }
+  return <Modal title={a.id ? 'Kaydı düzenle' : 'Kayıt ekle'} onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!valid} onClick={save}>Kaydet</Button></>}>
+    <div className="form">
+      <Select label="Kaynak" span={2} value={a.factorId} onChange={factorId => set({ factorId, marketFactor: null })} options={options} />
+      <Text label="Dönem" type="month" value={a.period} onChange={period => set({ period })} />
+      <Select label="Tesis" value={a.siteId} onChange={siteId => set({ siteId })} options={s.sites.map(x => ({ value: x.id, label: x.name }))} />
+      <Num label="Miktar" value={a.quantity} unit={f?.unit} onChange={v => set({ quantity: v ?? 0 })} />
+      <Text label="Belge no" value={a.ref ?? ''} onChange={ref => set({ ref })} />
+      {f?.scope === 2 && <Num label="Pazara dayalı faktör" span={2} nullable value={a.marketFactor} unit={`kg CO₂e / ${f.unit}`} onChange={marketFactor => set({ marketFactor })} hint="Tedarikçi sözleşmesi ya da YEK-G / I-REC varsa girin; yenilenebilir belgede 0. Boşsa şebeke faktörü kullanılır." />}
+      <Text label="Not" span={2} value={a.note ?? ''} onChange={note => set({ note })} />
+    </div>
+    {u && f && <p className="calc">{num(a.quantity)} {f.unit} × {num(u.co2e)} kg CO₂e/{f.unit} = <b>{num(a.quantity * u.co2e / 1000)} t CO₂e</b><small>{sourceLabel(f)}</small></p>}
+  </Modal>
+}
