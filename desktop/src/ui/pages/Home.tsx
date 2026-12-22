@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { computeRows, sumRows } from '../../engine/calc'
+import { needsYou } from '../../scheduler'
 import { computeCbam } from '../../engine/cbam'
 import { computeFlow } from '../../engine/flow'
 import { computePcf } from '../../engine/product'
@@ -34,7 +35,7 @@ export function HomePage() {
   const product = s.products[0], pcf = product && computePcf(s, factors, product, year)
   const cbam = useMemo(() => computeCbam(s, factors, year), [s, factors, year])
   const unverified = new Set(s.activities.map(a => a.factorId).filter(id => factors.get(id)?.verification === 'ikincil')).size
-  const missing = 12 - d.count, attention = s.connections.filter(c => c.paused || c.lastLevel === 'hata' || c.lastLevel === 'bekliyor').length
+  const missing = 12 - d.count, attention = needsYou(s.connections)
 
   return <div className="home">
     <section className="hero">

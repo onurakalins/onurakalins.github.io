@@ -5,6 +5,7 @@ import type { AppState, Factor } from './engine/types'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
+export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 interface Native {
   load(): Promise<{ state: AppState | null; warning?: string }>
   save(text: string): Promise<void>
@@ -20,6 +21,11 @@ interface Native {
   saveFile(name: string, bytes: Uint8Array): Promise<string | null>
   pdf(name: string, title: string): Promise<string | null>
   onInbox(cb: () => void): () => void
+  bgInfo(): Promise<Background>
+  bgSet(p: Partial<Pick<Background, 'background' | 'login'>>): Promise<Background>
+  bgStatus(s: { active: boolean; attention: number }): Promise<void>
+  notify(text: string): Promise<void>
+  onGoto(cb: (page: PageId) => void): void
   onFlush(cb: () => Promise<void> | void): void
 }
 declare global { interface Window { yaprak?: Native } }
@@ -30,6 +36,7 @@ let state: AppState | null = null
 let loaded = false
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
+export const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const uid = () => crypto.randomUUID()
 
 export interface Toast { id: number; text: string; kind: 'ok' | 'hata'; undo?: AppState }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, safeStorage, session, shell } = require('electron')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -178,17 +178,70 @@ on('pdf', async (name, title) => {
   return saveAs(name, data)
 })
 
+/* ---------- Arka plan ---------- */
+const HIDDEN_ARG = '--arka-planda'
+const ICON = path.join(__dirname, '..', 'build', 'icon.png')
+let tray = null, quitting = false, status = { active: false, attention: 0 }
+const bgConf = () => ({ background: true, login: false, told: false, ...readJson(file('arkaplan.json'), {}) })
+// Taşınabilir pakette ve geliştirme ortamında yanlış yolu kaydetmemek için yalnızca paketlenmiş Windows ve macOS
+const loginSupported = () => app.isPackaged && ['win32', 'darwin'].includes(process.platform)
+const setLogin = on => { if (loginSupported()) app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: [HIDDEN_ARG] }) }
+/** Yapılacak iş yoksa pencere kapanınca program da kapanır. */
+const stays = () => bgConf().background && (status.active || serverConf().enabled)
+const bgInfo = () => { const c = bgConf(); return { background: c.background, login: c.login, loginSupported: loginSupported(), working: status.active || serverConf().enabled } }
+function setBg(p) {
+  const c = { ...bgConf(), ...(typeof p.background === 'boolean' && { background: p.background }), ...(typeof p.login === 'boolean' && { login: p.login }) }
+  // Arka plan kapalıyken açılışta gizli başlamanın anlamı yok
+  if (!c.background) c.login = false
+  if (c.login !== bgConf().login) setLogin(c.login)
+  writeAtomic(file('arkaplan.json'), JSON.stringify(c))
+  syncTray()
+  return bgInfo()
+}
+function showWindow(page) {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show(); win.focus()
+  if (page) win.webContents.send('goto', page)
+}
+function syncTray(force) {
+  if (!win) return
+  if (!force && !stays() && win.isVisible()) { tray?.destroy(); tray = null; return }
+  if (!tray && (force || stays())) {
+    const img = nativeImage.createFromPath(ICON), small = img.resize({ width: 16, height: 16 })
+    small.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: img.resize({ width: 32, height: 32 }).toPNG() })
+    tray = new Tray(small)
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: "Yaprak'ı aç", click: () => showWindow() }, { label: 'Sistem bağlantıları', click: () => showWindow('baglanti') }, { type: 'separator' }, { label: 'Tamamen kapat', click: () => app.quit() }]))
+    if (process.platform !== 'darwin') tray.on('click', () => showWindow())
+    tray.on('balloon-click', () => showWindow('baglanti'))
+  }
+  tray?.setToolTip(status.attention ? `Yaprak: ${status.attention} bağlantı sizi bekliyor` : 'Yaprak arka planda çalışıyor')
+}
+/** Pencere görünürken program içi bildirim yeterlidir. */
+function notify(text, page = 'baglanti') {
+  if (!win || (win.isVisible() && !win.isMinimized())) return
+  // Kurulumsuz pakette Windows bildirim merkezi kısayol ister; tepsi balonu istemez
+  if (process.platform === 'win32' && tray) { tray.displayBalloon({ title: 'Yaprak', content: String(text).slice(0, 250), iconType: 'custom', icon: nativeImage.createFromPath(ICON).resize({ width: 64, height: 64 }) }); return }
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: 'Yaprak', body: String(text).slice(0, 250), icon: ICON })
+  n.on('click', () => showWindow(page)); n.show()
+}
+on('bg:info', bgInfo)
+on('bg:set', setBg)
+on('bg:status', s => { status = { active: !!s.active, attention: Number(s.attention) || 0 }; syncTray() })
+on('notify', text => notify(text))
+
 /* ---------- Pencere ---------- */
-function createWindow() {
+function createWindow(hidden) {
   // Chromium yazım denetimi sözlüğünü Google sunucusundan indirir; program dışarıya yalnızca kullanıcının bağlantıları için çıkar
   session.defaultSession.setSpellCheckerEnabled(false)
   session.defaultSession.setSpellCheckerLanguages([])
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1080, minHeight: 680, show: false, backgroundColor: '#eff5f0', title: 'Yaprak',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    icon: ICON,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
   })
-  win.once('ready-to-show', () => win.show())
+  if (hidden) syncTray(true); else win.once('ready-to-show', () => win?.show())
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' } })
   win.webContents.on('will-navigate', e => e.preventDefault())
   // Kapanmadan önce bekleyen kaydı tamamla
@@ -196,6 +249,14 @@ function createWindow() {
   win.on('close', e => {
     if (flushed) return
     e.preventDefault()
+    if (!quitting && stays()) {
+      win.webContents.send('flush')
+      syncTray(true)
+      win.hide()
+      const c = bgConf()
+      if (!c.told) { notify('Program arka planda çalışmaya ve veri çekmeye devam ediyor. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.'); writeAtomic(file('arkaplan.json'), JSON.stringify({ ...c, told: true })) }
+      return
+    }
     const done = () => { if (flushed) return; flushed = true; win.close() }
     ipcMain.once('flushed', done)
     win.webContents.send('flush')
@@ -207,14 +268,20 @@ function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+  // Program zaten arka plandaysa ikinci açılış pencereyi geri getirir
+  app.on('second-instance', (e, argv) => { if (!argv.includes(HIDDEN_ARG)) showWindow() })
+  app.on('activate', () => showWindow())
+  app.on('before-quit', () => { quitting = true })
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu', label: 'Yaprak' }] : [{ label: 'Dosya', submenu: [{ label: 'Veri klasörünü aç', click: () => shell.openPath(dir()) }, { type: 'separator' }, { role: 'quit', label: 'Çıkış' }] }]),
       { label: 'Düzen', submenu: [{ role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü seç' }] },
       { label: 'Görünüm', submenu: [{ role: 'zoomIn', label: 'Yakınlaştır' }, { role: 'zoomOut', label: 'Uzaklaştır' }, { role: 'resetZoom', label: 'Gerçek boyut' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tam ekran' }] },
     ]))
-    createWindow()
+    const c = bgConf(), atLogin = process.argv.includes(HIDDEN_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)
+    // Klasör taşındıysa kayıtlı yol eskimiş olabilir
+    if (c.login) setLogin(true)
+    createWindow(atLogin && c.background)
     startServer().catch(e => console.error('Alıcı uç başlatılamadı:', e.message))
   })
   app.on('window-all-closed', () => app.quit())

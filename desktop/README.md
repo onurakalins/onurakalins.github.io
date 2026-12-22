@@ -41,7 +41,7 @@ Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yapra
 
 ### Otomatik çekme
 
-Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Program açıkken çalışır, kapalıyken kaçırılan çekme açılışta bir kez yapılır.
+Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Program açıkken ya da arka plandayken çalışır, tamamen kapalıyken kaçırılan çekme açılışta bir kez yapılır.
 
 - `{baslangic}` ve `{bitis}` parametrelerde ve adreste doldurulur. MII'de `AA/GG/YYYY SS:DD:SN` yazılır, başka biçim için `{baslangic:yyyy-MM-dd}` kullanın.
 - Sorgu, aralıktaki ayların tamamını döndürmelidir. Aynı ayın satırları toplanır ve bağlantının o aya ait eski kaydının yerine geçer.
@@ -50,6 +50,12 @@ Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Pr
 - 401, 403 ve oturum açma sayfasında çekme durur, çünkü yinelenen deneme SAP hesabını kilitleyebilir. Diğer hatalarda 15 dakikadan başlayan aralıklarla yeniden denenir.
 
 Kod: `src/engine/sync.ts` (kurallar), `src/scheduler.ts` (zamanlayıcı).
+
+### Arka planda çalışma
+
+Otomatik çekme veya veri alma ucu açıksa pencereyi kapatmak programı durdurmaz, bildirim alanına indirir. Simgeye sağ tıklayıp *Tamamen kapat* seçilince durur. İsteğe bağlı oturum açılışı ayarı programı `--arka-planda` ile gizli başlatır, yalnızca Windows ve macOS paketinde kullanılabilir. Ayarlar `arkaplan.json` dosyasındadır.
+
+Yeni sürüme geçerken önce programı tamamen kapatın, yoksa Windows açık dosyaların üzerine yazdırmaz.
 
 ## Hesap ve kaynaklar
 

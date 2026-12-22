@@ -1,7 +1,7 @@
 import { parsePayload } from './engine/importer'
 import { applySync, buildUrl, changes, decideAuto, describe, isDue } from './engine/sync'
 import type { Connection, RunLevel } from './engine/types'
-import { factorMap, getState, native, toast, uid, update } from './store'
+import { factorMap, getState, go, native, subscribe, toast, uid, update } from './store'
 
 /** Tekrar denemek işe yaramaz, SAP hesabını kilitleyebilir. */
 export class AuthError extends Error {}
@@ -21,8 +21,13 @@ export function mark(id: string, auto: boolean, level: RunLevel, text: string, e
   update(x => ({ ...x, connections: x.connections.map(c => c.id === id ? { ...c, ...extra, lastRun: at, lastStatus: text, lastLevel: level, log: [{ at, auto, level, text }, ...(c.log ?? [])].slice(0, 20) } : c) }))
 }
 
+export const needsYou = (cs: Connection[]) => cs.filter(c => c.paused || c.lastLevel === 'hata' || c.lastLevel === 'bekliyor').length
+
 const retry = new Map<string, { at: number; n: number }>()
 export const clearRetry = (id: string) => { retry.delete(id) }
+
+/** Pencere kapalıysa işletim sistemi bildirimi de gösterilir. */
+const alarm = (text: string) => { toast(text, 'hata'); void native!.notify(text).catch(() => {}) }
 
 async function runAuto(c: Connection) {
   try {
@@ -38,7 +43,7 @@ async function runAuto(c: Connection) {
     if ('hold' in d) {
       await native!.inboxPut(c.id, text, d.hold)
       mark(c.id, true, 'bekliyor', d.hold, done)
-      toast(`${now.name}: ${d.hold}. Sistem bağlantılarından inceleyin.`, 'hata')
+      alarm(`${now.name}: ${d.hold}. Sistem bağlantılarından inceleyin.`)
       return
     }
     if (d.items.length) update(x => applySync(x, d.items, now, now.mapping!.target, uid))
@@ -47,11 +52,11 @@ async function runAuto(c: Connection) {
   } catch (e) {
     if (!getState()?.connections.some(x => x.id === c.id)) return
     const msg = (e as Error).message
-    if (e instanceof AuthError) { mark(c.id, true, 'hata', msg, { paused: msg }); toast(`${c.name}: otomatik çekme durduruldu. ${msg}`, 'hata'); return }
+    if (e instanceof AuthError) { mark(c.id, true, 'hata', msg, { paused: msg }); alarm(`${c.name}: otomatik çekme durduruldu. ${msg}`); return }
     const n = (retry.get(c.id)?.n ?? 0) + 1
     retry.set(c.id, { n, at: Date.now() + Math.min(240, 15 * 2 ** (n - 1)) * 60000 })
     mark(c.id, true, 'hata', msg)
-    if (n === 1) toast(`${c.name}: ${msg} Otomatik olarak yeniden denenecek.`, 'hata')
+    if (n === 1) alarm(`${c.name}: ${msg} Otomatik olarak yeniden denenecek.`)
   }
 }
 
@@ -67,6 +72,13 @@ export async function tick() {
 /** Program açıkken yarım dakikada bir takvime bakar; açılışta kaçırılan çekmeyi yapar. */
 export function startScheduler() {
   if (!native) return
+  let last = ''
+  const report = () => {
+    const cs = getState()?.connections ?? [], st = { active: cs.some(c => c.schedule && c.type !== 'webhook'), attention: needsYou(cs) }, k = JSON.stringify(st)
+    if (k !== last) { last = k; void native!.bgStatus(st).catch(() => {}) }
+  }
+  subscribe(report); report()
+  native.onGoto(p => go(p))
   setTimeout(tick, 3000)
   setInterval(tick, 30000)
 }

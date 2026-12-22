@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('yaprak', {
   serverInfo: call('server:info'), serverSet: call('server:set'), serverRotate: call('server:rotate'),
   inboxList: call('inbox:list'), inboxRemove: call('inbox:remove'), inboxPut: call('inbox:put'),
   saveFile: call('file:save'), pdf: call('pdf'),
+  bgInfo: call('bg:info'), bgSet: call('bg:set'), bgStatus: call('bg:status'), notify: call('notify'),
+  onGoto: cb => { ipcRenderer.on('goto', (e, page) => cb(page)) },
   onInbox: cb => { const f = () => cb(); ipcRenderer.on('inbox', f); return () => ipcRenderer.off('inbox', f) },
   onFlush: cb => ipcRenderer.on('flush', async () => { try { await cb() } finally { ipcRenderer.send('flushed') } }),
 })

@@ -4,7 +4,7 @@ import { emptyMapping, guessFields, parsePayload, suggestValues, type RawRow } f
 import { buildUrl, DEFAULT_SCHEDULE, hasToken, nextSlot } from '../../engine/sync'
 import type { Connection, Mapping, Schedule } from '../../engine/types'
 import { AuthError, clearRetry, mark, pullText } from '../../scheduler'
-import { factorMap, getState, native, nf, run, toast, uid, update, useApp, type Inbox, type ServerInfo } from '../../store'
+import { factorMap, getState, native, nf, run, toast, uid, update, useApp, type Background, type Inbox, type ServerInfo } from '../../store'
 import { Button, Empty, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { Mapper } from './Mapper'
 
@@ -19,9 +19,9 @@ interface Staged { conn: Connection; rows: RawRow[]; columns: string[]; inboxId?
 export function Connections() {
   const s = useApp()
   const [edit, setEdit] = useState<Connection | null>(null), [busy, setBusy] = useState(''), [staged, setStaged] = useState<Staged | null>(null), [m, setM] = useState<Mapping | null>(null)
-  const [server, setServer] = useState<ServerInfo | null>(null), [inbox, setInbox] = useState<Inbox[]>([])
+  const [server, setServer] = useState<ServerInfo | null>(null), [inbox, setInbox] = useState<Inbox[]>([]), [bg, setBg] = useState<Background | null>(null)
   const refresh = useCallback(() => { if (native) run(native.inboxList().then(setInbox)) }, [])
-  useEffect(() => { if (!native) return; run(native.serverInfo().then(setServer)); refresh(); return native.onInbox(refresh) }, [refresh])
+  useEffect(() => { if (!native) return; run(native.serverInfo().then(setServer)); run(native.bgInfo().then(setBg)); refresh(); return native.onInbox(refresh) }, [refresh])
 
   const stage = (conn: Connection, text: string, inboxId?: string) => {
     const rows = parsePayload(text, conn.rowPath)
@@ -61,8 +61,11 @@ export function Connections() {
         <td>{c.type === 'webhook' ? '—' : !c.schedule ? 'Kapalı' : c.paused ? <span className="state hata">Durduruldu</span> : <>{EVERY.find(e => e.value === c.schedule!.every)!.label}<small>Sıradaki: {when(nextSlot(c.schedule, new Date()))}</small></>}</td>
         <td>{c.lastRun ? <>{when(c.lastRun)}<small className={c.lastLevel === 'hata' ? 'miss' : ''}>{c.lastStatus}</small></> : 'Henüz çalışmadı'}</td>
         <td className="r">{c.type !== 'webhook' && <Button icon={<RefreshCw size={15} className={busy === c.id ? 'spin' : ''} />} disabled={!!busy} onClick={() => run(fetchNow(c))}>{busy === c.id ? 'Çekiliyor' : 'Veriyi çek'}</Button>}</td></tr>)}</tbody></table>}
-      {s.connections.some(c => c.schedule) && <p className="muted">Otomatik çekme program açıkken çalışır. Program kapalıyken kaçırılan çekme, açılışta bir kez yapılır.</p>}</Panel>
-    {server && <Panel title="Veri alma ucu" sub="MII, PI/PO ya da başka bir sistem bu adrese JSON veya XML gönderebilir. Program açıkken çalışır."
+</Panel>
+    {bg && <Panel title="Arka planda çalışma" sub={bg.background ? 'Otomatik çekme ya da veri alma ucu açıksa pencereyi kapatmak programı durdurmaz. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.' : 'Otomatik çekme yalnızca pencere açıkken çalışır. Kaçırılan çekme, programı açtığınızda bir kez yapılır.'}>
+      <label className="check"><input type="checkbox" checked={bg.background} onChange={e => run(native!.bgSet({ background: e.target.checked }).then(setBg))} />Pencereyi kapatınca arka planda çalışmaya devam et</label>
+      <label className="check"><input type="checkbox" checked={bg.login} disabled={!bg.background || !bg.loginSupported} onChange={e => run(native!.bgSet({ login: e.target.checked }).then(setBg))} />Bilgisayarda oturum açınca arka planda başlat{!bg.loginSupported && ' (Windows ve macOS paketinde kullanılabilir)'}</label></Panel>}
+    {server && <Panel title="Veri alma ucu" sub="MII, PI/PO ya da başka bir sistem bu adrese JSON veya XML gönderebilir. Program açıkken ya da arka plandayken çalışır."
       actions={<Button kind={server.enabled ? 'plain' : 'primary'} onClick={() => run(native!.serverSet({ enabled: !server.enabled, lan: server.lan }).then(setServer))}>{server.enabled ? 'Kapat' : 'Aç'}</Button>}>
       {server.enabled && <div className="kv">
         {server.hosts.map(h => <div key={h}><span>Adres</span><code>POST http://{h}:{server.port}/api/v1/ingest/&lt;bağlantı&gt;</code></div>)}
