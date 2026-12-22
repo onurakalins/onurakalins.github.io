@@ -18,6 +18,7 @@
   --ink: #12291b; --muted: #4a6153; --line: #c4d8ca;
   --link: #146c3a; --hero: #bfe86a; --hero-ink: #12331d;
   --deep: #12331d; --deep-ink: #effae6;
+  --bar: 3.6rem;
   --s1: #d4541b; --s2: #2a78b8; --cost: #1f8a4c;
 }
 @media (prefers-color-scheme: dark) {
@@ -29,6 +30,10 @@
     --s1: #e0672f; --s2: #4a93d1; --cost: #45a869;
   }
 }
+
+:root { --sahne-bg: var(--hero); --sahne-ink: var(--hero-ink); }
+:root[data-sahne="1"] { --sahne-bg: #2b2422; --sahne-ink: #ffb489; }
+:root[data-sahne="2"] { --sahne-bg: #0f3a57; --sahne-ink: #c3e6fa; }
 
 * { box-sizing: border-box; margin: 0; }
 html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
@@ -56,20 +61,36 @@ p { max-width: 65ch; }
 .bar {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 0 2rem;
-  padding: 0 var(--edge); background: var(--hero); color: var(--hero-ink);
+  padding: 0 var(--edge); background: var(--sahne-bg); color: var(--sahne-ink);
 }
 .bar a { color: inherit; text-decoration: none; white-space: nowrap; padding: .9rem 0; }
 .bar nav a:hover { text-decoration: underline; }
 .brand { font-weight: 750; font-size: 1.125rem; }
 nav { display: flex; gap: 1.5rem; }
 
-.hero { position: relative; overflow: hidden; background: var(--hero); color: var(--hero-ink); }
-.hero canvas { position: absolute; inset: 0 0 0 auto; width: 48%; height: 100%; }
-.hero-text {
+.hero { background: var(--sahne-bg); color: var(--sahne-ink); }
+.hero, .bar { transition: background-color .7s, color .7s; }
+.sahne { position: relative; }
+.hero canvas { position: absolute; top: 0; right: 0; width: 48%; height: min(42rem, calc(100svh - var(--bar))); }
+.hero.canli canvas { height: 100%; }
+.adim {
   position: relative; display: flex; flex-direction: column; justify-content: center;
-  min-height: min(42rem, calc(100svh - 3.5rem));
   width: 56%; padding: 3rem 0 4rem var(--edge);
 }
+.adim:first-of-type { min-height: min(42rem, calc(100svh - var(--bar))); }
+.adim h2 { font-size: clamp(2.25rem, 5vw, 4.25rem); line-height: 1.04; letter-spacing: -.035em; }
+
+/* Kaydırma hikâyesi: site.js, hareket azaltma kapalıysa .canli ekler */
+.canli { height: 460svh; }
+.canli .sahne { position: sticky; top: var(--bar); height: calc(100svh - var(--bar)); overflow: hidden; }
+.canli .adim {
+  position: absolute; inset: 0 auto 0 0; min-height: 0; padding-block: 1rem;
+  opacity: 0; visibility: hidden; transform: translateY(2.5rem);
+  transition: opacity .3s, transform .5s, visibility 0s .3s;
+}
+.canli h1 { font-size: clamp(2.25rem, min(6vw, 11svh), 5rem); }
+.canli .adim.gecti { transform: translateY(-2.5rem); }
+.canli .adim.acik { opacity: 1; visibility: visible; transform: none; transition: opacity .5s .2s, transform .6s .2s, visibility 0s; }
 .hero p { margin-top: 1.5rem; font-size: 1.1875rem; max-width: 46ch; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
 .btn {
@@ -77,7 +98,7 @@ nav { display: flex; gap: 1.5rem; }
   background: var(--deep); color: var(--deep-ink); font-weight: 600; text-decoration: none;
 }
 .btn:hover { text-decoration: underline; }
-.btn.ghost { background: transparent; color: var(--hero-ink); }
+.btn.ghost { background: transparent; color: inherit; border-color: currentColor; }
 
 .wrap { max-width: 78rem; margin: 0 auto; padding: clamp(3.5rem, 8vw, 6.5rem) var(--pad); }
 .tint { background: var(--tint); }
@@ -177,9 +198,21 @@ footer .note { margin-top: 1rem; }
   .bar nav a { padding: .6rem 0 .8rem; }
   .brand { align-self: flex-start; }
   html { scroll-padding-top: 6.5rem; }
+  :root { --bar: 6rem; }
   .hero canvas { position: static; display: block; width: 100%; height: 20rem; }
-  .hero { display: flex; flex-direction: column-reverse; }
-  .hero-text { width: auto; min-height: 0; padding: 2rem var(--pad) 1rem; }
+  .adim, .adim:first-of-type { width: auto; min-height: 0; padding: 1.5rem var(--pad) 2rem; }
+  .hero.canli canvas { position: absolute; inset: auto 0 0; height: 44%; }
+  .canli .adim { inset: 0 0 44%; justify-content: flex-start; padding: 1.25rem var(--pad) 0; }
+  .canli .adim h1, .canli .adim h2 { font-size: clamp(1.75rem, min(9vw, 5svh), 2.75rem); }
+  .canli .adim p { margin-top: .75rem; font-size: 1rem; line-height: 1.45; }
+  .canli .actions { margin-top: 1rem; gap: .5rem; }
+  .canli .btn { padding: .55rem .9rem; font-size: .9375rem; }
+  @media (max-height: 38rem) {
+    .hero.canli canvas { height: 32%; }
+    .canli .adim { padding-top: .5rem; }
+    .canli .adim p { font-size: .9375rem; }
+    .canli .btn { padding: .45rem .75rem; font-size: .875rem; }
+  }
   .facts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
