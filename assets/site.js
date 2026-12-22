@@ -174,3 +174,53 @@ new IntersectionObserver(([e]) => { gorunur = e.isIntersecting; if (gorunur) bas
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => ciz(performance.now()));
 azalt.addEventListener('change', basla);
 boyut(); basla();
+
+// Sayfanın geri kalanı: kaydırdıkça beliren bölümler, dolan zaman çizgisi, sayan rakamlar.
+// Gizleme kuralları yalnızca html.hareket altında geçerlidir; betik çalışmazsa her şey görünür.
+const sakin = matchMedia('(prefers-reduced-motion: reduce)');
+const zaman = document.querySelector('.zaman'), yillar = [...zaman.children], program = $('program');
+const gruplar = ['.scopes', '.facts', '.two', '.amaclar', '.stages', '.chips', '.dates', '.yasa', '.faq'];
+const belirenler = [...document.querySelectorAll('main .wrap h2, main .wrap > h3, .intro, .source, .kisa, .switch, #sinir-metin, .ara + p, .download')];
+for (const g of document.querySelectorAll(gruplar.join())) [...g.children].forEach((e, i) => {
+  if (e.querySelector('.yasa, .dates, .chips')) return;   // içindekiler ayrıca belirir
+  e.style.setProperty('--sira', i);
+  belirenler.push(e);
+});
+belirenler.forEach(e => e.classList.add('belir'));
+
+function say(dd) {
+  const son = dd.textContent, m = son.match(/^([\d,]+)(.*)$/);
+  if (!m) return;
+  const ondalik = (m[1].split(',')[1] || '').length, deger = parseFloat(m[1].replace(',', '.'));
+  const t0 = performance.now();
+  requestAnimationFrame(function adim(t) {
+    const u = Math.min(1, Math.max(0, (t - t0) / 1400)), k = 1 - (1 - u) ** 4;
+    dd.textContent = u < 1 ? (deger * k).toFixed(ondalik).replace('.', ',') + m[2] : son;
+    if (u < 1) requestAnimationFrame(adim);
+  });
+}
+const gozcu = new IntersectionObserver(liste => liste.forEach(({ isIntersecting, target }) => {
+  if (!isIntersecting) return;
+  gozcu.unobserve(target);
+  target.classList.add('gor');
+  const dd = target.querySelector(':scope > dd');
+  if (dd && !sakin.matches && target.closest('#nedir')) say(dd);
+}), { rootMargin: '0px 0px -12% 0px' });
+
+let bekliyor = false;
+function ilerle() {
+  bekliyor = false;
+  const vh = innerHeight, sinirla = x => Math.min(1, Math.max(0, x));
+  kok.style.setProperty('--okuma', sinirla(scrollY / (kok.scrollHeight - vh)));
+  const z = zaman.getBoundingClientRect();
+  zaman.style.setProperty('--dolu', sinirla((vh * .65 - z.top) / z.height));
+  yillar.forEach(li => li.classList.toggle('yandi', li.getBoundingClientRect().top < vh * .65 - 20));
+  program.style.setProperty('--acilma', sinirla((vh - program.getBoundingClientRect().top) / (vh * .55)));
+}
+const iste = () => { if (!bekliyor) { bekliyor = true; requestAnimationFrame(ilerle); } };
+addEventListener('scroll', iste, { passive: true });
+addEventListener('resize', iste);
+const hareketAyari = () => kok.classList.toggle('hareket', !sakin.matches);
+sakin.addEventListener('change', hareketAyari);
+hareketAyari(); ilerle();
+belirenler.forEach(e => gozcu.observe(e));
