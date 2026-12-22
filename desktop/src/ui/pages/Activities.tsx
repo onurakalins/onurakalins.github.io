@@ -52,7 +52,7 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
   const set = (p: Partial<Activity>) => setA({ ...a, ...p })
   const f = factors.get(a.factorId), u = f && unitEmission(f, s.company.gwp)
   const valid = f && /^\d{4}-\d\d$/.test(a.period) && s.sites.some(x => x.id === a.siteId) && Number.isFinite(a.quantity) && a.quantity !== 0
-  const save = () => { update(x => ({ ...x, activities: a.id ? x.activities.map(o => o.id === a.id ? a : o) : [...x.activities, { ...a, id: uid() }] })); onClose() }
+  const save = () => { update(x => ({ ...x, activities: a.id ? x.activities.map(o => o.id !== a.id ? o : owned(o, a) ? a : { ...a, conn: undefined, partial: undefined }) : [...x.activities, { ...a, id: uid() }] })); onClose() }
   return <Modal title={a.id ? 'Kaydı düzenle' : 'Kayıt ekle'} onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!valid} onClick={save}>Kaydet</Button></>}>
     <div className="form">
       <Select label="Kaynak" span={2} value={a.factorId} onChange={factorId => set({ factorId, marketFactor: null })} options={options} />
@@ -66,3 +66,5 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
     {u && f && <p className="calc">{num(a.quantity)} {f.unit} × {num(u.co2e)} kg CO₂e/{f.unit} = <b>{num(a.quantity * u.co2e / 1000)} t CO₂e</b><small>{sourceLabel(f)}</small></p>}
   </Modal>
 }
+/** Elle değiştirilen kayıt bağlantıdan kopar, sonraki çekme üzerine yazmaz. */
+const owned = (o: Activity, a: Activity) => o.quantity === a.quantity && o.period === a.period && o.siteId === a.siteId && o.factorId === a.factorId && (o.ref ?? '') === (a.ref ?? '')

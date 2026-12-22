@@ -1,10 +1,12 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage, shell } = require('electron')
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, safeStorage, session, shell } = require('electron')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 
+// Saat ve tarih alanları Türkçe biçimde görünsün
+app.commandLine.appendSwitch('lang', 'tr')
 if (process.env.YAPRAK_DATA) app.setPath('userData', process.env.YAPRAK_DATA)
 const dir = () => app.getPath('userData')
 const file = (...p) => path.join(dir(), ...p)
@@ -147,6 +149,15 @@ on('server:info', serverInfo)
 on('server:set', async c => { writeAtomic(file('sunucu.json'), JSON.stringify({ enabled: !!c.enabled, lan: !!c.lan })); await startServer(); return serverInfo() })
 on('server:rotate', () => { setSecret('webhook', crypto.randomBytes(24).toString('base64url')); return serverInfo() })
 on('inbox:list', inbox)
+// Otomatik çekilen ama onay gereken paket. Aynı bağlantının önceki bekleyeni yenisiyle değişir.
+on('inbox:put', (connectionId, text, reason) => {
+  if (!/^[\w-]{1,64}$/.test(connectionId) || typeof text !== 'string' || text.length > MAX_BODY) throw new Error('Geçersiz paket')
+  const old = inbox().filter(i => i.pulled && i.connectionId === connectionId)
+  const item = { id: crypto.randomUUID(), connectionId, at: new Date().toISOString(), pulled: true, reason: String(reason), text }
+  writeAtomic(file('gelen', `${item.id}.json`), JSON.stringify(item))
+  for (const i of old) fs.rmSync(file('gelen', `${i.id}.json`), { force: true })
+  win?.webContents.send('inbox')
+})
 on('inbox:remove', id => { if (!/^[\w-]+$/.test(id)) throw new Error('Geçersiz kimlik'); fs.rmSync(file('gelen', `${id}.json`), { force: true }) })
 async function saveAs(name, data) {
   const ext = path.extname(name).slice(1)
@@ -169,6 +180,9 @@ on('pdf', async (name, title) => {
 
 /* ---------- Pencere ---------- */
 function createWindow() {
+  // Chromium yazım denetimi sözlüğünü Google sunucusundan indirir; program dışarıya yalnızca kullanıcının bağlantıları için çıkar
+  session.defaultSession.setSpellCheckerEnabled(false)
+  session.defaultSession.setSpellCheckerLanguages([])
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1080, minHeight: 680, show: false, backgroundColor: '#eff5f0', title: 'Yaprak',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),

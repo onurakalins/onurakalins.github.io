@@ -34,7 +34,7 @@ export function HomePage() {
   const product = s.products[0], pcf = product && computePcf(s, factors, product, year)
   const cbam = useMemo(() => computeCbam(s, factors, year), [s, factors, year])
   const unverified = new Set(s.activities.map(a => a.factorId).filter(id => factors.get(id)?.verification === 'ikincil')).size
-  const missing = 12 - d.count
+  const missing = 12 - d.count, attention = s.connections.filter(c => c.paused || c.lastLevel === 'hata' || c.lastLevel === 'bekliyor').length
 
   return <div className="home">
     <section className="hero">
@@ -61,7 +61,7 @@ export function HomePage() {
     <div className="tiles">
       <Tile page="faaliyet" title="Faaliyet verileri" sub="Yakıt, elektrik, malzeme, taşıma" value={nf(s.activities.filter(a => a.period.startsWith(String(year))).length)} unit={`kayıt, ${year}`} />
       <Tile page="aktarim" title="Excel aktarımı" sub="Dosyayı yükleyin, sütunları eşleyin" value={nf(s.batches.length)} unit="aktarım" />
-      <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit="bağlantı" />
+      <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit={attention ? `bağlantı, ${attention} tanesi sizi bekliyor` : 'bağlantı'} />
       <Tile page="faktor" title="Emisyon faktörleri" sub="IPCC, DEFRA ve kendi değerleriniz" value={nf(unverified)} unit="kullanılan faktör doğrulanmalı" />
     </div>
     <h2>Raporlama</h2>

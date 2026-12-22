@@ -36,8 +36,20 @@ Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yapra
 ## Dışarıdan veri
 
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.
-- **SAP MII, OData, REST:** Program adresten XML veya JSON çeker. Çekme elle başlatılır, zamanlanmış çekme henüz yok.
+- **SAP MII, OData, REST:** Program adresten XML veya JSON çeker, elle ya da takvimle.
 - **Gönderim:** Dış sistem `http://<bilgisayar>:47820/api/v1/ingest/<bağlantı kimliği>` adresine `Authorization: Bearer <anahtar>` başlığıyla POST yapar. Kapalı gelir, *Sistem bağlantıları* ekranından açılır. Gelen veri onaylanana kadar gelen kutusunda bekler.
+
+### Otomatik çekme
+
+Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Program açıkken çalışır, kapalıyken kaçırılan çekme açılışta bir kez yapılır.
+
+- `{baslangic}` ve `{bitis}` parametrelerde ve adreste doldurulur. MII'de `AA/GG/YYYY SS:DD:SN` yazılır, başka biçim için `{baslangic:yyyy-MM-dd}` kullanın.
+- Sorgu, aralıktaki ayların tamamını döndürmelidir. Aynı ayın satırları toplanır ve bağlantının o aya ait eski kaydının yerine geçer.
+- Elle veya Excel'den girilen kayda dokunulmaz. Elle düzeltilen kayıt bağlantıdan kopar.
+- Şu durumlarda hiçbir şey yazılmaz, paket gelen kutusunda onay bekler: eşlenmemiş ya da okunamayan satır, eksik sütun, bitmiş ayda %50'den büyük fark, kaynaktan kalkmış kayıt, satır sınırına dayanan yanıt, üretim miktarı.
+- 401, 403 ve oturum açma sayfasında çekme durur, çünkü yinelenen deneme SAP hesabını kilitleyebilir. Diğer hatalarda 15 dakikadan başlayan aralıklarla yeniden denenir.
+
+Kod: `src/engine/sync.ts` (kurallar), `src/scheduler.ts` (zamanlayıcı).
 
 ## Hesap ve kaynaklar
 

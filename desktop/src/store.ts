@@ -3,7 +3,7 @@ import { FACTORS } from './data/factors'
 import { emptyState } from './data/demo'
 import type { AppState, Factor } from './engine/types'
 
-export interface Inbox { id: string; connectionId: string; at: string; text: string }
+export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
 interface Native {
   load(): Promise<{ state: AppState | null; warning?: string }>
@@ -16,6 +16,7 @@ interface Native {
   serverRotate(): Promise<ServerInfo>
   inboxList(): Promise<Inbox[]>
   inboxRemove(id: string): Promise<void>
+  inboxPut(connectionId: string, text: string, reason: string): Promise<void>
   saveFile(name: string, bytes: Uint8Array): Promise<string | null>
   pdf(name: string, title: string): Promise<string | null>
   onInbox(cb: () => void): () => void

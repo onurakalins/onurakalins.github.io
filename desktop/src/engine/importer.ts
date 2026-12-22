@@ -138,10 +138,15 @@ export function suggestValues(rows: RawRow[], m: Mapping, state: AppState, facto
   return values
 }
 
+/** Eşlemede 'bu değeri aktarma' seçimi */
+export const SKIP = '-'
+
 export interface Parsed {
   row: number
   status: 'ok' | 'hata' | 'tekrar'
   message?: string
+  /** Aynı satır dosyada ikinci kez geçiyor */
+  dup?: boolean
   activity?: Omit<Activity, 'id' | 'batchId' | 'source'>
   reading?: Omit<MeterReading, 'id' | 'batchId' | 'source'>
   production?: { productId: string; year: string; qty: number }
@@ -153,11 +158,15 @@ const actKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'quantity' 
 export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: Map<string, Factor>): Parsed[] {
   const seenA = new Set(state.activities.map(actKey))
   const seenR = new Set(state.readings.map(r => `${r.tag}|${r.period}`))
+  // Günlük veride aynı ay birçok kez gelir; satırı tekrar yapan aynı tarihtir, aynı ay değil
+  const inFile = new Set<string>()
+  const twice = (k: string) => inFile.has(k) || (inFile.add(k), false)
   const get = (r: RawRow, k: string): unknown => m.fields[k] ? r[m.fields[k]] : m.fixed[k]
   const dec = m.decimal === 'auto' ? detectDecimal(rows.map(r => get(r, 'quantity'))) ?? 'auto' : m.decimal
   return rows.map((r, i): Parsed => {
     const row = i + 1
     const bad = (message: string): Parsed => ({ row, status: 'hata', message })
+    const raw = get(r, 'period'), stamp = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
     const period = parsePeriod(get(r, 'period')) ?? (m.target === 'uretim' && /^(19|20)\d\d$/.test(String(get(r, 'period') ?? '').trim()) ? `${String(get(r, 'period')).trim()}-01` : null)
     if (!period) return bad(`Tarih okunamadı: "${String(get(r, 'period') ?? '')}"`)
     const qty = parseNumber(get(r, 'quantity'), dec)
@@ -167,22 +176,25 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
       const tag = String(get(r, 'tag') ?? '').trim()
       if (!tag) return bad('Sayaç etiketi boş')
       const key = `${tag}|${period}`
+      if (twice(`${tag}|${stamp}`)) return { row, status: 'tekrar', dup: true, message: `${tag} için aynı tarih ikinci kez geçiyor`, reading: { tag, period, value: qty } }
       if (seenR.has(key)) return { row, status: 'tekrar', message: `${tag} için ${period} okuması zaten var`, reading: { tag, period, value: qty } }
-      seenR.add(key)
       return { row, status: 'ok', reading: { tag, period, value: qty } }
     }
     if (m.target === 'uretim') {
       const v = String(get(r, 'product') ?? '').trim()
       const productId = m.values.product[v] ?? (m.fields.product ? '' : v)
+      if (productId === SKIP) return { row, status: 'tekrar', message: `${v}: aktarma` }
       if (!state.products.some(p => p.id === productId)) return bad(`Ürün eşlenmedi: "${v}"`)
       return { row, status: 'ok', production: { productId, year: period.slice(0, 4), qty } }
     }
     const fv = String(get(r, 'factor') ?? '').trim()
     const factorId = m.fields.factor ? m.values.factor[fv] : fv
+    if (factorId === SKIP) return { row, status: 'tekrar', message: `${fv}: aktarma` }
     const f = factors.get(factorId)
     if (!f) return bad(`Emisyon faktörü eşlenmedi: "${fv}"`)
     const sv = String(get(r, 'site') ?? '').trim()
     const siteId = m.fields.site ? m.values.site[sv] : sv
+    if (siteId === SKIP) return { row, status: 'tekrar', message: `${sv}: aktarma` }
     if (!state.sites.some(s => s.id === siteId)) return bad(`Tesis eşlenmedi: "${sv}"`)
     const uv = String(get(r, 'unit') ?? '').trim()
     let quantity = qty
@@ -193,8 +205,8 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
     }
     const activity = { siteId, period, factorId, quantity, ref: String(get(r, 'ref') ?? '').trim() || undefined, note: String(get(r, 'note') ?? '').trim() || undefined }
     const key = actKey(activity)
+    if (twice(`${key}|${stamp}`)) return { row, status: 'tekrar', dup: true, message: 'Aynı satır ikinci kez geçiyor', activity }
     if (seenA.has(key)) return { row, status: 'tekrar', message: 'Aynı kayıt zaten var', activity }
-    seenA.add(key)
     return { row, status: 'ok', activity }
   })
 }
@@ -207,7 +219,12 @@ export function applyParsed(state: AppState, parsed: Parsed[], name: string, sou
   const batchId = uid()
   const next: AppState = { ...state, batches: [{ id: batchId, at: new Date().toISOString(), name, source, target, rows: ok.length, skipped: parsed.length - ok.length }, ...state.batches] }
   if (target === 'faaliyet') next.activities = [...state.activities, ...ok.map(p => ({ ...p.activity!, id: uid(), source, batchId }))]
-  if (target === 'okuma') next.readings = [...state.readings, ...ok.map(p => ({ ...p.reading!, id: uid(), source, batchId }))]
+  if (target === 'okuma') {
+    // Günlük okumalar ay toplamına iner
+    const sum = new Map<string, MeterReading>()
+    for (const p of ok) { const r = p.reading!, k = `${r.tag}|${r.period}`, o = sum.get(k); if (o) o.value += r.value; else sum.set(k, { ...r, id: uid(), source, batchId }) }
+    next.readings = [...state.readings, ...sum.values()]
+  }
   if (target === 'uretim') {
     const sums: Record<string, Record<string, number>> = {}
     for (const p of ok) { const x = p.production!; (sums[x.productId] ??= {})[x.year] = (sums[x.productId]?.[x.year] ?? 0) + x.qty }

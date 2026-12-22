@@ -62,6 +62,10 @@ export interface Activity {
   /** Pazara dayalı elektrik faktörü (kg CO2e/birim); boşsa şebeke faktörü */
   marketFactor?: number | null
   batchId?: string
+  /** Kaydı getiren bağlantı; yalnızca o bağlantı günceller */
+  conn?: string
+  /** Ay bitmeden alındı, sonraki çekmede değişmesi beklenir */
+  partial?: boolean
 }
 
 export interface Company {
@@ -124,7 +128,7 @@ export interface Flow {
   id: string; name: string; siteId: string; year: number
   nodes: FlowNode[]; edges: FlowEdge[]
 }
-export interface MeterReading { id: string; tag: string; period: string; value: number; source: DataSource; batchId?: string }
+export interface MeterReading { id: string; tag: string; period: string; value: number; source: DataSource; batchId?: string; conn?: string; partial?: boolean }
 
 /* ---------- CBAM ---------- */
 export type CbamSector = 'demir-celik' | 'aluminyum' | 'cimento' | 'gubre' | 'hidrojen'
@@ -170,6 +174,21 @@ export interface Mapping {
   fixed: Record<string, string>
   decimal: 'auto' | ',' | '.'
 }
+export interface Schedule {
+  every: 'saat' | 'gun' | 'hafta' | 'ay'
+  /** SS:DD */
+  at: string
+  /** hafta: 1 (pazartesi) - 7, ay: 1 - 28 */
+  day: number
+  /** Kaç ay geriye bakılacağı */
+  months: number
+  /** İçinde bulunulan bitmemiş ay da alınsın */
+  current: boolean
+  /** Her değişiklik gelen kutusunda onay beklesin */
+  approve: boolean
+  since: string
+}
+export type RunLevel = 'ok' | 'bekliyor' | 'hata'
 export interface Connection {
   id: string; name: string
   type: 'mii' | 'odata' | 'rest' | 'webhook'
@@ -183,6 +202,13 @@ export interface Connection {
   mapping?: Mapping
   lastRun?: string
   lastStatus?: string
+  lastLevel?: RunLevel
+  schedule?: Schedule
+  /** Son tamamlanan otomatik çekme */
+  lastAuto?: string
+  /** Hesap kilitlenmesin diye durdurulma nedeni */
+  paused?: string
+  log?: { at: string; auto: boolean; level: RunLevel; text: string }[]
 }
 export interface ImportBatch { id: string; at: string; name: string; source: DataSource; target: ImportTarget; rows: number; skipped: number }
 

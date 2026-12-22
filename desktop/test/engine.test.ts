@@ -5,6 +5,8 @@ import { fullyMetered } from '../src/data/templates'
 import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
 import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
 import { computePcf } from '../src/engine/product'
+import { applySync, buildUrl, changes, decideAuto, DEFAULT_SCHEDULE, isDue, lastSlot, nextSlot, planSync } from '../src/engine/sync'
+import type { AppState, Connection, Schedule } from '../src/engine/types'
 import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
 import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
@@ -166,5 +168,76 @@ describe('İngilizce CBAM raporu', () => {
     const s = demoState(); expect(untranslated(s)).toEqual([])
     s.cbam.goods[0].nameEn = ' '; delete s.cbam.goods[0].precursors[0].nameEn
     expect(untranslated(s)).toHaveLength(2)
+  })
+})
+
+describe('otomatik çekme', () => {
+  const at = (t: string) => new Date(t), S = (p: Partial<Schedule>): Schedule => ({ ...DEFAULT_SCHEDULE, since: '2026-01-01T00:00:00', ...p })
+  const now = at('2026-12-22T10:20:00') // salı
+  let n = 0; const id = () => `s${n++}`
+  const conn: Connection = { id: 'c1', name: 'MII', type: 'mii', url: 'http://mii:50000', queryTemplate: 'A/B', params: 'StartDate={baslangic}\nEndDate={bitis}\nRowCount=5000', auth: 'none', schedule: S({}),
+    mapping: { ...emptyMapping('okuma'), fields: { period: 'T', tag: 'TAG', quantity: 'V' } } }
+  const row = (T: string, V: number, TAG = 'G1') => ({ T, TAG, V: String(V) })
+  const auto = (s: AppState, rows: Record<string, unknown>[], c = conn, t = now) => { const d = decideAuto(s, c, rows, F, t); return 'hold' in d ? d.hold : applySync(s, d.items, c, c.mapping!.target, id) }
+  const base = () => ({ ...demoState(), readings: [], activities: [] }) as AppState
+  const vals = (s: AppState | string) => typeof s === 'string' ? s : s.readings.map(r => [r.tag, r.period, r.value])
+
+  it('takvim: son ve sıradaki çalışma', () => {
+    const f = (d: Date) => `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${d.getMinutes()}`
+    expect(f(lastSlot(S({ every: 'saat' }), now))).toBe('12/22 10:0'); expect(f(nextSlot(S({ every: 'saat' }), now))).toBe('12/22 11:0')
+    expect(f(lastSlot(S({ at: '06:30' }), now))).toBe('12/22 6:30'); expect(f(lastSlot(S({ at: '18:00' }), now))).toBe('12/21 18:0')
+    expect(f(lastSlot(S({ every: 'hafta', day: 1 }), now))).toBe('12/21 6:30'); expect(f(lastSlot(S({ every: 'hafta', day: 2, at: '11:00' }), now))).toBe('12/15 11:0'); expect(f(lastSlot(S({ every: 'hafta', day: 7 }), now))).toBe('12/20 6:30')
+    expect(f(lastSlot(S({ every: 'ay', day: 5 }), now))).toBe('12/5 6:30'); expect(f(lastSlot(S({ every: 'ay', day: 28 }), now))).toBe('11/28 6:30'); expect(f(nextSlot(S({ every: 'ay', day: 5 }), now))).toBe('1/5 6:30')
+  })
+  it('vadesi gelme: kaçırılan bir kez yapılır, durdurulan yapılmaz', () => {
+    expect(isDue({ ...conn, lastAuto: at('2026-12-18T06:31:00').toISOString() }, now)).toBe(true)
+    expect(isDue({ ...conn, lastAuto: at('2026-12-22T06:31:00').toISOString() }, now)).toBe(false)
+    expect(isDue({ ...conn, schedule: S({ since: at('2026-12-22T09:00:00').toISOString() }) }, now)).toBe(false)
+    expect(isDue({ ...conn, paused: 'x' }, now)).toBe(false); expect(isDue({ ...conn, schedule: undefined }, now)).toBe(false)
+  })
+  it('tarih aralığı adrese yazılır', () => {
+    const q = (c: Connection) => new URL(buildUrl(c, now)).searchParams
+    expect([q(conn).get('StartDate'), q(conn).get('EndDate')]).toEqual(['09/01/2026 00:00:00', '11/30/2026 23:59:59'])
+    expect(q({ ...conn, schedule: S({ months: 1, current: true }) }).get('EndDate')).toBe('12/22/2026 23:59:59')
+    expect(buildUrl({ ...conn, type: 'rest', url: 'http://x/m?from={baslangic:yyyy-MM-dd}&to={bitis:yyyyMMdd}' }, at('2026-01-10T00:00:00'))).toBe('http://x/m?from=2025-10-01&to=20251231')
+  })
+  it('günlük satırlar ay toplamına iner, bitmemiş ay alınmaz', () => {
+    const s = auto(base(), [row('2026-11-01T00:00:00', 10), row('2026-11-02T00:00:00', 10), row('2026-11-02T00:00:00', 10), row('2026-12-01T00:00:00', 99)])
+    expect(vals(s)).toEqual([['G1', '2026-11', 20]])
+  })
+  it('yinelenen çekme kaydı çoğaltmaz, düzeltmeyi günceller', () => {
+    const a = auto(base(), [row('2026-11-01', 100)]) as AppState, b = auto(a, [row('2026-11-01', 100)]) as AppState, c = auto(b, [row('2026-11-01', 110)]) as AppState
+    expect(vals(b)).toEqual(vals(a)); expect(b.batches).toHaveLength(a.batches.length); expect(vals(c)).toEqual([['G1', '2026-11', 110]])
+  })
+  it('bitmemiş ay sonradan tamamlanır, büyük fark uyarısı vermez', () => {
+    const live = { ...conn, schedule: S({ current: true }) }
+    const a = auto(base(), [row('2026-12-01', 30)], live) as AppState
+    expect(a.readings[0].partial).toBe(true)
+    const b = auto(a, [row('2026-12-01', 300)], live, at('2027-01-02T07:00:00')) as AppState
+    expect(vals(b)).toEqual([['G1', '2026-12', 300]]); expect(b.readings[0].partial).toBeUndefined()
+  })
+  it('elle girilen veriye dokunmaz ve iki kez saymaz', () => {
+    const s = base(); s.readings = [{ id: 'm', tag: 'G1', period: '2026-11', value: 5, source: 'elle' }]
+    expect(vals(auto(s, [row('2026-11-01', 100)]))).toEqual([['G1', '2026-11', 5]])
+    const act: Connection = { ...conn, mapping: { ...emptyMapping('faaliyet'), fields: { period: 'T', quantity: 'V' }, fixed: { factor: 'ng-m3', site: 's-gebze' } } }
+    const x = base(); x.activities = [{ id: 'm', siteId: 's-gebze', period: '2026-10', factorId: 'ng-m3', quantity: 7, source: 'elle' }]
+    const r = auto(x, [row('2026-10-01', 50), row('2026-11-01', 60), row('2026-11-02', 60)], act) as AppState
+    expect(r.activities.map(a => [a.period, a.quantity])).toEqual([['2026-10', 7], ['2026-11', 120]])
+  })
+  it('şüpheli veri yazılmaz, onaya düşer', () => {
+    const a = auto(base(), [row('2026-11-01', 100), row('2026-11-01', 40, 'G2')]) as AppState
+    expect(auto(a, [row('2026-11-01', 10), row('2026-11-01', 40, 'G2')])).toMatch(/G1, 2026-11: değer %50/)
+    expect(auto(a, [row('2026-11-01', 100)])).toMatch(/artık kaynakta yok/)
+    expect(auto(base(), [row('2026-11-01', 1), { T: 'bozuk', TAG: 'G1', V: '2' }])).toMatch(/1 satır okunamadı/)
+    expect(auto(base(), [{ T: '2026-11-01', TAG: 'G1' }])).toMatch(/Beklenen sütun gelmedi: V/)
+    expect(auto(base(), [row('2026-11-01', 1)], { ...conn, mapping: undefined })).toMatch(/eşlenmedi/)
+    expect(auto(base(), Array.from({ length: 100 }, (_, i) => row(`2026-11-01`, 1, `T${i}`)), { ...conn, params: '' })).toMatch(/100 satırlık/)
+    expect(auto(base(), [row('2026-11-01', 1)], { ...conn, schedule: S({ approve: true }) })).toMatch(/1 kayıt onay/)
+    expect(auto(base(), [{ T: '2026-11-01', TAG: 'G1', V: '1.234' }])).toMatch(/Ondalık/)
+  })
+  it('incelemede kaynaktan kalkan kayıt silinir', () => {
+    const a = auto(base(), [row('2026-11-01', 100), row('2026-11-01', 40, 'G2')]) as AppState
+    const items = planSync(a, parseRows([row('2026-11-01', 10)], conn.mapping!, a, F), 'c1', 'okuma', now, true)
+    expect(changes(items)).toBe(2); expect(vals(applySync(a, items, conn, 'okuma', id))).toEqual([['G1', '2026-11', 10]])
   })
 })

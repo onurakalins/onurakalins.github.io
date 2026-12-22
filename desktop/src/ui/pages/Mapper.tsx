@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { applyParsed, detectDecimal, distinct, FIELDS, guessFields, parseRows, suggestValues, type RawRow } from '../../engine/importer'
-import type { DataSource, ImportTarget, Mapping } from '../../engine/types'
+import { applyParsed, detectDecimal, distinct, FIELDS, guessFields, parseRows, SKIP, suggestValues, type RawRow } from '../../engine/importer'
+import { applySync, changes, planSync, rowLimitHit, type SyncStatus } from '../../engine/sync'
+import type { Connection, DataSource, ImportTarget, Mapping } from '../../engine/types'
 import { nf, num, periodLabel, uid, update, useApp, useFactors } from '../../store'
 import { Button, Notes, Panel, Segmented } from '../kit'
 import { useFactorOptions } from './Activities'
@@ -8,8 +9,15 @@ import { Options } from '../kit'
 
 export const TARGETS: { value: ImportTarget; label: string }[] = [{ value: 'faaliyet', label: 'Faaliyet verisi' }, { value: 'okuma', label: 'Sayaç okuması' }, { value: 'uretim', label: 'Üretim miktarı' }]
 
+const SYNC: Record<SyncStatus, [string, string]> = {
+  yeni: ['ok', 'Yeni'], guncel: ['ok', 'Güncellenecek'], supheli: ['tekrar', 'Büyük fark, güncellenecek'], silinecek: ['tekrar', 'Kaynakta yok, silinecek'],
+  ayni: ['ok', 'Aynı'], cakisma: ['tekrar', 'Başka kaynaktan var, atlanacak'], erken: ['tekrar', 'İleri tarihli, atlanacak'],
+}
+const ORDER: SyncStatus[] = ['silinecek', 'supheli', 'cakisma', 'guncel', 'yeni', 'erken', 'ayni']
+
+/** conn verilirse kayıtlar eklenmez, bağlantının önceki kayıtlarıyla eşitlenir. */
 /** Kaynak sütunları → program alanları, kaynak değerler → faktör / tesis / ürün. */
-export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, name }: { rows: RawRow[]; columns: string[]; mapping: Mapping; setMapping: (m: Mapping) => void; onDone?: (rows: number) => void; source: DataSource; name: string }) {
+export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, name, conn }: { rows: RawRow[]; columns: string[]; mapping: Mapping; setMapping: (m: Mapping) => void; onDone?: (rows: number) => void; source: DataSource; name: string; conn?: Connection }) {
   const s = useApp(), factors = useFactors(), options = useFactorOptions()
   const list = useMemo(() => [...factors.values()], [factors])
   const defs = FIELDS[m.target]
@@ -30,7 +38,12 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
   const parsed = useMemo(() => missing.length ? [] : parseRows(rows, m, s, factors), [rows, m, s, factors, missing.length])
   const ok = parsed.filter(p => p.status === 'ok').length, dup = parsed.filter(p => p.status === 'tekrar').length, bad = parsed.filter(p => p.status === 'hata')
   const reasons = [...bad.reduce((a, p) => a.set(p.message!, (a.get(p.message!) ?? 0) + 1), new Map<string, number>())].slice(0, 6)
+  const sync = conn && m.target !== 'uretim'
+  const items = useMemo(() => sync && !missing.length ? planSync(s, parsed, conn.id, m.target, new Date(), true).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.period.localeCompare(b.period)) : [], [sync, parsed, s, m.target, missing.length])
+  const n = sync ? changes(items) : ok, limit = conn ? rowLimitHit(conn, rows.length) : null
+  const count = (x: SyncStatus) => items.filter(i => i.status === x).length
   const importNow = () => {
+    if (sync) { if (n) update(x => applySync(x, items, conn, m.target, uid), `${nf(n)} kayıt aktarıldı`); return onDone?.(n) }
     update(x => applyParsed(x, parsed, name, source, m.target, uid), `${nf(ok)} satır aktarıldı`)
     onDone?.(ok)
   }
@@ -53,17 +66,25 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
       const left = vals.filter(v => !m.values[kind][v]).length
       return <Panel key={kind} title={{ factor: 'Enerji ve malzeme adlarını eşleyin', site: 'Tesisleri eşleyin', product: 'Ürünleri eşleyin' }[kind]} sub={left ? `${left} değer eşlenmedi` : 'Tüm değerler eşlendi'}>
         <div className="maprows">{vals.slice(0, 200).map((v, i) => <div key={v} className={m.values[kind][v] ? '' : 'todo'}><label htmlFor={`v-${kind}-${i}`}>{v}</label>
-          <select id={`v-${kind}-${i}`} value={m.values[kind][v] ?? ''} onChange={e => setValue(kind, v, e.target.value)}><option value="">Seçin</option><Options options={opts} /></select>
+          <select id={`v-${kind}-${i}`} value={m.values[kind][v] ?? ''} onChange={e => setValue(kind, v, e.target.value)}><option value="">Seçin</option><option value={SKIP}>Bu değeri aktarma</option><Options options={opts} /></select>
           <span className="sample">{nf(rows.filter(r => String(r[m.fields[kind]] ?? '').trim() === v).length)} satır</span></div>)}</div>
       </Panel>
     })}
-    <Panel title="Önizleme" sub={missing.length ? `Eksik alan: ${missing.map(d => d.label).join(', ')}` : `${nf(ok)} satır hazır, ${nf(dup)} tekrar, ${nf(bad.length)} hatalı`}
-      actions={<Button kind="primary" disabled={!ok || ambiguous} onClick={importNow}>{ok ? `${nf(ok)} satırı aktar` : 'Aktar'}</Button>}>
-      <Notes items={reasons.map(([t, n]) => ({ level: 'hata', text: `${t} (${nf(n)} satır)` }))} />
-      {!!parsed.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Miktar</th><th>Birim</th></tr></thead><tbody>
+    <Panel title="Önizleme" sub={missing.length ? `Eksik alan: ${missing.map(d => d.label).join(', ')}` : sync ? [`${nf(count('yeni'))} yeni`, `${nf(count('guncel') + count('supheli'))} güncellenecek`, `${nf(count('ayni'))} aynı`, ...(count('silinecek') ? [`${nf(count('silinecek'))} silinecek`] : []), ...(count('cakisma') ? [`${nf(count('cakisma'))} çakışma`] : []), `${nf(bad.length)} hatalı satır`].join(', ') + '. Aynı ayın satırları toplanır.' : `${nf(ok)} satır hazır, ${nf(dup)} atlanacak, ${nf(bad.length)} hatalı`}
+      actions={sync ? <Button kind="primary" disabled={!!missing.length || ambiguous} onClick={importNow}>{n ? `${nf(n)} kaydı aktar` : 'Eşlemeyi kaydet'}</Button> : <Button kind="primary" disabled={!ok || ambiguous} onClick={importNow}>{ok ? `${nf(ok)} satırı aktar` : 'Aktar'}</Button>}>
+      <Notes items={[...(limit ? [{ level: 'uyari' as const, text: `Yanıt ${nf(limit)} satırlık sınıra dayandı, eksik olabilir. Bağlantının parametrelerine daha büyük bir RowCount ekleyin.` }] : []),
+        ...(conn && m.target === 'uretim' ? [{ level: 'uyari' as const, text: 'Buradaki toplam, ürünün o yılki üretim miktarının yerine geçer. Sorgu yılın bütün aylarını döndürmeli.' }] : []),
+        ...reasons.map(([t, n]) => ({ level: 'hata' as const, text: `${t} (${nf(n)} satır)` }))]} />
+      {sync && !!items.length && <table><thead><tr><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Şu anki</th><th className="r">Gelen</th><th>Birim</th></tr></thead><tbody>{items.slice(0, 24).map((i, k) => {
+        const f = i.activity && factors.get(i.activity.factorId)
+        return <tr key={k}><td><span className={`state ${SYNC[i.status][0]}`}>{SYNC[i.status][1]}</span></td><td>{periodLabel(i.period)}{i.partial && <small>Ay bitmedi</small>}</td>
+          <td>{i.reading ? i.reading.tag : `${f?.name ?? 'Silinmiş faktör'}, ${s.sites.find(x => x.id === i.activity!.siteId)?.name ?? ''}`}</td><td className="r">{i.old == null ? '' : num(i.old)}</td><td className="r">{i.status === 'silinecek' ? '' : num(i.value)}</td><td>{f?.unit ?? ''}</td></tr>
+      })}</tbody></table>}
+      {items.length > 24 && <p className="muted">ve {nf(items.length - 24)} kayıt daha</p>}
+      {!sync && !!parsed.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Miktar</th><th>Birim</th></tr></thead><tbody>
         {[...bad.slice(0, 5), ...parsed.filter(p => p.status !== 'hata').slice(0, 12)].map(p => {
           const f = p.activity && factors.get(p.activity.factorId)
-          return <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status}`}>{{ ok: 'Hazır', hata: 'Hatalı', tekrar: 'Tekrar, atlanacak' }[p.status]}</span></td>
+          return <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status}`}>{{ ok: 'Hazır', hata: 'Hatalı', tekrar: 'Atlanacak' }[p.status]}</span></td>
             <td>{p.activity ? periodLabel(p.activity.period) : p.reading ? periodLabel(p.reading.period) : p.production?.year ?? ''}</td>
             <td>{f ? `${f.name}, ${s.sites.find(x => x.id === p.activity!.siteId)?.name}` : p.reading ? p.reading.tag : p.production ? s.products.find(x => x.id === p.production!.productId)?.name : p.message}</td>
             <td className="r">{p.activity ? num(p.activity.quantity) : p.reading ? num(p.reading.value) : p.production ? num(p.production.qty) : ''}</td><td>{f?.unit ?? ''}</td></tr>

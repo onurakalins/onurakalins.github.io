@@ -130,3 +130,6 @@ dialog { margin: auto; border: 0; border-radius: 16px; padding: 0; width: min(62
   html, body, #root, .shell { height: auto; display: block; background: #fff; } .bar, nav, .page-head, .noprint, .toasts, .tip { display: none !important; } main { overflow: visible; } .page { display: block; padding: 0; max-width: none; } .chart svg { width: 100%; height: auto; } .keep { break-inside: avoid; } .report p, .demoNote { max-width: none; } .report :is(.fine, small, .kvt th, th, .bars > div, .state, .legend, .notes li) { font-size: 11px; } .report { box-shadow: none; padding: 0; max-width: none; border-radius: 0; font-size: 12px; } .report table { font-size: 11px; } .report section { margin-top: 26px; } .report section > h2 { break-after: avoid; } .report h3 { break-after: avoid; } tr, .chart, .bars > div, .cover, .narr { break-inside: avoid; } .onlyprint { display: block; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } .report td, .report th { padding-block: 4px; }
 }
 .nowrap { white-space: nowrap; }
+small.miss, td.miss { color: var(--bad); }
+dialog details { margin-top: 14px; } dialog summary { cursor: pointer; font-weight: 600; } dialog h3 { margin: 18px 0 8px; }
+dialog[open] { display: flex; flex-direction: column; overflow: hidden; } dialog .body { overflow: auto; min-height: 0; }
