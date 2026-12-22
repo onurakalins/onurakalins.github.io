@@ -43,8 +43,9 @@ Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yapra
 
 - Rapor GRI 102 (İklim Değişikliği 2025) ve GRI 103 (Enerji 2025) bildirimlerine göre düzenlenir. GRI emisyon faktörü yayımlamaz, kullanılan faktörlerin kaynağının açıklanmasını ister.
 - Yakıtlar: IPCC 2006 Kılavuzu.
-- Malzeme, taşıma, atık: UK DESNZ/DEFRA 2025. Değerler `carbonlog-cf` paketinden alındı, resmi çalışma kitabıyla karşılaştırılmadı.
-- Türkiye elektrik faktörü: ikincil kaynaktan alındı, programda "Doğrulanmalı" görünür.
+- Malzeme, taşıma, atık, seyahat: [UK DESNZ dönüşüm faktörleri 2026](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026), düz dosya sürüm 1.2. Birleşik Krallık ortalamalarıdır.
+- Türkiye elektriği: [ETKB bilgi formu](https://enerji.gov.tr/evced-cevre-ve-iklim-elektrik-uretim-tuketim-emisyon-faktorleri), 2024 yılı. Dağıtım 0,462, iletim 0,433 t CO₂e/MWh.
+- Satın alınan ısı: %90 verimli doğal gaz kazanından türetildi, programda "Doğrulanmalı" görünür. Tedarikçinizin değerini girin.
 - CBAM: (AB) 2025/2547 sayılı Uygulama Tüzüğü'nün yöntemi. Çıktı bir özettir, Komisyon'un resmi rapor şablonunun ve doğrulayıcı raporunun yerine geçmez.
 - CBAM varsayılan değerleri programda yoktur, kullanıcı kaynağından girer.
 

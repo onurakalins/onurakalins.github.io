@@ -80,7 +80,7 @@ export function Notes({ items }: { items: { level: 'hata' | 'uyari'; text: strin
 export const SCOPE_COLOR = { 1: 'var(--s1)', 2: 'var(--s2)', 3: 'var(--s3)' } as const
 export const ScopeTag = ({ scope, children }: { scope: 1 | 2 | 3; children?: ReactNode }) => <span className="tag"><i style={{ background: SCOPE_COLOR[scope] }} />{children ?? `Kapsam ${scope}`}</span>
 export const VERIF: Record<string, { label: string; tip: string }> = {
-  standart: { label: 'Standart', tip: 'IPCC kılavuz değeri' },
+  standart: { label: 'Standart', tip: 'IPCC kılavuzundan ya da resmi kurum belgesinden' },
   veritabani: { label: 'Veri tabanı', tip: 'Yayımlanmış faktör veri tabanından alındı' },
   ikincil: { label: 'Doğrulanmalı', tip: 'İkincil kaynaktan alındı ya da türetildi. Raporlamadan önce resmi belgeyle karşılaştırın.' },
   kullanici: { label: 'Sizin değeriniz', tip: 'Kuruluşunuzca girildi' },
