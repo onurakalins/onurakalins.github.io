@@ -45,7 +45,9 @@ jobs:
           exit ${PIPESTATUS[0]}
       - name: Sonucu özetle
         if: always()
-        run: '[ -f deneme.txt ] && while IFS= read -r l; do [ -n "$l" ] && echo "::notice title=Deneme::$l"; done < <(head -c 6000 deneme.txt | head -40) || true'
+        run: |
+          [ -f deneme.txt ] || exit 0
+          echo "::notice title=Deneme::$(head -c 6000 deneme.txt | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

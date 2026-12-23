@@ -9,7 +9,7 @@ import { _electron } from 'playwright'
 const [oldV, newV] = process.argv.slice(2), dir = path.join(process.env.LOCALAPPDATA, 'Programs'), data = path.join(process.env.APPDATA, 'Yaprak'), shots = 'ekranlar'
 const wait = ms => new Promise(r => setTimeout(r, ms)), ok = t => console.log('✓', t)
 const until = async (what, fn, s = 90) => { for (let i = 0; i < s * 2; i++) { const v = await fn(); if (v) return v; await wait(500) } throw new Error('Süre doldu: ' + what) }
-const ps = c => execFileSync('powershell', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).trim()
+const ps = c => execFileSync('powershell', ['-NoProfile', '-Command', c + '; exit 0'], { encoding: 'utf8' }).trim()
 const running = () => Number(ps("@(Get-Process Yaprak -ErrorAction SilentlyContinue).Count")), kill = () => ps('Get-Process Yaprak -ErrorAction SilentlyContinue | Stop-Process -Force')
 fs.mkdirSync(shots, { recursive: true })
 
@@ -57,4 +57,4 @@ let log = ''; const srv = spawn('cmd', ['/c', path.join(path.dirname(exe), 'dene
 const url = await until('deneme sunucusu', async () => { for (const n of [50000, 48500, 18500]) { try { if ((await (await fetch(`http://127.0.0.1:${n}/`)).text()).includes('Deneme sunucusu')) return `http://127.0.0.1:${n}` } catch { /* henüz açılmadı */ } } }, 30).catch(e => { console.log(log); throw e })
 await p.click('nav button[title="Sistem bağlantıları"]'); await btn(p, 'Bağlantı ekle').click(); await p.getByLabel('Ad', { exact: true }).fill('test'); await p.getByLabel('Tür', { exact: true }).selectOption('odata'); await p.getByLabel('Adres', { exact: true }).fill(url); await p.getByLabel('Kimlik doğrulama').selectOption('none'); await btn(p, 'Kaydet').click()
 await p.locator('tr', { hasText: 'test' }).getByText('Veriyi çek').click(); await btn(p, '6 kaydı aktar').waitFor(); await p.screenshot({ path: `${shots}/5-baglanti.png` }); ok(`deneme sunucusu (${url}) ve veri çekme çalıştı`)
-await app.close(); kill(); ps("Get-Process cmd -ErrorAction SilentlyContinue | Out-Null"); srv.kill(); feed.close(); process.exit(0)
+await app.close(); kill(); srv.kill(); feed.close(); process.exit(0)
