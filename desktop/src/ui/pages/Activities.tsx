@@ -6,7 +6,7 @@ import { rebase } from '../../engine/units'
 import { exportTable } from '../../excel'
 import { usedFactors } from '../../engine/pack'
 import type { Activity, AppState, Factor } from '../../engine/types'
-import { choose, nf, num, periodLabel, picked, run, SEARCH, tons, uid, update, useApp, useFactors } from '../../store'
+import { choose, exact, nf, periodLabel, picked, rate, run, SEARCH, tons, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Segmented, Select, sourceLabel, Text } from '../kit'
 import { Readings } from './Readings'
 
@@ -70,7 +70,7 @@ function ActivityList({ tabs }: { tabs: ReactNode }) {
       <table className="hover"><thead><tr><th>Dönem</th><th>Kaynak</th><th>Kapsam</th><th>Tesis</th><th className="r">Miktar</th><th>Birim</th><th className="r">t CO₂e</th><th>Giriş</th><th /></tr></thead>
         <tbody>{rows.slice(p * PAGE, (p + 1) * PAGE).map(r => <tr key={r.activity.id}>
           <td>{periodLabel(r.activity.period)}</td><td><button type="button" className="linkish" onClick={() => setEdit(r.activity)}>{r.factor.name}</button>{r.activity.materialId && <small>{s.materials.find(m => m.id === r.activity.materialId)?.name}</small>}{r.activity.note && <small>{r.activity.note}</small>}</td>
-          <td><ScopeTag scope={r.scope} /></td><td>{siteName(r.activity.siteId)}</td><td className="r">{nf(r.activity.quantity, r.activity.quantity < 100 ? 2 : 0)}</td><td>{r.factor.unit}</td><td className="r">{tons(r.kg)}</td><td>{SRC[r.activity.source]}</td>
+          <td><ScopeTag scope={r.scope} /></td><td>{siteName(r.activity.siteId)}</td><td className="r">{exact(r.activity.quantity)}</td><td>{r.factor.unit}</td><td className="r">{exact(r.kg / 1000)}</td><td>{SRC[r.activity.source]}</td>
           <td className="r"><Button kind="ghost" aria-label={`${r.factor.name} ${periodLabel(r.activity.period)} kaydını sil`} icon={<Trash2 size={15} />} onClick={() => update(x => ({ ...x, activities: x.activities.filter(a => a.id !== r.activity.id) }), 'Kayıt silindi')} /></td></tr>)}</tbody></table>
       {last > 0 && <div className="pager"><Button disabled={!p} onClick={() => setPage(p - 1)}>Önceki</Button><span>{p + 1} / {last + 1}</span><Button disabled={p === last} onClick={() => setPage(p + 1)}>Sonraki</Button></div>}</>}
     </Panel>
@@ -95,7 +95,7 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
       {f?.scope === 2 && <Num label="Pazara dayalı faktör" span={2} nullable value={a.marketFactor} unit={`kg CO₂e / ${f.unit}`} onChange={marketFactor => set({ marketFactor })} hint="Tedarikçi sözleşmesi ya da YEK-G / I-REC varsa girin; yenilenebilir belgede 0. Boşsa şebeke faktörü kullanılır." />}
       <Text label="Not" span={2} value={a.note ?? ''} onChange={note => set({ note })} />
     </div>
-    {u && f && <p className="calc">{num(a.quantity)} {f.unit} × {num(u.co2e)} kg CO₂e/{f.unit} = <b>{num(a.quantity * u.co2e / 1000)} t CO₂e</b><small>{sourceLabel(f)}</small></p>}
+    {u && f && <p className="calc">{exact(a.quantity)} {f.unit} × {rate(u.co2e)} kg CO₂e/{f.unit} = <b>{exact(a.quantity * u.co2e / 1000)} t CO₂e</b><small>{sourceLabel(f)}</small></p>}
   </Modal>
 }
 /** Elle değiştirilen kayıt bağlantıdan kopar, sonraki çekme üzerine yazmaz. */

@@ -8,7 +8,7 @@ import { canConnect, computeFlow, flowByProduct, isMaterial, type FlowResult } f
 import { records, type MasterKind, type Rec } from '../../engine/master'
 import type { Flow, FlowNode, NodeKind } from '../../engine/types'
 import { rebase, UNITS } from '../../engine/units'
-import { choose, go, nf, num, pct, tons, toast, uid, update, useApp, useFactors } from '../../store'
+import { choose, exact, go, nf, pct, rate, toast, uid, update, useApp, useFactors } from '../../store'
 import { useFactorOptions } from './Activities'
 import { Bars, Sankey, type SLink, type SNode } from '../charts'
 import { RecordForm } from './Master'
@@ -23,7 +23,7 @@ const KIND: Record<NodeKind, { label: string; hint: string; icon: string }> = {
   kaynak: { label: 'Enerji kaynağı', hint: 'Gaz, elektrik, yakıt', icon: 'gaz' }, sayac: { label: 'Sayaç', hint: 'Bir hattın üstüne de bırakılabilir', icon: 'sayac' },
   altyapi: { label: 'Altyapı', hint: 'Kazan, kompresör, soğutma', icon: 'sogutma' }, hat: { label: 'Üretim adımı', hint: 'Fırın, pres, montaj', icon: 'makine' },
 }
-const mass = (kg: number) => Math.abs(kg) >= 10000 ? `${tons(kg)} t CO₂e` : `${num(kg)} kg CO₂e`
+const mass = (kg: number) => Math.abs(kg) >= 10000 ? `${exact(kg / 1000)} t CO₂e` : `${exact(kg)} kg CO₂e`
 const Ico = ({ name, size = 18 }: { name?: string; size?: number }) => { const C = (ICONS[name ?? ''] ?? ICONS.makine).icon; return <C size={size} aria-hidden /> }
 
 /* ---------- Liste ---------- */
@@ -34,7 +34,7 @@ export function FlowPage({ id }: { id?: string }) {
   if (flow) return <ReactFlowProvider><Editor key={flow.id} flow={flow} /></ReactFlowProvider>
   return <Page title="Enerji akışı" sub="Enerjinin kaynaktan ürüne yolunu çizin. Emisyon, sayaç okumaları oranında üretim adımlarına ve ürünlere dağılır." actions={<Button kind="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>Yeni akış</Button>}>
     {!s.flows.length ? <Empty title="Henüz akış yok" action={<Button kind="primary" onClick={() => setCreating(true)}>İlk akışı kur</Button>}>Boş tuvalden ya da tam sayaçlı örnekten başlayabilirsiniz.</Empty> :
-      <div className="tiles">{s.flows.map(f => { const r = computeFlow(s, f, factors, s.company.gwp), n = r.issues.length; return <button type="button" key={f.id} className="tile" onClick={() => go('akis', f.id)}><strong>{f.name}</strong><span>{s.sites.find(x => x.id === f.siteId)?.name}, {f.year}</span><div className="t-body">{n ? `${n} uyarı` : 'Uyarı yok'}</div><div className="t-val"><b>{tons(r.allocated)}</b><i>t CO₂e, {f.nodes.filter(x => x.kind === 'hat').length} üretim adımında</i></div></button> })}</div>}
+      <div className="tiles">{s.flows.map(f => { const r = computeFlow(s, f, factors, s.company.gwp), n = r.issues.length; return <button type="button" key={f.id} className="tile" onClick={() => go('akis', f.id)}><strong>{f.name}</strong><span>{s.sites.find(x => x.id === f.siteId)?.name}, {f.year}</span><div className="t-body">{n ? `${n} uyarı` : 'Uyarı yok'}</div><div className="t-val"><b>{exact(r.allocated / 1000)}</b><i>t CO₂e, {f.nodes.filter(x => x.kind === 'hat').length} üretim adımında</i></div></button> })}</div>}
     {creating && <NewFlow onClose={() => setCreating(false)} />}
   </Page>
 }
@@ -61,8 +61,8 @@ function NodeView({ data: { n, r, bad }, selected }: NodeProps<RN>) {
     {n.kind !== 'kaynak' && <Handle type="target" position={Position.Left} />}
     <span className="fi"><Ico name={n.kind === 'sayac' ? 'sayac' : n.icon} /></span>
     <span className="ft"><b>{n.name || 'Adsız'}</b>
-      {n.kind === 'kaynak' && <em>{num(u ?? 0)} {n.unit}</em>}
-      {n.kind === 'sayac' && <em>{u == null ? 'Okuma yok' : `${num(u)} ${n.unit ?? ''}`}</em>}
+      {n.kind === 'kaynak' && <em>{exact(u ?? 0)} {n.unit}</em>}
+      {n.kind === 'sayac' && <em>{u == null ? 'Okuma yok' : `${exact(u)} ${n.unit ?? ''}`}</em>}
       <strong>{mass(c?.total ?? 0)}</strong></span>
     <Handle type="source" position={Position.Right} />
   </div>
@@ -185,9 +185,9 @@ function flowSankey(flow: Flow, res: FlowResult) {
 function Summary({ flow, res, lost, pick }: { flow: Flow; res: FlowResult; lost: number; pick: (id: string) => void }) {
   const s = useApp(), prods = flowByProduct(flow, res, s.products)
   return <><h2>Özet</h2>
-    <dl className="sum"><div><dt>Kaynakların toplamı</dt><dd>{tons(res.sourceTotal)} t CO₂e</dd></div><div><dt>Üretim adımlarına dağıtılan</dt><dd>{tons(res.allocated)} t CO₂e</dd></div>{lost > 0 && <div><dt>Dağıtılmayan</dt><dd>{tons(lost)} t CO₂e</dd></div>}</dl>
-    <h3>Üretim adımları, t CO₂e</h3><Bars rows={flow.nodes.filter(n => n.kind === 'hat').map(n => ({ key: n.id, label: n.name, value: (res.node[n.id]?.total ?? 0) / 1000 })).sort((a, b) => b.value - a.value)} />
-    {!!Object.keys(prods).length && <><h3>Ürün başına üretim emisyonu</h3><ul className="plist">{Object.entries(prods).map(([id, v]) => { const p = s.products.find(x => x.id === id)!; return <li key={id}><button type="button" className="linkish" onClick={() => go('urun', id)}>{p.name}</button><b>{num(v.total / (p.production[flow.year] || 1))} kg / {p.unit}</b></li> })}</ul></>}
+    <dl className="sum"><div><dt>Kaynakların toplamı</dt><dd>{exact(res.sourceTotal / 1000)} t CO₂e</dd></div><div><dt>Üretim adımlarına dağıtılan</dt><dd>{exact(res.allocated / 1000)} t CO₂e</dd></div>{lost > 0 && <div><dt>Dağıtılmayan</dt><dd>{exact(lost / 1000)} t CO₂e</dd></div>}</dl>
+    <h3>Üretim adımları, t CO₂e</h3><Bars rows={flow.nodes.filter(n => n.kind === 'hat').map(n => ({ key: n.id, label: n.name, value: (res.node[n.id]?.total ?? 0) / 1000 })).sort((a, b) => b.value - a.value)} format={exact} />
+    {!!Object.keys(prods).length && <><h3>Ürün başına üretim emisyonu</h3><ul className="plist">{Object.entries(prods).map(([id, v]) => { const p = s.products.find(x => x.id === id)!; return <li key={id}><button type="button" className="linkish" onClick={() => go('urun', id)}>{p.name}</button><b>{exact(v.total / (p.production[flow.year] || 1))} kg / {p.unit}</b></li> })}</ul></>}
     <h3>Kontrol</h3>{res.issues.length ? <Notes items={res.issues.map(i => ({ level: i.level, text: i.text, onClick: i.nodeId ? () => pick(i.nodeId!) : undefined }))} /> : <p className="muted">{flow.nodes.length ? 'Sorun bulunmadı.' : 'Tuval boş.'}</p>}</>
 }
 
@@ -210,10 +210,10 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
   const meter = n.kind === 'sayac' ? s.meters.find(m => m.tag === n.tag) : undefined, asset = s.assets.find(a => a.id === n.assetId)
   const meters = s.meters.filter(m => m.siteId === flow.siteId || m === meter), assets = s.assets.filter(a => a === asset || a.siteId === flow.siteId && a.kind === n.kind)
   let calc: ReactNode = null
-  if (n.kind === 'kaynak' && u && n.manualKg == null) calc = <>{num(q)} {f.unit} × {num(u.co2e)} = <b>{mass(q * u.co2e)}</b><small>{f.source}</small></>
+  if (n.kind === 'kaynak' && u && n.manualKg == null) calc = <>{exact(q)} {f.unit} × {rate(u.co2e)} = <b>{mass(q * u.co2e)}</b><small>{f.source}</small></>
   if (n.kind === 'sayac' && share && from) {
     const total = from.kind === 'kaynak' ? res.quantity[from.id] : from.kind === 'sayac' ? res.reading[from.id] : null
-    calc = <>{total ? <>{num(res.reading[n.id] ?? 0)} / {num(total)} → {nf(share.share, 3)}<br /></> : <>Pay: {nf(share.share, 3)}<br /></>}{mass(res.node[from.id].total)} × {nf(share.share, 3)} = <b>{mass(share.carry.total)}</b></>
+    calc = <>{total ? <>{exact(res.reading[n.id] ?? 0)} / {exact(total)} → {nf(share.share, 3)}<br /></> : <>Pay: {nf(share.share, 3)}<br /></>}{mass(res.node[from.id].total)} × {nf(share.share, 3)} = <b>{mass(share.carry.total)}</b></>
   }
   return <><h2>{KIND[n.kind].label}</h2>
     <div className="form one">
@@ -226,11 +226,11 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
       {n.kind === 'kaynak' && <>
         <Select label="Yakıt ya da enerji" value={n.factorId ?? ''} onChange={v => choose(v, factorId => patch({ factorId, ...(n.quantity != null && { quantity: rebase(n.quantity, f?.unit, factors.get(factorId)?.unit) }) }), { scopes: [1, 2] })} options={srcOptions} empty="Seçin" />
         <Segmented label="Miktar kaynağı" value={n.qtyMode ?? 'elle'} onChange={qtyMode => patch({ qtyMode })} options={[{ value: 'elle', label: 'Elle gir' }, { value: 'faaliyet', label: 'Faaliyet verisinden' }]} />
-        {n.qtyMode === 'faaliyet' ? <p className="muted">{s.sites.find(x => x.id === flow.siteId)?.name}, {flow.year}: {num(q)} {f?.unit}</p> : <Num label="Tüketim" value={n.quantity} unit={f?.unit} onChange={v => patch({ quantity: v ?? 0 })} />}
+        {n.qtyMode === 'faaliyet' ? <p className="muted">{s.sites.find(x => x.id === flow.siteId)?.name}, {flow.year}: {exact(q)} {f?.unit}</p> : <Num label="Tüketim" value={n.quantity} unit={f?.unit} onChange={v => patch({ quantity: v ?? 0 })} />}
         <Num label="Toplam emisyonu elle gir" nullable value={n.manualKg} unit="kg CO₂e" placeholder="Boşsa faktörle hesaplanır" onChange={manualKg => patch({ manualKg })} /></>}
       {n.kind === 'sayac' && <>
         <Segmented label="Okuma kaynağı" value={n.readingMode ?? 'elle'} onChange={readingMode => patch({ readingMode })} options={[{ value: 'elle', label: 'Elle gir' }, { value: 'okuma', label: 'MII / Excel okuması' }]} />
-        <Text label="Sayaç etiketi" value={n.tag ?? ''} disabled={!!meter} onChange={tag => patch({ tag })} hint={n.readingMode === 'okuma' ? (tags.includes(n.tag ?? '') ? `${flow.year} okumalarının toplamı: ${num(res.reading[n.id] ?? 0)}` : `Bu etiketle okuma yok.${tags.length ? ` Var olanlar: ${tags.slice(0, 5).join(', ')}` : ''}`) : undefined} />
+        <Text label="Sayaç etiketi" value={n.tag ?? ''} disabled={!!meter} onChange={tag => patch({ tag })} hint={n.readingMode === 'okuma' ? (tags.includes(n.tag ?? '') ? `${flow.year} okumalarının toplamı: ${exact(res.reading[n.id] ?? 0)}` : `Bu etiketle okuma yok.${tags.length ? ` Var olanlar: ${tags.slice(0, 5).join(', ')}` : ''}`) : undefined} />
         {n.readingMode !== 'okuma' && <Num label="Okuma" nullable value={n.reading} onChange={reading => patch({ reading })} />}
         {meter ? <p className="muted">Birim: {meter.unit}</p> : <Select label="Birim" value={n.unit ?? ''} onChange={unit => patch({ unit })} options={unitOpts} />}</>}
       {n.kind === 'altyapi' && <><Num label="Toplam çıktı" nullable value={n.outputTotal} onChange={outputTotal => patch({ outputTotal })} placeholder="İsteğe bağlı" hint="Çıkışların hepsinde sayaç yoksa girin; ölçülmeyen kısım sayaçsız dallara dağılır." /><Select label="Çıktı birimi" value={n.unit ?? ''} onChange={unit => patch({ unit })} options={unitOpts} empty="Seçin" /></>}

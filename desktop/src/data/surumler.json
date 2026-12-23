@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.16.1",
+    "date": "2026-12-23",
+    "items": [
+      "Miktarlar, sayaç okumaları ve akış değerleri virgülden sonra iki basamakla yazılır: 1.010 yerine 1.010,20 MWh. Hesaplar zaten tam değerle yapılıyordu.",
+      "Excel çıktısında aynı sütundaki sayılar tek biçimde, iki basamakla yazılır."
+    ]
+  },
+  {
     "version": "0.16.0",
     "date": "2026-12-23",
     "items": [

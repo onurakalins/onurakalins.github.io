@@ -15,6 +15,7 @@ import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
 import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
 import { checkMeters, meterYears } from '../src/engine/okuma'
+import { columnFormat } from '../src/engine/bicim'
 import { convert, rebase } from '../src/engine/units'
 import type { Flow, FlowNode } from '../src/engine/types'
 
@@ -466,4 +467,11 @@ describe('sayaç okumaları', () => {
     expect(rows.find(r => r.tag === 'E1')).toMatchObject({ total: 69000, known: true, unit: 'kWh' }); expect(rows.find(r => r.tag === 'E1')!.months.slice(0, 3)).toEqual([60000, 9000, null]); expect(rows.find(r => r.tag === 'YOK')).toMatchObject({ known: false, unit: '' })
   })
   it('birimler çevrilip aynı tesisin aynı ayıyla karşılaştırılır', () => { expect(checkMeters(s, rows, F, 2026)).toEqual([{ siteId: 'a', medium: 'Elektrik', unit: 'MWh', meters: 2, measured: 95, billed: 100 }]) })
+})
+
+describe('Excel sayı biçimi', () => {
+  it('küsuratlı sütun iki basamak, faktör ve küçük değer yuvarlanmaz, tam sayı sütunu düz kalır', () => {
+    expect(columnFormat('kg CO2e', [40887, 37745.4])).toBe('#,##0.00'); expect(columnFormat('Faktör değeri', [1.9397, 462])).toBe('#,##0.00####'); expect(columnFormat('Pay', [.0004, 1])).toBe('#,##0.00####')
+    expect(columnFormat('Yıl', [2026, 2025])).toBeNull(); expect(columnFormat('Ad', ['a', null])).toBeNull()
+  })
 })

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { applyParsed, detectDecimal, distinct, FIELDS, guessFields, parseRows, SKIP, suggestValues, type RawRow } from '../../engine/importer'
 import { applySync, changes, planSync, rowLimitHit, type SyncStatus } from '../../engine/sync'
 import type { Connection, DataSource, ImportTarget, Mapping } from '../../engine/types'
-import { choose, nf, num, periodLabel, uid, update, useApp, useFactors } from '../../store'
+import { choose, exact, nf, periodLabel, uid, update, useApp, useFactors } from '../../store'
 import { Button, Notes, Panel, Segmented } from '../kit'
 import { useSourceOptions } from './Activities'
 import { Options } from '../kit'
@@ -78,7 +78,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
       {sync && !!items.length && <table><thead><tr><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Şu anki</th><th className="r">Gelen</th><th>Birim</th></tr></thead><tbody>{items.slice(0, 24).map((i, k) => {
         const f = i.activity && factors.get(i.activity.factorId), y = i.reading && s.meters.find(x => x.tag === i.reading!.tag)
         return <tr key={k}><td><span className={`state ${SYNC[i.status][0]}`}>{SYNC[i.status][1]}</span></td><td>{periodLabel(i.period)}{i.partial && <small>Ay bitmedi</small>}</td>
-          <td>{i.reading ? <>{i.reading.tag}<small>{y?.name ?? 'Ana veride kayıtlı değil'}</small></> : `${f?.name ?? 'Silinmiş faktör'}, ${s.sites.find(x => x.id === i.activity!.siteId)?.name ?? ''}`}</td><td className="r">{i.old == null ? '' : num(i.old)}</td><td className="r">{i.status === 'silinecek' ? '' : num(i.value)}</td><td>{f?.unit ?? y?.unit ?? ''}</td></tr>
+          <td>{i.reading ? <>{i.reading.tag}<small>{y?.name ?? 'Ana veride kayıtlı değil'}</small></> : `${f?.name ?? 'Silinmiş faktör'}, ${s.sites.find(x => x.id === i.activity!.siteId)?.name ?? ''}`}</td><td className="r">{i.old == null ? '' : exact(i.old)}</td><td className="r">{i.status === 'silinecek' ? '' : exact(i.value)}</td><td>{f?.unit ?? y?.unit ?? ''}</td></tr>
       })}</tbody></table>}
       {items.length > 24 && <p className="muted">ve {nf(items.length - 24)} kayıt daha</p>}
       {!sync && !!parsed.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Miktar</th><th>Birim</th></tr></thead><tbody>
@@ -87,7 +87,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
           return <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status}`}>{{ ok: 'Hazır', hata: 'Hatalı', tekrar: 'Atlanacak' }[p.status]}</span></td>
             <td>{p.activity ? periodLabel(p.activity.period) : p.reading ? periodLabel(p.reading.period) : p.production?.year ?? ''}</td>
             <td>{f ? `${f.name}, ${s.sites.find(x => x.id === p.activity!.siteId)?.name}` : p.reading ? p.reading.tag : p.production ? s.products.find(x => x.id === p.production!.productId)?.name : p.message}</td>
-            <td className="r">{p.activity ? num(p.activity.quantity) : p.reading ? num(p.reading.value) : p.production ? num(p.production.qty) : ''}</td><td>{f?.unit ?? y?.unit ?? s.products.find(x => x.id === p.production?.productId)?.unit ?? ''}</td></tr>
+            <td className="r">{p.activity ? exact(p.activity.quantity) : p.reading ? exact(p.reading.value) : p.production ? exact(p.production.qty) : ''}</td><td>{f?.unit ?? y?.unit ?? s.products.find(x => x.id === p.production?.productId)?.unit ?? ''}</td></tr>
         })}</tbody></table>}
     </Panel>
   </>

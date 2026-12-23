@@ -1,4 +1,5 @@
 import type ExcelJS from 'exceljs'
+import { columnFormat } from './engine/bicim'
 import type { RawRow } from './engine/importer'
 import { saveFile } from './store'
 
@@ -21,7 +22,8 @@ export async function buildWorkbook(sheets: Sheet[]): Promise<Uint8Array> {
     s.head.forEach((t, i) => {
       const col = ws.getColumn(i + 1)
       col.width = Math.min(48, Math.max(t.length, ...s.rows.slice(0, 200).map(r => typeof r[i] === 'number' ? 12 : String(r[i] ?? '').length)) + 2)
-      col.eachCell(c => { if (typeof c.value === 'number' && !Number.isInteger(c.value)) c.numFmt = '#,##0.000' })
+      const fmt = columnFormat(t, s.rows.map(r => r[i]))
+      if (fmt) col.eachCell(c => { if (typeof c.value === 'number') c.numFmt = fmt })
     })
     ws.views = [{ state: 'frozen', ySplit: (s.intro?.length ? s.intro.length + 1 : 0) + 1 }]
   }

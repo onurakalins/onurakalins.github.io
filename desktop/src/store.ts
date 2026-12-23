@@ -206,6 +206,10 @@ native?.onLock(() => { void sealLog(); if (auth?.user) setAuth({ ...auth, user: 
 export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })
 /** Büyüklüğe göre anlamlı hane */
 export const num = (n: number) => { const a = Math.abs(n); return nf(n, a === 0 || a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 2 : a >= 0.01 ? 3 : 5) }
+/** Miktar, okuma ve akış değerleri: virgülden sonra hep iki basamak, Excel çıktısıyla aynı. Yuvarlanınca sıfır görünecek kadar küçükse anlamlı hanesi yazılır. */
+export const exact = (n: number) => n !== 0 && Math.abs(n) < .005 ? num(n) : nf(n, 2)
+/** Emisyon faktörü: çarpım elle denetlenebilsin diye dört haneye kadar */
+export const rate = (n: number) => n !== 0 && Math.abs(n) < .0005 ? num(n) : n.toLocaleString('tr-TR', { maximumFractionDigits: 4 })
 export const tons = (kg: number) => num(kg / 1000)
 export const pct = (x: number, d = 1) => `%${nf(x * 100, d)}`
 const MON = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
