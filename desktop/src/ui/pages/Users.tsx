@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { UserPlus } from 'lucide-react'
-import { native, refreshAuth, run, toast, type Account } from '../../store'
+import { native, refreshAuth, run, toast, useAuth, type Account } from '../../store'
 import { Button, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { CodeBox } from '../Auth'
 
@@ -9,13 +9,14 @@ const ROLE = { yonetici: 'Yönetici', kullanici: 'Kullanıcı' } as const
 const when = (t: string | null) => t ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : 'Henüz girmedi'
 
 export function Users() {
+  const cloud = useAuth()?.cloud
   const [list, setList] = useState<Account[]>([]), [d, setD] = useState<Draft | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [drop, setDrop] = useState(false), [ask, setAsk] = useState(false), [code, setCode] = useState('')
   useEffect(() => { run(native!.auth.list().then(setList)) }, [])
   const open = (x: Draft | null) => { setD(x); setError(''); setDrop(false) }
   const act = async (fn: () => Promise<Account[]>, text: string) => { setBusy(true); setError(''); try { setList(await fn()); await refreshAuth(); open(null); toast(text) } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   const save = () => { const { me: _, ...x } = d!; void act(() => native!.auth.save(x), x.isNew ? `${x.username} kullanıcısı açıldı` : 'Kullanıcı kaydedildi') }
   return <Page title="Kullanıcılar" sub="Programa giriş hesaplarını buradan yönetin. Bu sayfayı yalnızca yöneticiler görür." actions={<Button kind="primary" icon={<UserPlus size={16} />} onClick={() => open({ username: '', name: '', role: 'kullanici', active: true, password: '', email: '', isNew: true })}>Kullanıcı ekle</Button>}>
-    <Panel title="Hesaplar" sub="Hesaplar bu bilgisayardaki programa aittir."><table><thead><tr><th>Kullanıcı adı</th><th>Ad soyad</th><th>E-posta</th><th>Yetki</th><th>Durum</th><th>Son giriş</th><th /></tr></thead><tbody>{list.map(u => <tr key={u.username}>
+    <Panel title="Hesaplar" sub={cloud ? "Hesaplar Supabase'de. Bağlı bütün bilgisayarlarda geçerlidir." : 'Hesaplar bu bilgisayardaki programa aittir.'}><table><thead><tr><th>Kullanıcı adı</th><th>Ad soyad</th><th>E-posta</th><th>Yetki</th><th>Durum</th><th>Son giriş</th><th /></tr></thead><tbody>{list.map(u => <tr key={u.username}>
       <td><b>{u.username}</b>{u.me && ' (siz)'}</td><td>{u.name}</td><td>{u.email ? <>{u.email}{!u.emailOk && <small className="muted"> Doğrulanmadı</small>}</> : <span className="muted">Yok</span>}</td><td>{ROLE[u.role]}</td><td><span className={`state ${!u.active ? '' : u.mustChange ? 'uyari' : 'ok'}`}>{!u.active ? 'Kapalı' : u.mustChange ? 'Geçici şifre' : 'Açık'}</span></td><td>{when(u.lastLogin)}</td>
       <td className="r"><Button kind="ghost" aria-label={`${u.username} kullanıcısını düzenle`} onClick={() => open({ username: u.username, name: u.name, role: u.role, active: u.active, password: '', email: u.email, isNew: false, me: u.me })}>Düzenle</Button></td></tr>)}</tbody></table></Panel>
     <Panel title="Kurtarma kodu" sub="Yönetici şifresi unutulursa giriş ekranındaki Şifremi unuttum bölümünde kullanılır." actions={!code && <Button onClick={() => setAsk(true)}>Yeni kod oluştur</Button>}>

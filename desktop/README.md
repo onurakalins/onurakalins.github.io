@@ -60,6 +60,21 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 - Şifre yenileme kodu yalnızca doğrulanmış adrese gider. Girişte kod sorma isteğe bağlıdır; posta gönderilemezse yönetici kurtarma koduyla girer.
 - `test/smtp.mjs` denemeler için dışarı posta göndermeyen küçük bir sunucudur.
 
+### Hesaplar Supabase'de
+
+İstenirse yalnızca hesaplar bir Supabase projesine taşınır, karbon verisi bilgisayarda kalır.
+
+1. `supabase/migrations` içindeki SQL uygulanır ve `supabase/functions/yaprak-hesap` işlevi JWT denetimi kapalı olarak yüklenir (`verify_jwt: false`, kimliği işlev kendisi denetler).
+2. SQL Editor'de `select yaprak.kurulum_kodu();` çalıştırılır. Kod 24 saat geçerlidir ve hesap yokken bir kez kullanılır.
+3. Yönetici *Yönetim → Hesapların yeri* sayfasına proje adresini ve kodu yazar.
+4. Diğer bilgisayarlar ilk ekrandaki *Hesaplarım Supabase'de* seçeneğiyle aynı adrese bağlanır.
+
+- Proje adresi programa gömülmez. Tablolar `yaprak` şemasındadır, Data API'ye ve `anon`, `authenticated` rollerine kapalıdır.
+- Kurallar `electron/auth-core.cjs` dosyasındadır; `npm run supabase` aynı kodu işlev klasörüne çevirir.
+- Supabase 25 ve 587 numaralı bağlantı noktalarından posta göndermez, posta hesabı 465'i desteklemelidir. Posta şifresi Vault'ta durur.
+- Oturum 12 saat geçerlidir. Program beş dakikada bir hesabın hâlâ açık olduğuna bakar.
+- İnternetsiz giriş için şifre özeti `supabase-onbellek.json` dosyasında 14 gün tutulur; girişte kod sorma açıkken tutulmaz.
+
 ## Ana veri
 
 Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kayıtları* ekranındadır (`src/engine/master.ts`, `src/ui/pages/Master.tsx`). Emisyon faktörleri aynı menü grubundadır.

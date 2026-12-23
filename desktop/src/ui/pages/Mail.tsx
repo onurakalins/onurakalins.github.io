@@ -17,7 +17,7 @@ export function MailPage() {
   const [c, setC] = useState<MailConfig>({ ...PRESET.gmail, user: '', from: '' }), [kind, setKind] = useState<Kind>('gmail'), [saved, setSaved] = useState<MailConfig & { hasPassword: boolean } | null>(null), [password, setPass] = useState(''), [testTo, setTest] = useState(me.email), [busy, setBusy] = useState(false), [error, setError] = useState(''), [off, setOff] = useState(false)
   const read = async () => { const s = await native!.mailGet(); setSaved(s); if (s) { const { hasPassword: _, ...x } = s; setC(x); setKind(kindOf(s.host)) } }
   useEffect(() => { run(read()) }, [])
-  const pick = (k: Kind) => { const { host, port, security } = PRESET[k]; setKind(k); setC({ ...c, host, port, security }) }
+  const pick = (k: Kind) => { const { host, port, security } = PRESET[k]; setKind(k); setC({ ...c, host, ...(auth.cloud ? { port: 465, security: 'tls' as const } : { port, security }) }) }
   const save = async () => {
     setBusy(true); setError('')
     try {
@@ -27,11 +27,11 @@ export function MailPage() {
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   const same = saved && saved.host === c.host && saved.user === c.user && saved.security === c.security
-  return <Page title="E-posta ayarları" sub="Doğrulama kodları burada tanıttığınız posta hesabından gönderilir.">
+  return <Page title="E-posta ayarları" sub={`Doğrulama kodları burada tanıttığınız posta hesabından gönderilir.${auth.cloud ? " Ayar ve şifresi Supabase'de şifreli saklanır." : ""}`}>
     <Panel title="Gönderen hesap" sub={auth.mail ? `Etkin: ${saved?.from ?? ''}` : 'Henüz ayarlanmadı'} actions={saved && <Button kind="danger" onClick={() => setOff(true)}>Gönderimi kapat</Button>}><div className="stack">
       {error && <div role="alert"><Notes items={[{ level: 'hata', text: error }]} /></div>}
-      <div className="form"><Select label="Hesap türü" value={kind} onChange={v => pick(v as Kind)} options={Object.entries(PRESET).map(([value, p]) => ({ value, label: p.label }))} />
-        <p className="muted">{PRESET[kind].hint} {kind === 'gmail' && <a className="linkish" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google uygulama şifreleri</a>}</p>
+      <div className="form"><Select label="Hesap türü" value={kind} onChange={v => pick(v as Kind)} options={Object.entries(PRESET).filter(([k]) => !auth.cloud || k !== 'm365').map(([value, p]) => ({ value, label: p.label }))} />
+        <p className="muted">{PRESET[kind].hint}{auth.cloud && kind === 'diger' && ' Hesaplar Supabase\'de olduğu için sunucu 465 numaralı bağlantı noktasını desteklemeli.'} {kind === 'gmail' && <a className="linkish" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google uygulama şifreleri</a>}</p>
         {kind === 'diger' && <><Text label="Sunucu adı" value={c.host} onChange={host => setC({ ...c, host })} placeholder="smtp.sirketiniz.com" /><Num year label="Bağlantı noktası" value={c.port} onChange={v => setC({ ...c, port: v ?? 0 })} />
           <Select label="Güvenlik" value={c.security} onChange={v => setC({ ...c, security: v as MailConfig['security'] })} options={[{ value: 'starttls', label: 'STARTTLS (genelde 587)' }, { value: 'tls', label: 'TLS (genelde 465)' }, { value: 'yok', label: 'Şifreleme yok' }]} hint={c.security === 'yok' ? 'Şifre ve kodlar ağda açık gider. Yalnızca kurum içi sunucuda kullanın.' : undefined} />
           <Text label="Gönderen adresi" value={c.from} onChange={from => setC({ ...c, from })} hint="Boş bırakırsanız hesap adresi kullanılır" /></>}

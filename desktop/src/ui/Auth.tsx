@@ -23,15 +23,24 @@ export function CodeBox({ code }: { code: string }) {
 }
 
 export function AuthScreen({ auth }: { auth: AuthState }) {
-  const [forgot, setForgot] = useState(false)
+  const [forgot, setForgot] = useState(false), [join, setJoin] = useState(false)
   if (auth.error) return <Screen title="Giriş açılamadı." text="Hesap verilerinizin durumu bilinmediği için program açılmadı. Karbon verileriniz yerinde duruyor."><h2>Kullanıcı dosyası okunamadı</h2><Notes items={[{ level: 'hata', text: auth.error }]} /><p className="muted">Veri klasöründeki kullanicilar.json dosyasını sağlam bir yedekten geri koyup programı yeniden açın.</p></Screen>
   if (auth.code) return <Code auth={auth} code={auth.code} />
-  if (auth.setup) return <Setup />
+  if (auth.setup) return join ? <Connect back={() => setJoin(false)} /> : <Setup join={() => setJoin(true)} />
   if (auth.user) return <Forced />
   return forgot ? <Forgot mail={auth.mail} back={() => setForgot(false)} /> : <Login last={auth.last} forgot={() => setForgot(true)} />
 }
 
-function Setup() {
+/** Hesapları Supabase'de olan bir kuruluşun yeni bilgisayarı */
+function Connect({ back }: { back: () => void }) {
+  const { busy, submit, note } = useSubmit(), [url, setUrl] = useState('')
+  return <Screen title="Var olan hesaplara bağlanın." text="Kuruluşunuzun hesapları Supabase'deyse bu bilgisayarda da aynı kullanıcı adı ve şifreyle girersiniz." onSubmit={() => submit(async () => { await native!.cloudConnect(url); await refreshAuth() })}>
+    <h2>Supabase projesi</h2>{note}<Text label="Proje adresi" value={url} onChange={setUrl} placeholder="https://….supabase.co" hint="Yöneticiniz bu adresi Yönetim bölümündeki Hesapların yeri sayfasında görür." />
+    <div className="actions"><button className="btn primary" disabled={busy || !url.trim()}>{busy ? 'Bağlanıyor' : 'Bağlan'}</button><Button onClick={back}>Geri</Button></div>
+  </Screen>
+}
+
+function Setup({ join }: { join: () => void }) {
   const data = !!useStore(), { busy, submit, note } = useSubmit()
   const [name, setName] = useState(''), [username, setUser] = useState('admin'), [email, setEmail] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
   return <Screen title="Önce yönetici hesabını açın." text={`Programa bundan sonra kullanıcı adı ve şifreyle girilir. Diğer kullanıcıları yönetici açar.${data ? ' Girdiğiniz veriler yerinde duruyor.' : ''}`}
@@ -43,6 +52,7 @@ function Setup() {
     <Text label="Şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" />
     <Text label="Şifre (tekrar)" type="password" value={p2} onChange={setP2} />
     <button className="btn primary" disabled={busy || !username.trim() || !p1 || !p2}>Hesabı aç</button>
+    <button type="button" className="linkish" onClick={join}>Hesaplarım Supabase'de</button>
   </Screen>
 }
 

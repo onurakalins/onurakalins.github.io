@@ -7,10 +7,10 @@ export interface Inbox { id: string; connectionId: string; at: string; text: str
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 export interface NewVersion { version: string; size: number; url: string }
-export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; email: string; emailOk: boolean }
+export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; email: string; emailOk: boolean; offline?: boolean }
 export interface Account extends User { active: boolean; createdAt: string; lastLogin: string | null; me: boolean }
 /** code: yeni oluşturulan kurtarma kodu, yalnızca bir kez gösterilir */
-export interface AuthState { setup: boolean; user: User | null; last: string; mail: boolean; twoStep: boolean; code?: string; error?: string }
+export interface AuthState { setup: boolean; user: User | null; last: string; mail: boolean; twoStep: boolean; cloud?: boolean; code?: string; error?: string }
 export interface MailConfig { host: string; port: number; security: 'tls' | 'starttls' | 'yok'; user: string; from: string }
 interface AuthApi {
   state(): Promise<AuthState>
@@ -33,6 +33,10 @@ interface AuthApi {
 }
 interface Native {
   auth: AuthApi
+  cloudInfo(): Promise<{ url: string | null }>
+  cloudMove(url: string, code: string): Promise<number>
+  cloudConnect(url: string): Promise<void>
+  cloudDisconnect(): Promise<void>
   mailGet(): Promise<MailConfig & { hasPassword: boolean } | null>
   mailSave(p: MailConfig & { password: string; testTo: string }): Promise<{ persisted: boolean }>
   mailClear(): Promise<void>
@@ -145,7 +149,7 @@ export const SEARCH = 'ara:'
 export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta'
+export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }

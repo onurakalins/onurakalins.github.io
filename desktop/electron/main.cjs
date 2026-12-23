@@ -5,6 +5,7 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const { createAuth } = require('./auth.cjs')
+const { cleanUrl, createCloud } = require('./bulut.cjs')
 const { checkConfig, isEmail, sendMail } = require('./mail.cjs')
 
 // Saat ve tarih alanları Türkçe biçimde görünsün
@@ -135,10 +136,14 @@ const inbox = () => { try { return fs.readdirSync(file('gelen')).filter(f => f.e
 /* ---------- IPC ---------- */
 const mailConf = () => readJson(file('eposta.json'), null)
 const mail = { ready: () => { const c = mailConf(); return !!c && (!c.user || !!getSecret('eposta')) }, send: m => sendMail(mailConf(), getSecret('eposta'), m) }
-const auth = createAuth({ file: () => file('kullanicilar.json'), write: writeAtomic, mail })
-const signedIn = () => { try { const u = auth.state().user; return !!u && !u.mustChange } catch { return false } }
+const local = createAuth({ file: () => file('kullanicilar.json'), write: writeAtomic, mail })
+// Hesaplar Supabase'e taşındıysa adresi burada durur; karbon verisi her durumda bu bilgisayarda kalır
+const cloudUrl = () => readJson(file('supabase.json'), null)?.url
+const cloud = createCloud({ url: cloudUrl, read: () => readJson(file('supabase-onbellek.json'), {}), write: c => writeAtomic(file('supabase-onbellek.json'), JSON.stringify(c)), fetch: (u, o) => net.fetch(u, o), onEnd: () => win?.webContents.send('lock') })
+const auth = () => cloudUrl() ? cloud : local
+const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
-const OPEN = new Set(['load', 'save', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone'])
+const OPEN = new Set(['load', 'save', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone', 'cloud:connect'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
   if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
@@ -153,11 +158,12 @@ const explain = err => {
   if (/EADDRINUSE/.test(s)) return `${PORT} numaralı port başka bir program tarafından kullanılıyor.`
   return s
 }
-for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotDone', 'emailStart', 'emailDone', 'twoStep']) on(`auth:${n}`, auth[n])
-on('mail:get', () => { auth.assertAdmin(); const c = mailConf(); return c && { ...c, hasPassword: !!getSecret('eposta') } })
+for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotDone', 'emailStart', 'emailDone', 'twoStep']) on(`auth:${n}`, (...a) => auth()[n](...a))
+on('mail:get', () => { if (cloudUrl()) return cloud.mailGet(); local.assertAdmin(); const c = mailConf(); return c && { ...c, hasPassword: !!getSecret('eposta') } })
 // Ayar ancak deneme postası gidince kaydedilir; çalışan ayar yanlış bir denemeyle bozulmaz
 on('mail:save', async ({ password, testTo, ...p }) => {
-  auth.assertAdmin()
+  if (cloudUrl()) return cloud.mailSave({ password, testTo, ...p })
+  local.assertAdmin()
   const c = checkConfig(p), old = mailConf()
   if (!isEmail(testTo)) throw new Error('Deneme postası için geçerli bir adres yazın.')
   let pass = /(^|\.)gmail\.com$/.test(c.host) ? String(password ?? '').replace(/\s/g, '') : String(password ?? '')
@@ -169,7 +175,32 @@ on('mail:save', async ({ password, testTo, ...p }) => {
   writeAtomic(file('eposta.json'), JSON.stringify(c))
   return { persisted: persisted || !c.user }
 })
-on('mail:clear', async () => { await auth.twoStep(false); fs.rmSync(file('eposta.json'), { force: true }); setSecret('eposta', null) })
+on('mail:clear', async () => { if (cloudUrl()) return cloud.mailClear(); await local.twoStep(false); fs.rmSync(file('eposta.json'), { force: true }); setSecret('eposta', null) })
+const MOVED = () => file('kullanicilar-tasinan.json')
+on('cloud:info', () => { auth().assertAdmin(); return { url: cloudUrl() ?? null } })
+/** Hesapları şifre özetleriyle taşır; karbon verisi ve posta şifresi gönderilmez. */
+on('cloud:move', async (text, code) => {
+  if (cloudUrl()) throw new Error("Hesaplar zaten Supabase'de.")
+  local.assertAdmin()
+  const url = cleanUrl(text), doc = local.exportAll()
+  const n = await cloud.move(url, code, { users: doc.users, recovery: { hash: doc.recovery.hash } })
+  writeAtomic(MOVED(), JSON.stringify(doc)); writeAtomic(file('supabase.json'), JSON.stringify({ url }))
+  writeAtomic(file('supabase-onbellek.json'), JSON.stringify({ last: local.state().user.username }))
+  local.logout(); for (const f of ['kullanicilar.json', 'kullanicilar.json.yedek']) fs.rmSync(file(f), { force: true })
+  return n
+})
+/** Hesabı olmayan yeni bir bilgisayarı var olan hesaplara bağlar. */
+on('cloud:connect', async text => {
+  if (cloudUrl() || !local.state().setup) throw new Error('Bu bilgisayarda hesaplar zaten var.')
+  const url = cleanUrl(text)
+  await cloud.probe(url); writeAtomic(file('supabase.json'), JSON.stringify({ url }))
+})
+on('cloud:disconnect', () => {
+  cloud.assertAdmin(); cloud.logout()
+  for (const f of ['supabase.json', 'supabase-onbellek.json']) fs.rmSync(file(f), { force: true })
+  // Taşımadan önceki hesaplar varsa o günkü şifreleriyle geri gelir
+  if (fs.existsSync(MOVED())) { const d = readJson(MOVED(), null); if (d) { writeAtomic(file('kullanicilar.json'), JSON.stringify(d, null, 1)); fs.rmSync(MOVED()) } }
+})
 on('load', loadState)
 on('save', saveState)
 on('pull', pull)
@@ -331,7 +362,7 @@ function createWindow(hidden) {
       syncTray(true)
       win.hide()
       // Pencereyi tepsiden yeniden açan başka biri olabilir
-      auth.logout(); win.webContents.send('lock')
+      auth().logout(); win.webContents.send('lock')
       const c = bgConf()
       if (!c.told) { notify('Program arka planda çalışmaya ve veri çekmeye devam ediyor. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.'); writeAtomic(file('arkaplan.json'), JSON.stringify({ ...c, told: true })) }
       return
@@ -361,6 +392,7 @@ else {
     // Klasör taşındıysa kayıtlı yol eskimiş olabilir
     if (c.login) setLogin(true)
     createWindow(atLogin && c.background)
+    setInterval(() => { if (cloudUrl()) void cloud.refresh() }, 5 * 60000)
     startServer().catch(e => console.error('Alıcı uç başlatılamadı:', e.message))
   })
   app.on('window-all-closed', () => app.quit())
