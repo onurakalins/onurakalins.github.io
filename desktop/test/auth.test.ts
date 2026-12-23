@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest'
 // @ts-expect-error düz JavaScript modülü
 import { createAuth } from '../electron/auth.cjs'
 
-const fresh = () => { const file = join(mkdtempSync(join(tmpdir(), 'yaprak-')), 'kullanicilar.json'), t = { now: 1e12 }; return { file, t, open: () => createAuth({ file: () => file, write: writeFileSync, now: () => t.now }) } }
+const fresh = () => { const file = join(mkdtempSync(join(tmpdir(), 'yaprak-')), 'kullanicilar.json'), t = { now: 1e12 }, box: { to: string; text: string }[] = [], m = { ok: true, fail: '' }
+  const mail = { ready: () => m.ok, send: async (x: { to: string; text: string }) => { if (m.fail) throw new Error(m.fail); box.push(x) } }
+  return { file, t, box, m, code: () => box.at(-1)!.text.match(/\b\d{6}\b/)![0], open: () => createAuth({ file: () => file, write: writeFileSync, now: () => t.now, mail }) } }
 const boss = { username: 'admin', name: 'Yönetici', password: 'cok-gizli-1' }, worker = { username: 'ayse', name: 'Ayşe', role: 'kullanici', active: true, password: 'gecici-123', isNew: true }
 
 describe('kullanıcı hesapları', () => {
@@ -15,13 +17,13 @@ describe('kullanıcı hesapları', () => {
     const text = readFileSync(f.file, 'utf8'); expect(text).not.toContain(boss.password); expect(text).not.toContain(r.code)
     await expect(a.setup(boss)).rejects.toThrow('zaten var')
     const b = f.open(); expect(b.state()).toMatchObject({ setup: false, user: null, last: 'admin' })
-    await expect(b.login('admin', 'yanlis-sifre')).rejects.toThrow('yanlış'); expect((await b.login(' ADMİN ', boss.password)).username).toBe('admin')
+    await expect(b.login('admin', 'yanlis-sifre')).rejects.toThrow('yanlış'); expect((await b.login(' ADMİN ', boss.password)).user!.username).toBe('admin')
   })
   it('yönetici kullanıcı açar, kullanıcı ilk girişte şifresini değiştirir ve yönetime giremez', async () => {
     const a = fresh().open(); await a.setup(boss); await a.save(worker); await expect(a.save(worker)).rejects.toThrow('zaten var')
     await expect(a.save({ ...worker, username: 'ali veli' })).rejects.toThrow('Kullanıcı adı'); await expect(a.save({ ...worker, username: 'ali', password: '123' })).rejects.toThrow('8 karakter')
     a.logout(); expect(() => a.list()).toThrow('yönetici')
-    expect((await a.login('ayse', 'gecici-123')).mustChange).toBe(true); expect(() => a.list()).toThrow('yönetici'); await expect(a.save({ ...worker, username: 'x-yeni' })).rejects.toThrow('yönetici')
+    expect((await a.login('ayse', 'gecici-123')).user!.mustChange).toBe(true); expect(() => a.list()).toThrow('yönetici'); await expect(a.save({ ...worker, username: 'x-yeni' })).rejects.toThrow('yönetici')
     expect((await a.password('gecici-123', 'benim-sifrem')).mustChange).toBe(false); a.logout()
     await expect(a.login('ayse', 'gecici-123')).rejects.toThrow('yanlış'); await a.login('ayse', 'benim-sifrem')
   })
@@ -45,5 +47,30 @@ describe('kullanıcı hesapları', () => {
   it('bozuk dosya ilk kurulum sayılmaz, yedekten okunur', async () => {
     const f = fresh(), a = f.open(); await a.setup(boss); writeFileSync(f.file, '{bozuk'); await f.open().login('admin', boss.password)
     writeFileSync(f.file, ''); writeFileSync(`${f.file}.yedek`, '[]'); expect(() => f.open().state()).toThrow('okunamadı'); await expect(f.open().setup(boss)).rejects.toThrow('okunamadı')
+  })
+  it('adres kodla doğrulanır, yeni adres şifre ister, eskisi doğrulanana kadar geçerlidir', async () => {
+    const f = fresh(), a = f.open(); await a.setup({ ...boss, email: 'Ben@Ornek.com' }); expect(a.state().user).toMatchObject({ email: 'ben@ornek.com', emailOk: false })
+    expect(await a.emailStart('ben@ornek.com')).toBe('b***@ornek.com'); await expect(a.emailDone('12')).rejects.toThrow('Kod yanlış'); await a.emailDone(f.code()); expect(a.state().user.emailOk).toBe(true)
+    await expect(a.emailStart('yeni@ornek.com', 'yanlis')).rejects.toThrow('şifre yanlış'); await a.emailStart('yeni@ornek.com', boss.password); expect(a.state().user.email).toBe('ben@ornek.com'); await a.emailDone(f.code()); expect(a.state().user.email).toBe('yeni@ornek.com')
+    await expect(a.save({ ...worker, email: 'yeni@ornek.com' })).rejects.toThrow('başka bir hesapta'); await expect(a.save({ ...worker, email: 'a@b.com\nBcc: x@y.com' })).rejects.toThrow('Geçerli')
+  })
+  it('şifre e-posta koduyla yenilenir; bilinmeyen ya da doğrulanmamış hesapta kod gitmez', async () => {
+    const f = fresh(), a = f.open(); await a.setup({ ...boss, email: 'ben@ornek.com' }); a.logout()
+    await a.forgot('admin'); await a.forgot('yok-boyle'); expect(f.box).toHaveLength(0); await expect(a.forgotDone('yok-boyle', '123456', 'yeni-sifre-1')).rejects.toThrow('Kod yanlış')
+    await a.login('ben@ornek.com', boss.password); await a.emailStart('ben@ornek.com'); await a.emailDone(f.code()); a.logout()
+    await a.forgot('BEN@ornek.com'); const code = f.code(); await expect(a.forgotDone('admin', code, '123')).rejects.toThrow('8 karakter'); expect((await a.forgotDone('admin', code, 'yeni-sifre-1')).username).toBe('admin')
+    a.logout(); await expect(a.forgotDone('admin', code, 'yeni-sifre-2')).rejects.toThrow('süresi'); await a.login('admin', 'yeni-sifre-1')
+  })
+  it('kod 10 dakikada ve beş yanlışta biter, art arda istek posta yağdırmaz', async () => {
+    const f = fresh(), a = f.open(); await a.setup({ ...boss, email: 'ben@ornek.com' }); await a.emailStart('ben@ornek.com'); await a.emailDone(f.code()); a.logout(); f.box.length = 0
+    await a.forgot('admin'); await a.forgot('admin'); expect(f.box).toHaveLength(1); f.t.now += 601000; await expect(a.forgotDone('admin', f.code(), 'yeni-sifre-1')).rejects.toThrow('süresi')
+    await a.forgot('admin'); const bad = f.code() === '000000' ? '000001' : '000000'; for (let i = 0; i < 5; i++) await expect(a.forgotDone('admin', bad, 'yeni-sifre-1')).rejects.toThrow('Kod yanlış'); await expect(a.forgotDone('admin', f.code(), 'yeni-sifre-1')).rejects.toThrow('çok kez')
+    for (let i = 0; i < 3; i++) { f.t.now += 61000; await a.forgot('admin') } f.t.now += 61000; await expect(a.forgot('admin')).rejects.toThrow('çok fazla kod')
+  })
+  it('iki adımlı giriş kodsuz açılmaz, posta gitmezse kurtarma kodu çalışır', async () => {
+    const f = fresh(), a = f.open(), { code } = await a.setup({ ...boss, email: 'ben@ornek.com' }); await expect(a.twoStep(true)).rejects.toThrow('doğrulayın'); await a.emailStart('ben@ornek.com'); await a.emailDone(f.code()); await a.twoStep(true); a.logout()
+    expect(await a.login('admin', boss.password)).toEqual({ sentTo: 'b***@ornek.com' }); expect(a.state().user).toBeNull(); await expect(a.emailStart('x@y.com')).rejects.toThrow('giriş'); expect((await a.loginCode(f.code())).user!.username).toBe('admin')
+    a.logout(); await expect(a.loginCode('123456')).rejects.toThrow('Önce'); f.t.now += 61000; f.m.fail = 'Posta sunucusuna ulaşılamadı.'; await expect(a.login('admin', boss.password)).rejects.toThrow('ulaşılamadı'); expect(a.state().user).toBeNull()
+    await a.recover(code, 'admin', 'yeni-sifre-1'); expect(a.state().user.username).toBe('admin')
   })
 })

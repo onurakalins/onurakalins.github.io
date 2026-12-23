@@ -5,6 +5,7 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const { createAuth } = require('./auth.cjs')
+const { checkConfig, isEmail, sendMail } = require('./mail.cjs')
 
 // Saat ve tarih alanları Türkçe biçimde görünsün
 app.commandLine.appendSwitch('lang', 'tr')
@@ -62,6 +63,10 @@ function getSecret(id) {
   try { return safeStorage.decryptString(Buffer.from(v, 'base64')) } catch { return null }
 }
 
+// Bu parolalar bağlantı ekranından okunamaz, değiştirilemez ve başka sunucuya gönderilemez
+const RESERVED = ['webhook', 'eposta']
+const connId = id => { if (typeof id !== 'string' || RESERVED.includes(id)) throw new Error('Geçersiz bağlantı'); return id }
+
 /* ---------- Dışarıdan çekme (SAP MII, OData, REST) ---------- */
 const MAX_BODY = 25 * 1024 * 1024
 async function pull({ id, url, auth, username }) {
@@ -69,7 +74,7 @@ async function pull({ id, url, auth, username }) {
   if (!['http:', 'https:'].includes(u.protocol)) throw new Error('Yalnızca http ve https adresleri desteklenir.')
   const headers = { Accept: 'application/json, text/xml;q=0.9, */*;q=0.5' }
   if (auth !== 'none') {
-    const secret = getSecret(id)
+    const secret = getSecret(connId(id))
     if (!secret) throw new Error('Bu bağlantı için parola ya da anahtar kayıtlı değil.')
     headers.Authorization = auth === 'basic' ? 'Basic ' + Buffer.from(`${username ?? ''}:${secret}`).toString('base64') : `Bearer ${secret}`
   }
@@ -128,10 +133,12 @@ async function startServer() {
 const inbox = () => { try { return fs.readdirSync(file('gelen')).filter(f => f.endsWith('.json')).map(f => readJson(file('gelen', f), null)).filter(Boolean).sort((a, b) => a.at.localeCompare(b.at)) } catch { return [] } }
 
 /* ---------- IPC ---------- */
-const auth = createAuth({ file: () => file('kullanicilar.json'), write: writeAtomic })
+const mailConf = () => readJson(file('eposta.json'), null)
+const mail = { ready: () => { const c = mailConf(); return !!c && (!c.user || !!getSecret('eposta')) }, send: m => sendMail(mailConf(), getSecret('eposta'), m) }
+const auth = createAuth({ file: () => file('kullanicilar.json'), write: writeAtomic, mail })
 const signedIn = () => { try { const u = auth.state().user; return !!u && !u.mustChange } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
-const OPEN = new Set(['load', 'save', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover'])
+const OPEN = new Set(['load', 'save', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
   if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
@@ -146,12 +153,28 @@ const explain = err => {
   if (/EADDRINUSE/.test(s)) return `${PORT} numaralı port başka bir program tarafından kullanılıyor.`
   return s
 }
-for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery']) on(`auth:${n}`, auth[n])
+for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotDone', 'emailStart', 'emailDone', 'twoStep']) on(`auth:${n}`, auth[n])
+on('mail:get', () => { auth.assertAdmin(); const c = mailConf(); return c && { ...c, hasPassword: !!getSecret('eposta') } })
+// Ayar ancak deneme postası gidince kaydedilir; çalışan ayar yanlış bir denemeyle bozulmaz
+on('mail:save', async ({ password, testTo, ...p }) => {
+  auth.assertAdmin()
+  const c = checkConfig(p), old = mailConf()
+  if (!isEmail(testTo)) throw new Error('Deneme postası için geçerli bir adres yazın.')
+  let pass = /(^|\.)gmail\.com$/.test(c.host) ? String(password ?? '').replace(/\s/g, '') : String(password ?? '')
+  // Kayıtlı şifre yalnızca kaydedildiği sunucuya gider
+  if (!pass && c.user && old && old.host === c.host && old.user === c.user && old.security === c.security) pass = getSecret('eposta') ?? ''
+  if (c.user && !pass) throw new Error('Posta hesabının şifresini yazın.')
+  await sendMail(c, pass, { to: testTo, subject: 'Yaprak deneme postası', text: 'Bu posta geldiyse Yaprak doğrulama kodlarını bu hesaptan gönderebilir.\n\nYaprak' })
+  const { persisted } = setSecret('eposta', c.user ? pass : null)
+  writeAtomic(file('eposta.json'), JSON.stringify(c))
+  return { persisted: persisted || !c.user }
+})
+on('mail:clear', async () => { await auth.twoStep(false); fs.rmSync(file('eposta.json'), { force: true }); setSecret('eposta', null) })
 on('load', loadState)
 on('save', saveState)
 on('pull', pull)
-on('secret:set', setSecret)
-on('secret:has', id => !!getSecret(id))
+on('secret:set', (id, v) => setSecret(connId(id), v))
+on('secret:has', id => !!getSecret(connId(id)))
 on('server:info', serverInfo)
 on('server:set', async c => { writeAtomic(file('sunucu.json'), JSON.stringify({ enabled: !!c.enabled, lan: !!c.lan })); await startServer(); return serverInfo() })
 on('server:rotate', () => { setSecret('webhook', crypto.randomBytes(24).toString('base64url')); return serverInfo() })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Leaf } from 'lucide-react'
-import { native, setAuth, toast, useStore, type AuthState } from '../store'
-import { Button, Modal, Notes, Text } from './kit'
+import { native, refreshAuth, run, setAuth, toast, useStore, type AuthState, type User } from '../store'
+import { Button, Modal, Notes, Segmented, Text } from './kit'
 
 /** Form gönderimi: çalışırken kilitler, hatayı formun üstünde gösterir. */
 function useSubmit() {
@@ -28,17 +28,18 @@ export function AuthScreen({ auth }: { auth: AuthState }) {
   if (auth.code) return <Code auth={auth} code={auth.code} />
   if (auth.setup) return <Setup />
   if (auth.user) return <Forced />
-  return forgot ? <Recover back={() => setForgot(false)} /> : <Login last={auth.last} forgot={() => setForgot(true)} />
+  return forgot ? <Forgot mail={auth.mail} back={() => setForgot(false)} /> : <Login last={auth.last} forgot={() => setForgot(true)} />
 }
 
 function Setup() {
   const data = !!useStore(), { busy, submit, note } = useSubmit()
-  const [name, setName] = useState(''), [username, setUser] = useState('admin'), [p1, setP1] = useState(''), [p2, setP2] = useState('')
+  const [name, setName] = useState(''), [username, setUser] = useState('admin'), [email, setEmail] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
   return <Screen title="Önce yönetici hesabını açın." text={`Programa bundan sonra kullanıcı adı ve şifreyle girilir. Diğer kullanıcıları yönetici açar.${data ? ' Girdiğiniz veriler yerinde duruyor.' : ''}`}
-    onSubmit={() => submit(async () => { same(p1, p2); const r = await native!.auth.setup({ name, username, password: p1 }); setAuth({ setup: false, last: r.user.username, user: r.user, code: r.code }) })}>
+    onSubmit={() => submit(async () => { same(p1, p2); const r = await native!.auth.setup({ name, username, email, password: p1 }); await refreshAuth(r.code) })}>
     <h2>Yönetici hesabı</h2>{note}
     <Text label="Ad soyad" value={name} onChange={setName} />
     <Text label="Kullanıcı adı" value={username} onChange={setUser} />
+    <Text label="E-posta (isteğe bağlı)" value={email} onChange={setEmail} hint="Şifre yenileme kodu buraya gelir. Adresi girişten sonra doğrularsınız." />
     <Text label="Şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" />
     <Text label="Şifre (tekrar)" type="password" value={p2} onChange={setP2} />
     <button className="btn primary" disabled={busy || !username.trim() || !p1 || !p2}>Hesabı aç</button>
@@ -55,34 +56,57 @@ function Code({ auth, code }: { auth: AuthState; code: string }) {
   </Screen>
 }
 
+const CodeField = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => <Text label="E-postadaki kod" value={value} onChange={onChange} placeholder="6 hane" hint="Kod 10 dakika geçerlidir. Gelmezse gereksiz posta klasörüne bakın." />
+/** Yeniden kod istemek için bekleme; ana süreç de bir dakikadan sık göndermez. */
+function Resend({ send }: { send: () => Promise<unknown> }) {
+  const [left, setLeft] = useState(60)
+  useEffect(() => { if (!left) return; const t = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(t) }, [left])
+  return <Button disabled={left > 0} onClick={() => run(send().then(() => { setLeft(60); toast('Yeni kod gönderildi') }))}>{left ? `Yeni kod (${left} sn)` : 'Yeni kod gönder'}</Button>
+}
+
 function Login({ last, forgot }: { last: string; forgot: () => void }) {
-  const { busy, submit, note } = useSubmit(), [username, setUser] = useState(last), [password, setPass] = useState('')
-  return <Screen title="Hoş geldiniz." text="Devam etmek için kullanıcı adınız ve şifrenizle girin."
-    onSubmit={() => submit(async () => { try { const user = await native!.auth.login(username, password); setAuth({ setup: false, last: user.username, user }) } catch (e) { setPass(''); throw e } })}>
+  const { busy, submit, note } = useSubmit(), [username, setUser] = useState(last), [password, setPass] = useState(''), [sentTo, setSent] = useState(''), [code, setCode] = useState('')
+  if (sentTo) return <Screen key="kod" title="Kodu girin." text={`Doğrulama kodunu ${sentTo} adresine gönderdik.`} onSubmit={() => submit(async () => { await native!.auth.loginCode(code); await refreshAuth() })}>
+    <h2>Doğrulama kodu</h2>{note}<CodeField value={code} onChange={setCode} />
+    <div className="actions"><button className="btn primary" disabled={busy || !code.trim()}>Giriş yap</button><Resend send={() => native!.auth.login(username, password)} /></div>
+    <button type="button" className="linkish" onClick={() => { setSent(''); setCode(''); setPass('') }}>Başka hesapla gir</button>
+  </Screen>
+  return <Screen key="sifre" title="Hoş geldiniz." text="Devam etmek için kullanıcı adınız ve şifrenizle girin."
+    onSubmit={() => submit(async () => { try { const r = await native!.auth.login(username, password); if (r.sentTo) setSent(r.sentTo); else await refreshAuth() } catch (e) { setPass(''); throw e } })}>
     <h2>Giriş</h2>{note}
-    <Text label="Kullanıcı adı" value={username} onChange={setUser} />
+    <Text label="Kullanıcı adı ya da e-posta" value={username} onChange={setUser} />
     <Text label="Şifre" type="password" value={password} onChange={setPass} />
     <button className="btn primary" disabled={busy || !username.trim() || !password}>{busy ? 'Giriliyor' : 'Giriş yap'}</button>
     <button type="button" className="linkish" onClick={forgot}>Şifremi unuttum</button>
   </Screen>
 }
 
-function Recover({ back }: { back: () => void }) {
-  const { busy, submit, note } = useSubmit(), [code, setCode] = useState(''), [username, setUser] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
-  return <Screen title="Şifrenizi yenileyin." text="Yönetici değilseniz yöneticinizden yeni bir geçici şifre isteyin. Yöneticiyseniz kurtarma kodunu kullanın."
-    onSubmit={() => submit(async () => { same(p1, p2); const r = await native!.auth.recover(code, username, p1); setAuth({ setup: false, last: r.user.username, user: r.user, code: r.code }) })}>
+function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
+  const { busy, submit, setError, note } = useSubmit(), [byCode, setByCode] = useState(!mail), [sent, setSent] = useState(false), [code, setCode] = useState(''), [username, setUser] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
+  const fresh = <><Text label="Yeni şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" /><Text label="Yeni şifre (tekrar)" type="password" value={p2} onChange={setP2} /></>
+  const swap = mail && <button type="button" className="linkish" onClick={() => { setByCode(!byCode); setCode(''); setSent(false); setError('') }}>{byCode ? 'E-postayla kod al' : 'Kurtarma kodum var'}</button>
+  if (byCode) return <Screen key="kurtarma" title="Şifrenizi yenileyin." text="Yönetici değilseniz yöneticinizden yeni bir geçici şifre isteyin. Yöneticiyseniz kurtarma kodunu kullanın."
+    onSubmit={() => submit(async () => { same(p1, p2); const r = await native!.auth.recover(code, username, p1); await refreshAuth(r.code) })}>
     <h2>Yönetici şifresini yenileme</h2>{note}
     <Text label="Kurtarma kodu" value={code} onChange={setCode} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" />
-    <Text label="Yönetici kullanıcı adı" value={username} onChange={setUser} />
-    <Text label="Yeni şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" />
-    <Text label="Yeni şifre (tekrar)" type="password" value={p2} onChange={setP2} />
-    <div className="actions"><button className="btn primary" disabled={busy || !code || !username || !p1 || !p2}>Şifreyi yenile</button><Button onClick={back}>Girişe dön</Button></div>
+    <Text label="Yönetici kullanıcı adı" value={username} onChange={setUser} />{fresh}
+    <div className="actions"><button className="btn primary" disabled={busy || !code || !username || !p1 || !p2}>Şifreyi yenile</button><Button onClick={back}>Girişe dön</Button></div>{swap}
+  </Screen>
+  if (!sent) return <Screen key="iste" title="Şifrenizi yenileyin." text="Hesabınızda doğrulanmış bir e-posta adresi varsa oraya kod göndeririz." onSubmit={() => submit(async () => { await native!.auth.forgot(username); setSent(true) })}>
+    <h2>Şifremi unuttum</h2>{note}<Text label="Kullanıcı adı ya da e-posta" value={username} onChange={setUser} />
+    <div className="actions"><button className="btn primary" disabled={busy || !username.trim()}>{busy ? 'Gönderiliyor' : 'Kod gönder'}</button><Button onClick={back}>Girişe dön</Button></div>{swap}
+  </Screen>
+  return <Screen key="yenile" title="Kodu girin." text="Hesap doğrulanmış bir e-postaya bağlıysa kod gönderildi. Gelmezse yöneticinizden geçici şifre isteyin."
+    onSubmit={() => submit(async () => { same(p1, p2); await native!.auth.forgotDone(username, code, p1); await refreshAuth() })}>
+    <h2>Yeni şifre</h2>{note}<CodeField value={code} onChange={setCode} />{fresh}
+    <div className="actions"><button className="btn primary" disabled={busy || !code || !p1 || !p2}>Şifreyi yenile</button><Resend send={() => native!.auth.forgot(username)} /></div>
+    <button type="button" className="linkish" onClick={back}>Girişe dön</button>
   </Screen>
 }
 
 function usePassword(done: () => void) {
   const { busy, submit, note } = useSubmit(), [old, setOld] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
-  const send = () => submit(async () => { same(p1, p2); const user = await native!.auth.password(old, p1); setAuth({ setup: false, last: user.username, user }); toast('Şifreniz değişti'); done() })
+  const send = () => submit(async () => { same(p1, p2); await native!.auth.password(old, p1); await refreshAuth(); toast('Şifreniz değişti'); done() })
   return { send, off: busy || !old || !p1 || !p2, fields: (label: string) => <>{note}<Text label={label} type="password" value={old} onChange={setOld} /><Text label="Yeni şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" /><Text label="Yeni şifre (tekrar)" type="password" value={p2} onChange={setP2} /></> }
 }
 function Forced() {
@@ -92,9 +116,37 @@ function Forced() {
     <div className="actions"><button className="btn primary" disabled={p.off}>Şifreyi kaydet</button><Button onClick={() => void signOut()}>Çıkış yap</Button></div>
   </Screen>
 }
-export function PasswordModal({ onClose }: { onClose: () => void }) {
-  const p = usePassword(onClose)
-  return <Modal title="Şifre değiştir" onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={p.off} onClick={p.send}>Şifreyi kaydet</Button></>}>
-    <form className="stack" onSubmit={e => { e.preventDefault(); if (!p.off) p.send() }}>{p.fields('Şu anki şifre')}<button hidden /></form></Modal>
+
+/** Girişten sonra, adresi henüz doğrulanmamış kullanıcıya bir kez sorulur. */
+export function VerifyScreen({ user, skip }: { user: User; skip: () => void }) {
+  const e = useEmail(user)
+  return <Screen key={String(!!e.sentTo)} title="E-posta adresinizi doğrulayın." text="Şifrenizi unutursanız yenileme kodu bu adrese gider." onSubmit={e.send}>
+    <h2>E-posta doğrulama</h2>{e.fields}
+    <div className="actions"><button className="btn primary" disabled={e.off}>{e.label}</button><Button onClick={skip}>Şimdi değil</Button></div>
+  </Screen>
 }
-export async function signOut() { await native!.auth.logout(); setAuth(await native!.auth.state()) }
+function useEmail(user: User) {
+  const { busy, submit, note } = useSubmit(), [email, setEmail] = useState(user.email), [pass, setPass] = useState(''), [sentTo, setSent] = useState(''), [code, setCode] = useState('')
+  const other = email.trim().toLowerCase() !== user.email, start = () => native!.auth.emailStart(email, pass)
+  const send = () => submit(async () => { if (!sentTo) return setSent(await start()); await native!.auth.emailDone(code); toast('E-posta adresiniz doğrulandı'); await refreshAuth() })
+  return { sentTo, send, off: busy || (sentTo ? !code.trim() : !email.trim() || other && !pass || !other && user.emailOk), label: sentTo ? 'Doğrula' : busy ? 'Gönderiliyor' : 'Kod gönder',
+    fields: <>{note}{sentTo ? <><p>Kodu {sentTo} adresine gönderdik.</p><CodeField value={code} onChange={setCode} /><div className="actions"><Resend send={start} /><Button onClick={() => { setSent(''); setCode('') }}>Adresi değiştir</Button></div></>
+      : <><Text label="E-posta" value={email} onChange={setEmail} hint={user.emailOk && !other ? 'Bu adres doğrulandı.' : undefined} />{other && <Text label="Şu anki şifre" type="password" value={pass} onChange={setPass} hint="Adres değişikliği için gerekir" />}</>}</> }
+}
+
+export function AccountModal({ user, mail, onClose }: { user: User; mail: boolean; onClose: () => void }) {
+  const [tab, setTab] = useState<'sifre' | 'eposta'>('sifre')
+  return <Modal title="Hesabım" onClose={onClose}><div className="stack">
+    <Segmented label="Bölüm" value={tab} onChange={setTab} options={[{ value: 'sifre', label: 'Şifre' }, { value: 'eposta', label: 'E-posta' }]} />
+    {tab === 'sifre' ? <PasswordForm onDone={onClose} /> : mail ? <EmailForm key={user.email + user.emailOk} user={user} /> : <p className="muted">{user.role === 'yonetici' ? 'Adresinizi doğrulamak için önce Yönetim bölümündeki E-posta ayarları sayfasını doldurun.' : 'E-posta gönderimi henüz ayarlanmamış. Yöneticinize başvurun.'}</p>}
+  </div></Modal>
+}
+export function EmailForm({ user }: { user: User }) {
+  const e = useEmail(user)
+  return <form className="stack" onSubmit={x => { x.preventDefault(); if (!e.off) e.send() }}>{e.fields}<div><button className="btn primary" disabled={e.off}>{e.label}</button></div></form>
+}
+function PasswordForm({ onDone }: { onDone: () => void }) {
+  const p = usePassword(onDone)
+  return <form className="stack" onSubmit={e => { e.preventDefault(); if (!p.off) p.send() }}>{p.fields('Şu anki şifre')}<div><button className="btn primary" disabled={p.off}>Şifreyi kaydet</button></div></form>
+}
+export async function signOut() { await native!.auth.logout(); await refreshAuth() }

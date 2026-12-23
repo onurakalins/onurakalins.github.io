@@ -1,4 +1,5 @@
 // Yalnızca GitHub Actions'ın Windows makinesinde çalışır: eski sürümü kurar, düğmeyle yeni sürüme geçer, verinin kaldığını denetler.
+import { smtpServer } from '../smtp.mjs'
 import assert from 'node:assert'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -34,7 +35,7 @@ assert.match(real, /provider: github/)
 
 const open = async () => { const app = await _electron.launch({ executablePath: exe }), p = await app.firstWindow(); p.setDefaultTimeout(15000); return { app, p } }
 const settings = p => p.click('nav button[title="Kuruluş ayarları"]'), page = p => p.click('nav button[title="Güncelleme"]'), btn = (p, name) => p.getByRole('button', { name })
-const login = async (p, user, pass) => { await p.getByLabel('Kullanıcı adı').fill(user); await p.getByLabel('Şifre', { exact: true }).fill(pass); await btn(p, 'Giriş yap').click() }
+const login = async (p, user, pass) => { await p.getByLabel('Kullanıcı adı ya da e-posta').fill(user); await p.getByLabel('Şifre', { exact: true }).fill(pass); await btn(p, 'Giriş yap').click() }
 const enter = async p => { await login(p, 'admin', 'deneme-sifre-1'); await p.waitForSelector('nav') }
 let { app, p } = await open()
 await p.waitForSelector('text=Yönetici hesabı'); await p.getByLabel('Şifre', { exact: true }).fill('deneme-sifre-1'); await p.getByLabel('Şifre (tekrar)').fill('deneme-sifre-1'); await btn(p, 'Hesabı aç').click()
@@ -56,6 +57,14 @@ assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'yedek', `surum-${oldV}.
 ;({ app, p } = await open()); await enter(p); await page(p); await p.waitForSelector(`text=Yüklü sürüm ${newV}`); await settings(p); assert.equal(await p.getByLabel('Ad', { exact: true }).inputValue(), 'Güncelleme Deneme A.Ş.'); await p.screenshot({ path: `${shots}/4-yeni.png` }); ok('son değişiklik ve veriler duruyor')
 await p.click('nav button[title="Kullanıcılar"]'); await btn(p, 'Kullanıcı ekle').click(); await p.getByLabel('Kullanıcı adı').fill('ayse'); await p.getByLabel('Geçici şifre').fill('gecici-123'); await btn(p, 'Kullanıcıyı aç').click(); await p.waitForSelector('td >> text=Geçici şifre'); await p.screenshot({ path: `${shots}/5-kullanici.png` })
 await btn(p, 'Çıkış yap').click(); await login(p, 'ayse', 'gecici-123'); await p.waitForSelector('h2 >> text=Yeni şifre'); await btn(p, 'Çıkış yap').click(); await enter(p); ok('hesap güncellemeden sonra duruyor, yeni kullanıcı girebiliyor')
+
+// E-posta doğrulama: yerel posta sunucusu, dışarı bir şey gitmez
+const smtp = await smtpServer({ pass: 'posta-sifre' }), field = (l, v) => p.getByLabel(l, { exact: true }).fill(v)
+await p.click('nav button[title="E-posta ayarları"]'); await p.getByLabel('Hesap türü').selectOption('diger'); await field('Sunucu adı', '127.0.0.1'); await field('Bağlantı noktası', String(smtp.port)); await p.getByLabel('Güvenlik').selectOption('yok')
+await field('Gönderen adresi', 'yaprak@ornek.com'); await field('Hesap (sunucu istemiyorsa boş bırakın)', 'yaprak'); await field('Şifre', 'posta-sifre'); await field('Deneme postasının gideceği adres', 'ben@ornek.com'); await btn(p, 'Deneme postası gönder ve kaydet').click()
+await p.waitForSelector('h2 >> text=Kendi adresinizi'); await field('E-posta', 'ben@ornek.com'); await field('Şu anki şifre', 'deneme-sifre-1'); await btn(p, 'Kod gönder').click(); await p.getByLabel('E-postadaki kod').waitFor(); await field('E-postadaki kod', smtp.code()); await p.getByRole('button', { name: 'Doğrula', exact: true }).click(); await p.getByLabel('Her girişte').check(); await p.screenshot({ path: `${shots}/6-eposta.png` })
+assert.ok(!fs.readFileSync(path.join(data, 'gizli.json'), 'utf8').includes('posta-sifre')); await app.close(); kill(); await wait(1000)
+;({ app, p } = await open()); await login(p, 'ben@ornek.com', 'deneme-sifre-1'); await p.getByLabel('E-postadaki kod').waitFor(); await field('E-postadaki kod', smtp.code()); await p.getByRole('button', { name: 'Giriş yap', exact: true }).click(); await p.waitForSelector('nav'); smtp.close(); ok('e-posta kodu, yeniden açılınca iki adımlı giriş ve şifreli saklanan posta şifresi çalıştı')
 
 // Deneme sunucusu, Yaprak.exe'nin yanından
 for (const f of fs.readdirSync('deneme-sunucusu')) fs.copyFileSync(path.join('deneme-sunucusu', f), path.join(path.dirname(exe), f))

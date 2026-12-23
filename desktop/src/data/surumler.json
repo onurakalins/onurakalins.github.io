@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-23",
+    "items": [
+      "Hesaplara e-posta adresi eklendi. Adres 6 haneli kodla doğrulanır, girişte kullanıcı adı yerine de yazılabilir.",
+      "Şifresini unutan kullanıcı e-postasına gelen kodla şifresini kendisi yeniler.",
+      "Yönetim bölümündeki E-posta ayarları sayfasında kodları gönderecek Gmail ya da şirket hesabı tanıtılır.",
+      "Yönetici isterse her girişte e-posta kodu istenir. Bu ayar kapalı gelir."
+    ]
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-23",
     "items": [

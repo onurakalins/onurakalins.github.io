@@ -49,6 +49,17 @@ Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yapra
 - Giriş yapılmadan yalnızca arka planda veri çekme çalışır. Pencere arka plana geçince oturum kapanır.
 - Hesaplar bilgisayara özeldir. Giriş programı korur, `veri.json` dosyasını şifrelemez: Windows hesabına erişen biri dosyayı okuyabilir ya da hesap dosyasını silebilir.
 
+### E-posta doğrulama
+
+Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında bir posta hesabı tanıtır (`electron/mail.cjs`, nodemailer). Programın kendi posta sunucusu ya da gömülü anahtarı yoktur.
+
+- **Gmail:** Google hesabında iki adımlı doğrulama açılır ve uygulama şifresi oluşturulur. Asıl hesap şifresi çalışmaz.
+- **Microsoft 365 ve şirket sunucusu:** SMTP gönderiminin açık olması gerekir.
+- Ayar `eposta.json` dosyasına yazılır, şifre `gizli.json` içinde işletim sistemi korumasıyla şifrelenir.
+- Kod 6 hanelidir, 10 dakika geçerlidir, beş yanlışta biter ve yalnızca bellekte durur. Bir hesaba saatte en çok 6 kod gider.
+- Şifre yenileme kodu yalnızca doğrulanmış adrese gider. Girişte kod sorma isteğe bağlıdır; posta gönderilemezse yönetici kurtarma koduyla girer.
+- `test/smtp.mjs` denemeler için dışarı posta göndermeyen küçük bir sunucudur.
+
 ## Ana veri
 
 Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kayıtları* ekranındadır (`src/engine/master.ts`, `src/ui/pages/Master.tsx`). Emisyon faktörleri aynı menü grubundadır.
