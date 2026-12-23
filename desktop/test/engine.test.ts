@@ -5,13 +5,14 @@ import { fullyMetered } from '../src/data/templates'
 import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
 import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
 import { applyMaster, decideMaster, describeMaster, flatten, guessColumns, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage } from '../src/engine/master'
+import { applyMapping, applyPack, guessPackColumns, mapTargets, packFactors, parseUnit, pickEffect, planPack, removePack, suggester, usedFactors, type PackOptions } from '../src/engine/pack'
 import { computePcf } from '../src/engine/product'
 import { applySync, buildUrl, changes, decideAuto, DEFAULT_SCHEDULE, isDue, lastSlot, nextSlot, planSync } from '../src/engine/sync'
 import type { AppState, Connection, Schedule } from '../src/engine/types'
 import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
 import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
-import { convert } from '../src/engine/units'
+import { convert, rebase } from '../src/engine/units'
 import type { Flow, FlowNode } from '../src/engine/types'
 
 const F = new Map(FACTORS.map(f => [f.id, f]))
@@ -358,5 +359,87 @@ describe('ana veri', () => {
     const r = dec(rows); if ('hold' in r) throw new Error(r.hold)
     const s2 = applyMaster(D, 'malzeme', r.plan, id), r2 = dec(rows, {}, s2)
     expect(s2.materials).toHaveLength(20003); expect('plan' in r2 && r2.plan.every(p => p.status === 'ayni')).toBe(true); expect(performance.now() - t).toBeLessThan(8000)
+  })
+})
+
+const factorMap = (s: AppState) => new Map([...FACTORS, ...s.customFactors].map(f => [f.id, f]))
+describe('faktör paketi ve eşleme', () => {
+  const O: PackOptions = { source: 'EPD arşivi', year: 2026, scope: 3, s3cat: 1, mass: 'kg' }
+  const P = (id = 'p26', year = 2026) => ({ id, name: `Paket ${year}`, source: 'EPD arşivi', year, version: '', file: 'x.xlsx', at: '' })
+  const base: AppState = { ...emptyState(), sites: [{ id: 's', code: '1010', name: 'Gebze', city: '', country: '', share: 100 }], materials: [
+    { id: 'a', code: '100200', name: 'Rulo sac', unit: 't', factorId: 'm-steel-primary', perUnit: null }, { id: 'b', code: '100300', name: 'Karton kutu', unit: 'adet', factorId: '', perUnit: null }] }
+  const rows = [{ Kod: 'F1', Ad: 'Rulo sac', Birim: 'kg', Değer: '2,35', Kapsam: 'Kapsam 3', Grup: 'Malzeme' }, { Kod: 'F2', Ad: 'Karton kutu, dalgalı', Birim: 't CO2e/ton', Değer: '0,9', Kapsam: '3', Grup: 'Malzeme' }, { Kod: 'F3', Ad: 'Doğal gaz', Birim: 'kWh', Değer: '0,2', Kapsam: 'Scope 1', Grup: 'Yakıt' }]
+  const cols = guessPackColumns(Object.keys(rows[0]))
+  let k = 0; const id = () => `n${++k}`
+  const loaded = applyPack(base, P(), planPack(rows, cols, O), id), FM = factorMap(loaded)
+
+  it('birimin içindeki CO2e yazımı ayrıştırılır', () => {
+    expect(parseUnit('kg CO2e/kWh')).toEqual({ unit: 'kWh', mass: 'kg', extra: '' }); expect(parseUnit('tCO2e/ton')).toEqual({ unit: 't', mass: 't', extra: '' })
+    expect(parseUnit('g CO₂-eq per t.km')).toEqual({ unit: 't.km', mass: 'g', extra: '' }); expect(parseUnit('kWh (Net CV)')).toEqual({ unit: 'kWh', extra: 'Net CV' }); expect(parseUnit('m2')).toMatchObject({ unit: 'm2' }); expect(parseUnit(' ')).toBeNull()
+  })
+  it('paket okunur: değer, kapsam, kategori, enerji', () => {
+    expect(cols).toEqual({ code: 'Kod', name: 'Ad', unit: 'Birim', value: 'Değer', scope: 'Kapsam', group: 'Grup' })
+    const f = packFactors(loaded, 'p26')
+    expect(f.map(x => [x.code, x.basis.kind === 'direct' && x.basis.co2e, x.unit, x.scope, x.s3cat])).toEqual([['F1', 2.35, 'kg', 3, 1], ['F2', 900, 't', 3, 1], ['F3', 0.2, 'kWh', 1, undefined]])
+    expect(f[2]).toMatchObject({ energy: 'fuel', basis: { gj: 0.0036 }, source: 'EPD arşivi', year: 2026, verification: 'paket' })
+  })
+  it('hatalı ve gereksiz satırlar ayrılır', () => {
+    const one = (x: object) => planPack([{ Ad: 'x', Birim: 'kg', Değer: 1, Gaz: 'kg CO2e', ...x }], { name: 'Ad', unit: 'Birim', value: 'Değer', gas: 'Gaz', scope: 'Kapsam', s3cat: 'Kat', group: 'Grup' }, O)[0]
+    expect(one({}).status).toBe('yeni'); expect(one({ Gaz: 'kg CO2e of CH4 per unit' }).status).toBe('atla'); expect(one({ Değer: '' }).status).toBe('atla'); expect(one({ Kapsam: 'Outside of Scopes' }).status).toBe('atla')
+    expect(one({ Değer: -1 }).message).toMatch(/Eksi/); expect(one({ Değer: '1.234' }).message).toMatch(/iki türlü/); expect(one({ Değer: 'yok' }).message).toMatch(/sayı değil/); expect(one({ Birim: '' }).message).toBe('Birim boş'); expect(one({ Kat: '19' }).message).toMatch(/geçersiz/)
+    expect(one({ Kat: '4. Taşıma' }).factor).toMatchObject({ s3cat: 4 }); expect(one({ Grup: 'Waste disposal' }).factor).toMatchObject({ s3cat: 5 }); expect(one({ Gaz: 't CO2e' }).factor!.basis).toMatchObject({ co2e: 1000 })
+    const two = planPack([{ Ad: 'x', Birim: 'kg', Değer: 1 }, { Ad: 'x', Birim: 'kg', Değer: 1 }, { Ad: 'x', Birim: 'kg', Değer: 2 }], { name: 'Ad', unit: 'Birim', value: 'Değer' }, O)
+    expect(two.map(x => x.status)).toEqual(['yeni', 'atla', 'hata'])
+  })
+  it('aynı paketin yeni sürümü kimliği korur, dosyada olmayanı silmez', () => {
+    const plan = planPack([{ ...rows[0], Değer: '2,10' }, { ...rows[2] }], cols, O, packFactors(loaded, 'p26'))
+    expect(plan.map(p => p.status)).toEqual(['guncel', 'ayni'])
+    const s2 = applyPack(loaded, P(), plan, id), f = packFactors(s2, 'p26')
+    expect(s2.packs).toHaveLength(1); expect(f).toHaveLength(3); expect(f[0].id).toBe(packFactors(loaded, 'p26')[0].id); expect(f[0].basis).toMatchObject({ co2e: 2.1 })
+    expect(removePack(s2, 'p26').customFactors).toHaveLength(0)
+  })
+  const T = mapTargets(loaded, FM, 'malzeme', 2026), pool = packFactors(loaded, 'p26'), sug = suggester(pool, FM)
+  it('öneriler: ad, benzer ad, önceki paketin kodu', () => {
+    expect(T.map(t => { const x = sug(t); return [x?.factor.code, x?.reason] })).toEqual([['F1', 'ad'], ['F2', 'benzer']])
+    const s2 = applyPack({ ...loaded, materials: loaded.materials.map((m, i) => i ? m : { ...m, name: 'Bambaşka', factorId: pool[0].id }) }, P('p27', 2027), planPack(rows, cols, { ...O, year: 2027 }), id), F2 = factorMap(s2)
+    const r = suggester(packFactors(s2, 'p27'), F2)(mapTargets(s2, F2, 'malzeme', 2026)[0]); expect(r?.reason).toBe('karsilik'); expect(r?.factor.year).toBe(2027)
+    // Aynı kod iki yılda: Excel'den eşlemede en yeni yıl
+    expect(planMaster(s2, F2, 'malzeme', [{ k: '100300', n: 'Karton kutu', f: 'F2' }], { code: 'k', name: 'n', factorId: 'f' })[0].rec).toMatchObject({ factorId: r!.factor.id.replace(/.*/, packFactors(s2, 'p27')[1].id) })
+    expect(planMaster(s2, F2, 'malzeme', [{ k: '100200', n: 'Bambaşka', f: 'F1' }], { code: 'k', name: 'n', factorId: 'f' })[0].status).toBe('ayni')
+  })
+  it('faktörün birimi değişince miktar çevrilir', () => { expect(rebase(0.74, 't', 'kg')).toBe(740); expect(rebase(5, 'm³', 'MWh')).toBe(5); expect(rebase(5, undefined, 'kg')).toBe(5) })
+  it('bir sözcüğü ortak karşıt adlar önerilmez', () => {
+    const g = suggester([{ ...pool[0], id: 'z', name: 'İkincil alüminyum biyet' }], FM)
+    expect(g({ ...T[0], name: 'Birincil alüminyum' })).toBeNull(); expect(g({ ...T[0], name: 'Alüminyum biyet' })?.reason).toBe('benzer')
+  })
+  const act = (x: object) => ({ id: id(), siteId: 's', period: '2026-03', source: 'excel' as const, factorId: 'm-steel-primary', materialId: 'a', quantity: 10, ...x })
+  it('malzeme eşlemesi: birim dönüşümü, etki ve yılın kayıtları', () => {
+    const s = { ...loaded, activities: [act({}), act({ period: '2025-03' })] }, picks = [{ target: T[0], factorId: pool[0].id }, { target: T[1], factorId: pool[1].id }]
+    expect(pickEffect(s, FM, picks[0], 'AR6')).toMatchObject({ before: 2861.58251, after: 2350 }); expect(pickEffect(s, FM, picks[1], 'AR6').after).toBeNull()
+    const a = applyMapping(s, FM, picks, 2026, false, id)
+    expect(a.materials[0].factorId).toBe(pool[0].id); expect(a.materials[1].factorId).toBe(''); expect(a.activities).toEqual(s.activities)
+    const b = applyMapping(s, FM, [picks[0], { ...picks[1], perUnit: 0.0005 }], 2026, true, id)
+    expect(b.materials[1]).toMatchObject({ factorId: pool[1].id, perUnit: 0.0005 }); expect(b.activities.map(x => [x.factorId, x.quantity])).toEqual([[pool[0].id, 10000], ['m-steel-primary', 10]])
+    expect(sumRows(computeRows(b, FM, { year: 2026 })).total).toBeCloseTo(23500)
+  })
+  it('faaliyet eşlemesi yılı, akışı ve kayıtlı aktarımı birlikte değiştirir', () => {
+    const el = applyPack(base, P(), planPack([{ Kod: 'E', Ad: 'Yeşil elektrik', Birim: 'kWh', Değer: 0.4, Kapsam: '2', Grup: 'Elektrik' }], cols, O), id), e = el.customFactors[0], map = { ...emptyMapping('faaliyet'), values: { factor: { Elektrik: 'el-dist' }, site: {}, product: {} } }
+    const s: AppState = { ...el, activities: [act({ factorId: 'el-dist', materialId: undefined, quantity: 5 })], mappings: [{ id: 'm', name: 'x', columns: [], mapping: map }], flows: [{ id: 'f', name: 'f', siteId: 's', year: 2026, edges: [], nodes: [N('k', 'kaynak', { factorId: 'el-dist', quantity: 5 })] }] }, M = factorMap(s)
+    const t = mapTargets(s, M, 'faaliyet', 2026); expect(t).toHaveLength(1)
+    const r = applyMapping(s, M, [{ target: t[0], factorId: e.id }], 2026, false, id)
+    expect(r.activities[0]).toMatchObject({ factorId: e.id, quantity: 5000 }); expect(r.flows[0].nodes[0]).toMatchObject({ factorId: e.id, quantity: 5000 }); expect(r.mappings[0].mapping.values.factor.Elektrik).toBe(e.id)
+    expect(usedFactors(r).has(e.id)).toBe(true); expect(sumRows(computeRows(r, M)).s2).toBeCloseTo(2000); expect(sumRows(computeRows(r, M)).gj).toBeCloseTo(18)
+  })
+  it('hazır ürün faktörü ve ürün kalemi', () => {
+    const p = { id: 'p', sku: 'PRF', name: 'Profil', unit: 'adet', massKg: 12, siteId: 's', production: {}, lines: [] }, s = { ...loaded, products: [p] }
+    const t = mapTargets(s, FM, 'urun', 2026); expect(t[0].fresh).toBe(true)
+    const r = applyMapping(s, FM, [{ target: t[0], factorId: pool[0].id }], 2026, false, id)
+    expect(r.products[0].lines[0]).toMatchObject({ qty: 12, stage: 'hammadde' }); expect(computePcf(r, FM, r.products[0], 2026).gate).toBeCloseTo(28.2)
+    const t2 = mapTargets(r, FM, 'urun', 2026)[0], r2 = applyMapping(r, FM, [{ target: t2, factorId: pool[1].id }], 2026, false, id)
+    expect(r2.products[0].lines[0]).toMatchObject({ factorId: pool[1].id, qty: 0.012 })
+  })
+  it('20.000 malzeme ve 4.000 faktör için öneri makul sürede çıkar', () => {
+    const f = Array.from({ length: 4000 }, (_, i) => ({ ...pool[0], id: `x${i}`, code: `C${i}`, name: `Çelik ürün ${i}` })), m = new Map(f.map(x => [x.id, x])), g = suggester(f, m), t = performance.now()
+    const r = Array.from({ length: 20000 }, (_, i) => g({ key: String(i), code: '', name: `Çelik ürün ${i}`, unit: 'kg', factorId: '', materialId: 'x' })); expect(r.filter(x => x?.reason === 'ad')).toHaveLength(4000); expect(performance.now() - t).toBeLessThan(5000)
   })
 })

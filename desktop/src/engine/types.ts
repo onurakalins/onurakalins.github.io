@@ -22,7 +22,7 @@ export interface GasBasis { kind: 'gas'; mix: Partial<Record<string, number>> }
 
 export type GasKey = 'CO2' | 'CH4' | 'N2O' | 'HFC' | 'PFC' | 'SF6' | 'NF3' | 'CO2e'
 export type Basis = FuelBasis | DirectBasis | GasBasis
-export type Verification = 'standart' | 'veritabani' | 'ikincil' | 'kullanici'
+export type Verification = 'standart' | 'veritabani' | 'ikincil' | 'kullanici' | 'paket'
 
 export interface Factor {
   id: string
@@ -39,7 +39,13 @@ export interface Factor {
   energy?: 'fuel' | 'electricity' | 'heat'
   /** İçe aktarmada otomatik eşleme için */
   aliases?: string[]
+  /** Dışarıdan yüklenen paketten geldiyse */
+  packId?: string
+  /** Paketteki faktör kodu */
+  code?: string
 }
+/** Dışarıdan yüklenen faktör listesi. Faktörleri customFactors içinde packId ile durur. */
+export interface FactorPack { id: string; name: string; source: string; year: number; version: string; file: string; at: string }
 
 export interface Site {
   id: string; code: string; name: string; city: string; country: string
@@ -252,6 +258,7 @@ export interface AppState {
   assets: Asset[]
   partners: Partner[]
   customFactors: Factor[]
+  packs: FactorPack[]
   factorOverrides: Record<string, Partial<Factor>>
   activities: Activity[]
   products: Product[]

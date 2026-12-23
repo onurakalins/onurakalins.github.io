@@ -3,6 +3,7 @@ import { BarChart3, Boxes, Building2, ClipboardList, Database, FileSpreadsheet, 
 import { dismiss, go, replaceState, uid, update, useApp, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { demoState, emptyState } from '../data/demo'
 import { Button, Num, Text } from './kit'
+import { FactorPicker } from './FactorPicker'
 import { HomePage } from './pages/Home'
 import { Dashboard } from './pages/Dashboard'
 import { Activities } from './pages/Activities'
@@ -37,7 +38,7 @@ function Shell() {
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   const page = {
     ana: <HomePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
-    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors />, anaveri: <Master id={route.id} />, kurulus: <Org />,
+    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />,
   }[route.page]
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>
     <header className="bar">
@@ -50,6 +51,7 @@ function Shell() {
     <nav aria-label="Ana menü">{NAV.map(g => <div key={g.group}>{g.group && <h2>{g.group}</h2>}{g.items.map(i =>
       <button type="button" key={i.id} title={i.label} aria-current={route.page === i.id ? 'page' : undefined} onClick={() => go(i.id)}>{i.icon}<span>{i.label}</span></button>)}</div>)}</nav>
     <main>{page}</main>
+    <FactorPicker />
   </div>
 }
 

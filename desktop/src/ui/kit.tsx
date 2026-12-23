@@ -83,6 +83,7 @@ export const VERIF: Record<string, { label: string; tip: string }> = {
   standart: { label: 'Standart', tip: 'IPCC kılavuzundan ya da resmi kurum belgesinden' },
   veritabani: { label: 'Veri tabanı', tip: 'Yayımlanmış faktör veri tabanından alındı' },
   ikincil: { label: 'Doğrulanmalı', tip: 'İkincil kaynaktan alındı ya da türetildi. Raporlamadan önce resmi belgeyle karşılaştırın.' },
+  paket: { label: 'Paket', tip: 'Yüklediğiniz faktör paketinden geldi' },
   kullanici: { label: 'Sizin değeriniz', tip: 'Kuruluşunuzca girildi' },
 }
 /** Kaynak adı yılı zaten içeriyorsa tekrarlamaz */

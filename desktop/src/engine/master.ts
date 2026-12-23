@@ -48,7 +48,7 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     blank: { code: '', name: '', unit: 'kg', factorId: '', perUnit: null, partnerId: '' },
     fields: [
       { key: 'code', label: 'Malzeme kodu', type: 'metin', required: true, guess: ['matnr', 'product', 'material', 'malzeme', 'malzeme no', 'kod', 'stok kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['maktx', 'productdescription', 'materialname', 'name', 'malzeme adi', 'tanim', 'description', 'malzeme tanimi'] },
-      { key: 'unit', label: 'Birim', type: 'birim', required: true, guess: ['meins', 'baseunit', 'unit', 'uom', 'temel olcu birimi'] }, { key: 'factorId', label: 'Emisyon faktörü', type: 'faktor', guess: ['faktor', 'factor'] },
+      { key: 'unit', label: 'Birim', type: 'birim', required: true, guess: ['meins', 'baseunit', 'unit', 'uom', 'temel olcu birimi'] }, { key: 'factorId', label: 'Emisyon faktörü', type: 'faktor', guess: ['faktor', 'factor', 'faktor kodu', 'emisyon faktoru kodu', 'factor code'] },
       { key: 'perUnit', label: 'Birim dönüşümü', type: 'sayi', detail: true, guess: ['donusum'] }, { key: 'partnerId', label: 'Tedarikçi', type: 'tedarikci', guess: ['lifnr', 'satici', 'supplier', 'vendor'] },
     ],
   },
@@ -194,7 +194,7 @@ const indexBy = (list: Rec[], key: (r: Rec) => string) => { const m = new Map<st
 /** Kod eşleşirse günceller, yoksa ekler. Boş hücre var olan değeri silmez, dosyada olmayan kayıt silinmez. */
 export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterKind, rows: RawRow[], cols: Record<string, string>, opt: PlanOptions = {}): MasterRow[] {
   const d = MASTER[k], seen = new Map<string, string>(), fields = d.fields.filter(f => !f.virtual)
-  const mine = indexBy(records(s, k), r => keyOf(k, r[d.code])), facs = indexBy([...factors.values()] as unknown as Rec[], f => fold(String(f.name)))
+  const mine = indexBy(records(s, k), r => keyOf(k, r[d.code])), facs = indexBy([...factors.values()] as unknown as Rec[], f => fold(String(f.name))), facCodes = indexBy([...factors.values()].filter(f => f.code) as unknown as Rec[], f => codeKey(f.code))
   const refs = Object.fromEntries((['tesis', 'tedarikci'] as const).map(t => [t, { code: indexBy(records(s, t), r => codeKey(r[MASTER[t].code])), name: indexBy(records(s, t), r => fold(String(r.name))) }]))
   const dec = Object.fromEntries(d.fields.filter(f => f.type === 'sayi' && cols[f.key]).map(f => [f.key, detectDecimal(rows.map(r => r[cols[f.key]]))]))
   return rows.map((raw, i): MasterRow => {
@@ -230,7 +230,12 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
         if (kg == null) return bad(`Kütle birimi tanınmadı: "${mu}"`)
         rec.massKg = +kg.toPrecision(12); mass = true
       } else if (f.type === 'tur') { const x = fold(t); if (/altyapi|kazan|kompresor|sogutma|utility/.test(x)) rec[f.key] = 'altyapi'; else if (/uretim|hat|line|production/.test(x)) rec[f.key] = 'hat'; else return bad(`Tür "Üretim adımı" ya da "Altyapı" olmalı: "${t}"`) }
-      else if (f.type === 'faktor') { const h = facs.get(fold(t)) ?? []; if (h.length !== 1) return bad(h.length ? `"${t}" adında birden çok faktör var` : `Emisyon faktörü bulunamadı: "${t}"`); rec[f.key] = h[0].id }
+      else if (f.type === 'faktor') {
+        // Aynı kod ya da ad birden çok pakette olabilir: önce kaydın şu anki faktörü, sonra en yeni yıl
+        const h = facCodes.get(codeKey(t)) ?? facs.get(fold(t)) ?? [], top = Math.max(...h.map(x => Number(x.year))), last = h.filter(x => x.year === top), pick = h.find(x => x.id === rec[f.key]) ?? (last.length === 1 && (h.length === 1 || facCodes.has(codeKey(t))) ? last[0] : undefined)
+        if (!pick) return bad(h.length ? `"${t}" adında birden çok faktör var, faktör kodunu yazın` : `Emisyon faktörü bulunamadı: "${t}"`)
+        rec[f.key] = pick.id
+      }
       else { const x = refs[f.type as 'tesis'], byName = x.name.get(fold(t)), h = x.code.get(codeKey(t))?.[0] ?? (byName?.length === 1 ? byName[0] : undefined); if (!h) return bad(`${f.label} ana veride yok: "${t}"`); rec[f.key] = h.id }
     }
     if (k === 'urun' && !mass) { const kg = convert(1, String(rec.unit), 'kg'); if (kg == null) return bad('Birim kütlesi (kg) gerekli'); rec.massKg = kg }

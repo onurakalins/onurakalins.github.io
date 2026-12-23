@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { FACTORS } from './data/factors'
 import { emptyState } from './data/demo'
-import type { AppState, Factor } from './engine/types'
+import type { AppState, Factor, Scope } from './engine/types'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
@@ -97,6 +97,17 @@ export function useFactors() {
   const s = useApp()
   return useMemo(() => factorMap(s), [s.customFactors, s.factorOverrides])
 }
+
+/* ---------- Faktör arama penceresi ---------- */
+export interface PickerRequest { title?: string; scopes?: Scope[]; packId?: string; query?: string; done: (id: string) => void }
+let picker: PickerRequest | null = null
+/** Bu oturumda aranıp seçilen paket faktörleri; büyük paketlerde açılır listelerde yalnızca kullanılanlarla birlikte bunlar görünür */
+export const picked = new Set<string>()
+export const openPicker = (r: PickerRequest | null) => { picker = r; emit() }
+export const usePicker = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => picker)
+export const SEARCH = 'ara:'
+/** Açılır listeden gelen değer "Faktör ara" ise pencereyi açar, değilse doğrudan uygular */
+export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
 export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus'

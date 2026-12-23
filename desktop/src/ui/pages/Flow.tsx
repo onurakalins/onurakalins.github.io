@@ -7,8 +7,9 @@ import { unitEmission } from '../../engine/calc'
 import { canConnect, computeFlow, flowByProduct, isMaterial, type FlowResult } from '../../engine/flow'
 import { records, type MasterKind, type Rec } from '../../engine/master'
 import type { Flow, FlowNode, NodeKind } from '../../engine/types'
-import { UNITS } from '../../engine/units'
-import { go, nf, num, pct, tons, toast, uid, update, useApp, useFactors } from '../../store'
+import { rebase, UNITS } from '../../engine/units'
+import { choose, go, nf, num, pct, tons, toast, uid, update, useApp, useFactors } from '../../store'
+import { useFactorOptions } from './Activities'
 import { Bars, Sankey, type SLink, type SNode } from '../charts'
 import { RecordForm } from './Master'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, SCOPE_COLOR, Segmented, Select, Text } from '../kit'
@@ -201,7 +202,7 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
   const s = useApp(), factors = useFactors()
   const f = factors.get(n.factorId ?? ''), u = f && unitEmission(f, s.company.gwp), q = res.quantity[n.id] ?? 0
   const inEdge = flow.edges.find(e => e.to === n.id), share = inEdge && res.edge[inEdge.id], from = inEdge && flow.nodes.find(x => x.id === inEdge.from)
-  const srcOptions = [...factors.values()].filter(x => x.scope !== 3 && x.group !== 'Hareketli yanma').map(x => ({ value: x.id, label: `${x.name} (${x.unit})`, group: x.group }))
+  const srcOptions = useFactorOptions(x => x.scope !== 3 && x.group !== 'Hareketli yanma')
   const icons = { kaynak: ['gaz', 'elektrik', 'yakit', 'biyo', 'buhar'], altyapi: ['sogutma', 'hava', 'buhar', 'isi', 'makine'], hat: ['firin', 'pres', 'robot', 'paket', 'makine', 'hat'], sayac: [] }[n.kind]
   const unitOpts = UNITS.filter(x => !['t.km', 'kg.km', 'yolcu.km', 'km', 'gece', 'adet', 'saat'].includes(x)).map(x => ({ value: x, label: x }))
   const tags = [...new Set(s.readings.map(r => r.tag))]
@@ -223,7 +224,7 @@ function NodeForm({ flow, node: n, res, patch, remove }: { flow: Flow; node: Flo
       <Text label="Ad" value={n.name} disabled={!!asset} hint={asset && 'Ana veriden geliyor'} onChange={name => patch({ name })} />
       {!!icons.length && <div className="icons" role="group" aria-label="Simge">{icons.map(i => <button type="button" key={i} title={ICONS[i].label} aria-label={ICONS[i].label} aria-pressed={n.icon === i} onClick={() => patch({ icon: i })}><Ico name={i} /></button>)}</div>}
       {n.kind === 'kaynak' && <>
-        <Select label="Yakıt ya da enerji" value={n.factorId ?? ''} onChange={factorId => patch({ factorId })} options={srcOptions} empty="Seçin" />
+        <Select label="Yakıt ya da enerji" value={n.factorId ?? ''} onChange={v => choose(v, factorId => patch({ factorId, ...(n.quantity != null && { quantity: rebase(n.quantity, f?.unit, factors.get(factorId)?.unit) }) }), { scopes: [1, 2] })} options={srcOptions} empty="Seçin" />
         <Segmented label="Miktar kaynağı" value={n.qtyMode ?? 'elle'} onChange={qtyMode => patch({ qtyMode })} options={[{ value: 'elle', label: 'Elle gir' }, { value: 'faaliyet', label: 'Faaliyet verisinden' }]} />
         {n.qtyMode === 'faaliyet' ? <p className="muted">{s.sites.find(x => x.id === flow.siteId)?.name}, {flow.year}: {num(q)} {f?.unit}</p> : <Num label="Tüketim" value={n.quantity} unit={f?.unit} onChange={v => patch({ quantity: v ?? 0 })} />}
         <Num label="Toplam emisyonu elle gir" nullable value={n.manualKg} unit="kg CO₂e" placeholder="Boşsa faktörle hesaplanır" onChange={manualKg => patch({ manualKg })} /></>}

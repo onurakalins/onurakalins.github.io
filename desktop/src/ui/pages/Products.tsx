@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { unitEmission } from '../../engine/calc'
 import { MAT, resolveLine } from '../../engine/master'
+import { rebase } from '../../engine/units'
 import { computePcf, STAGES, type Boundary } from '../../engine/product'
 import type { Product, StageKey } from '../../engine/types'
 import { exportSheets } from '../../excel'
-import { go, nf, num, pct, run, uid, update, useApp, useFactors } from '../../store'
+import { choose, go, nf, num, pct, run, uid, update, useApp, useFactors } from '../../store'
 import { Bars } from '../charts'
 import { Button, Empty, Notes, Num, NumInput, Options, Page, Panel, Segmented, Select, Text } from '../kit'
 import { useSourceOptions } from './Activities'
@@ -27,7 +28,7 @@ function Detail({ p }: { p: Product }) {
   const [b, setB] = useState<Boundary>('kapi')
   const r = useMemo(() => computePcf(s, factors, p, year), [s, factors, p, year])
   const set = (x: Partial<Product>) => update(st => ({ ...st, products: st.products.map(o => o.id === p.id ? { ...o, ...x } : o) }))
-  const setLine = (id: string, x: object) => set({ lines: p.lines.map(l => l.id === id ? { ...l, ...x } : l) })
+  const setLine = (id: string, x: object) => update(st => ({ ...st, products: st.products.map(o => o.id === p.id ? { ...o, lines: o.lines.map(l => l.id === id ? { ...l, ...x } : l) } : o) }))
   const shown = STAGES.filter(x => b === 'mezar' || x.gate), total = b === 'kapi' ? r.gate : r.grave
   const steps = r.items.filter(i => i.stage === 'uretim')
   const flow = s.flows.find(f => f.id === p.flowId)
@@ -53,7 +54,7 @@ function Detail({ p }: { p: Product }) {
         <h3>{st.label}<span>{num(r.stages[st.key])} kg CO₂e{total ? `, ${pct(r.stages[st.key] / r.grave)}` : ''}</span></h3>
         {st.key === 'uretim' && flow && <p className="muted">{steps.filter(x => x).length} adım enerji akışından geliyor. Akışta olmayan kalemleri buraya ekleyebilirsiniz.</p>}
         {lines.map(l => { const f = resolveLine(s, factors, l); return <div key={l.id} className="line-edit"><input aria-label="Kalem adı" value={l.name} onChange={e => setLine(l.id, { name: e.target.value })} />
-          <NumInput aria-label="Miktar" value={l.qty} unit={f.unit} onChange={v => setLine(l.id, { qty: v ?? 0 })} /><select aria-label="Malzeme ya da emisyon faktörü" value={l.materialId ? MAT + l.materialId : l.factorId} onChange={e => { const v = e.target.value, m = v.startsWith(MAT) ? s.materials.find(x => MAT + x.id === v) : undefined; setLine(l.id, m ? { materialId: m.id, factorId: m.factorId, name: l.name || m.name } : { materialId: undefined, factorId: v }) }}><Options options={options} /></select>
+          <NumInput aria-label="Miktar" value={l.qty} unit={f.unit} onChange={v => setLine(l.id, { qty: v ?? 0 })} /><select aria-label="Malzeme ya da emisyon faktörü" value={l.materialId ? MAT + l.materialId : l.factorId} onChange={e => choose(e.target.value, v => { const m = v.startsWith(MAT) ? s.materials.find(x => MAT + x.id === v) : undefined; setLine(l.id, { qty: rebase(l.qty, f.unit, m?.unit ?? factors.get(v)?.unit), ...(m ? { materialId: m.id, factorId: m.factorId, name: l.name || m.name } : { materialId: undefined, factorId: v }) }) }, { query: l.name })}><Options options={options} /></select>
           <b>{f.factor ? num(l.qty * f.rate * unitEmission(f.factor, s.company.gwp).co2e) : '—'} kg</b><Button kind="ghost" aria-label={`${l.name} kalemini sil`} icon={<Trash2 size={15} />} onClick={() => set({ lines: p.lines.filter(o => o.id !== l.id) })} /></div> })}
         <Button kind="ghost" icon={<Plus size={15} />} onClick={() => set({ lines: [...p.lines, { id: uid(), stage: st.key, name: '', qty: 0, factorId: DEFAULTS[st.key] }] })}>Kalem ekle</Button></div> })}
     </Panel>

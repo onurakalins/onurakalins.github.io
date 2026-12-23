@@ -33,9 +33,9 @@ export const exportTable = (file: string, name: string, head: string[], rows: Ce
 export interface SheetData { name: string; columns: string[]; rows: RawRow[] }
 
 function toSheet(name: string, grid: unknown[][]): SheetData {
-  // Başlık satırı: ilk 15 satırda en çok dolu metin hücresi olan
+  // Başlık satırı: ilk 15 satırda en çok farklı metin olan. Birleştirilmiş başlıklar aynı metni yineler.
   let hi = 0, best = -1
-  grid.slice(0, 15).forEach((r, i) => { const n = r.filter(c => typeof c === 'string' && c.trim()).length; if (n > best) { best = n; hi = i } })
+  grid.slice(0, 15).forEach((r, i) => { const n = new Set(r.filter(c => typeof c === 'string' && c.trim())).size; if (n > best) { best = n; hi = i } })
   const seen = new Map<string, number>()
   const columns = Array.from(grid[hi] ?? [], (c, i) => {
     const t = String(c ?? '').trim() || `Sütun ${i + 1}`, k = seen.get(t) ?? 0

@@ -6,7 +6,7 @@ import { fold, type RawRow } from '../../engine/importer'
 import { rowLimitHit } from '../../engine/sync'
 import type { Connection } from '../../engine/types'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
-import { go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
+import { choose, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
 import { useFactorOptions } from './Activities'
 
@@ -59,7 +59,7 @@ export function RecordForm({ kind, value, onClose, onSaved }: { kind: MasterKind
     if (f.type === 'tesis') return <Select key={f.key} {...p} options={s.sites.map(x => ({ value: x.id, label: `${x.code} ${x.name}` }))} empty="Seçin" />
     if (f.type === 'tedarikci') return <Select key={f.key} {...p} options={s.partners.map(x => ({ value: x.id, label: `${x.code} ${x.name}` }))} empty="Yok" />
     if (f.type === 'tur') return <Select key={f.key} {...p} options={Object.entries(ASSET_KINDS).map(([value, label]) => ({ value, label }))} />
-    if (f.type === 'faktor') return <Select key={f.key} {...p} span={2} options={factorOptions} empty="Henüz seçilmedi" hint="Değişiklik ürün ayak izlerine hemen yansır. Önceki faaliyet kayıtları kendi faktörünü korur." />
+    if (f.type === 'faktor') return <Select key={f.key} {...p} onChange={x => choose(x, id => setR(o => ({ ...o, [f.key]: id })), { query: String(r.name ?? '') })} span={2} options={factorOptions} empty="Henüz seçilmedi" hint="Değişiklik ürün ayak izlerine hemen yansır. Önceki faaliyet kayıtları kendi faktörünü korur." />
     if (f.key === 'tag' && locked) return <Text key={f.key} {...p} disabled hint="Okuması ya da akışı olan sayacın etiketi değişmez" />
     return <Text key={f.key} {...p} />
   }

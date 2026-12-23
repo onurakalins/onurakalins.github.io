@@ -93,7 +93,7 @@ dialog { margin: auto; border: 0; border-radius: 16px; padding: 0; width: min(62
 .tip { position: fixed; z-index: 60; pointer-events: none; background: var(--deep); color: #fff; padding: 9px 12px; border-radius: 10px; font-size: .8125rem; min-width: 150px; max-width: 270px; display: grid; gap: 3px; box-shadow: 0 8px 26px #0a1f1255; } .tip div { display: flex; gap: 7px; align-items: center; } .tip span { flex: 1; color: #d5e6d8; } .tip strong { font-variant-numeric: tabular-nums; }
 
 /* Eşleme */
-.maprows > div { display: grid; grid-template-columns: 230px 320px 1fr; gap: 16px; align-items: center; padding: 8px 10px; margin: 0 -10px; border-bottom: 1px solid var(--line); } .maprows > div:last-child { border: 0; } .maprows label { font-weight: 600; } .maprows label small { display: block; font-weight: 400; color: var(--muted); } .maprows abbr { color: var(--bad); text-decoration: none; margin-left: 2px; } .maprows .todo { background: var(--warn-bg); border-radius: 8px; } .sample { color: var(--muted); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maprows > div { display: grid; grid-template-columns: minmax(0, 230px) minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: center; padding: 8px 10px; margin: 0 -10px; border-bottom: 1px solid var(--line); } .maprows > div:last-child { border: 0; } .maprows label { font-weight: 600; } .maprows label small { display: block; font-weight: 400; color: var(--muted); } .maprows abbr { color: var(--bad); text-decoration: none; margin-left: 2px; } .maprows .todo { background: var(--warn-bg); border-radius: 8px; } .sample { color: var(--muted); font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drop { display: grid; justify-items: center; gap: 6px; padding: 56px 20px; border: 2px dashed var(--field); border-radius: 18px; background: var(--surface); cursor: pointer; } .drop:hover, .drop.over { border-color: var(--brand); background: var(--tint); } .drop svg { color: var(--brand); } .drop span { color: var(--muted); } .drop input { position: absolute; opacity: 0; pointer-events: none; } .drop:focus-within { outline: 2px solid var(--brand); }
 .kv { display: grid; gap: 10px; } .kv > div { display: flex; gap: 12px; align-items: center; } .kv span { width: 70px; color: var(--muted); }
 
@@ -112,7 +112,7 @@ dialog { margin: auto; border: 0; border-radius: 16px; padding: 0; width: min(62
 /* Ürün ve CBAM */
 .pcf { display: grid; grid-template-columns: 3fr 2fr; gap: 18px; } .big { font-size: 2.5rem; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin: 14px 0 18px; } .big small { font: 400 1rem "Source Sans 3 Variable"; letter-spacing: 0; color: var(--muted); }
 .stage { padding: 14px 0; border-bottom: 1px solid var(--line); } .stage:last-child { border: 0; padding-bottom: 0; } .stage:first-of-type { padding-top: 0; } .stage h3 { display: flex; justify-content: space-between; margin-bottom: 8px; } .stage h3 span { font: 600 .875rem "Source Sans 3 Variable"; color: var(--muted); } .stage .btn { margin-left: -10px; }
-.line-edit { display: grid; grid-template-columns: 1.3fr 170px 1.5fr 110px 34px; gap: 10px; align-items: center; margin-bottom: 7px; } .line-edit b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.line-edit { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(110px, 170px) minmax(0, 1.5fr) 110px 34px; gap: 10px; align-items: center; margin-bottom: 7px; } .line-edit b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cbamgood { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; } .cbamgood .big { margin-top: 0; } .cbamgood .sum { margin-top: 18px; }
 
 /* Rapor */
@@ -134,3 +134,10 @@ small.miss, td.miss { color: var(--bad); }
 dialog details { margin-top: 14px; } dialog summary { cursor: pointer; font-weight: 600; } dialog h3 { margin: 18px 0 8px; }
 dialog[open] { display: flex; flex-direction: column; overflow: hidden; } dialog .body { overflow: auto; min-height: 0; }
 .page > .seg { justify-self: start; }
+.slimdrop { padding: 22px 20px; } .actions.end { justify-content: flex-end; flex-wrap: nowrap; }
+.groupsel { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 7px 18px; } .groupsel small { color: var(--muted); }
+.fmap td { vertical-align: top; } .fmap td:first-child { width: 34px; } .fmap .chosen { display: flex; gap: 6px; justify-content: space-between; align-items: flex-start; } .fmap .state { display: inline-block; margin-top: 3px; } .fmap .rate { display: flex; gap: 8px; align-items: center; margin-top: 6px; font-size: .875rem; } .fmap .rate .num { width: 130px; } .fmap .bad { color: var(--bad); }
+dialog.wide table.pick { margin-top: 14px; }
+dialog.wide { width: min(940px, 94vw); }
+.panel > .filters { margin-bottom: 14px; }
+.maprows select, .line-edit select, .line-edit input { min-width: 0; max-width: 100%; }

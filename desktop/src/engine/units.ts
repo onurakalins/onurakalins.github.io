@@ -9,10 +9,10 @@ const U: Record<string, [string, number]> = {
 const ALIAS: Record<string, string> = {
   kwh: 'kWh', mwh: 'MWh', gwh: 'GWh', gj: 'GJ', mj: 'MJ', tj: 'TJ', kcal: 'kcal',
   m3: 'm³', 'm³': 'm³', sm3: 'm³', 'sm³': 'm³', nm3: 'm³', 'nm³': 'm³', mtq: 'm³', metreküp: 'm³', 'bin m³': 'bin m³', 'bin m3': 'bin m³',
-  l: 'L', lt: 'L', ltr: 'L', litre: 'L', liter: 'L', litres: 'L',
-  kg: 'kg', kgm: 'kg', t: 't', to: 't', ton: 't', tonne: 't', tonnes: 't', tne: 't', g: 'g', gr: 'g',
+  'cubic metres': 'm³', 'cubic meters': 'm³', l: 'L', lt: 'L', ltr: 'L', litre: 'L', liter: 'L', litres: 'L',
+  kg: 'kg', kgm: 'kg', t: 't', to: 't', ton: 't', tonne: 't', tonnes: 't', tne: 't', kilogram: 'kg', g: 'g', gr: 'g',
   'ton-km': 't.km', 'ton.km': 't.km', tkm: 't.km', 't.km': 't.km', 'tonne.km': 't.km', 'kg.km': 'kg.km',
-  'yolcu.km': 'yolcu.km', pkm: 'yolcu.km', 'yolcu-km': 'yolcu.km', km: 'km', gece: 'gece', 'oda-gece': 'gece',
+  'yolcu.km': 'yolcu.km', pkm: 'yolcu.km', 'yolcu-km': 'yolcu.km', 'passenger.km': 'yolcu.km', km: 'km', gece: 'gece', 'oda-gece': 'gece', 'room per night': 'gece',
   adet: 'adet', ad: 'adet', ea: 'adet', pc: 'adet', st: 'adet', saat: 'saat', h: 'saat',
 }
 export const UNITS = Object.keys(U)
@@ -21,6 +21,8 @@ export const normUnit = (s: string): string | null => {
   if (U[t]) return t
   return ALIAS[t.toLocaleLowerCase('tr')] ?? ALIAS[t.toLowerCase()] ?? null
 }
+/** Faktör değişince miktar aynı kalmasın: 0,74 t, kg birimli faktörde 740 kg olur. Birimler çevrilemiyorsa miktara dokunmaz. */
+export const rebase = (qty: number, from: string | undefined, to: string | undefined): number => { const v = from && to ? convert(qty, from, to) : null; return v == null ? qty : +v.toPrecision(12) }
 export function convert(v: number, from: string, to: string): number | null {
   if (from === to) return v
   const a = U[normUnit(from) ?? ''], b = U[normUnit(to) ?? '']

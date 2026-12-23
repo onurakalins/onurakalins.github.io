@@ -2,23 +2,29 @@ import { useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { computeRows, unitEmission } from '../../engine/calc'
 import { MAT } from '../../engine/master'
+import { rebase } from '../../engine/units'
 import { exportTable } from '../../excel'
-import type { Activity, AppState } from '../../engine/types'
-import { nf, num, periodLabel, run, tons, uid, update, useApp, useFactors } from '../../store'
+import { usedFactors } from '../../engine/pack'
+import type { Activity, AppState, Factor } from '../../engine/types'
+import { choose, nf, num, periodLabel, picked, run, SEARCH, tons, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Select, sourceLabel, Text } from '../kit'
 
 const PAGE = 100
 const SRC = { elle: 'Elle', excel: 'Excel', api: 'Bağlantı' }
 
-export function useFactorOptions() {
-  const factors = useFactors()
-  return useMemo(() => [...factors.values()].map(f => ({ value: f.id, label: `${f.name} (${f.unit})`, group: `Kapsam ${f.scope}: ${f.group}` })), [factors])
+/** Büyük paketlerde yalnızca kullanılan ve bu oturumda seçilen faktörler listelenir, gerisi aramayla bulunur */
+export function useFactorOptions(keep?: (f: Factor) => boolean) {
+  const s = useApp(), factors = useFactors(), recent = picked.size
+  return useMemo(() => {
+    const all = [...factors.values()].filter(f => !keep || keep(f)), many = all.filter(f => f.packId).length > 200, used = many ? usedFactors(s) : null
+    return [...(s.packs.length ? [{ value: SEARCH, label: 'Faktör ara…' }] : []), ...all.filter(f => !f.packId || !used || used.has(f.id) || picked.has(f.id)).map(f => ({ value: f.id, label: `${f.name} (${f.unit}${f.packId ? `, ${f.year}` : ''})`, group: `Kapsam ${f.scope}: ${f.group}` }))]
+  }, [factors, recent, s.packs, s.materials, s.activities, s.products, s.flows, s.mappings, s.connections])
 }
 
 /** Ana verideki malzemeler önce, ardından faktör kütüphanesi */
 export function useSourceOptions() {
   const s = useApp(), factors = useFactorOptions()
-  return useMemo(() => [...pickable(s).map(m => ({ value: MAT + m.id, label: `${m.code} ${m.name} (${m.unit})`, group: 'Malzemeler' })), ...factors], [s.materials, s.products, factors])
+  return useMemo(() => [...factors.filter(f => f.value === SEARCH), ...pickable(s).map(m => ({ value: MAT + m.id, label: `${m.code} ${m.name} (${m.unit})`, group: 'Malzemeler' })), ...factors.filter(f => f.value !== SEARCH)], [s.materials, s.products, factors])
 }
 /** SAP'den binlerce malzeme gelebilir; uzun listede yalnızca faktörü olan ya da kullanılanlar gösterilir */
 function pickable(s: AppState) {
@@ -68,7 +74,7 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
   const save = () => { update(x => ({ ...x, activities: a.id ? x.activities.map(o => o.id !== a.id ? o : owned(o, a) ? a : { ...a, conn: undefined, partial: undefined }) : [...x.activities, { ...a, id: uid() }] })); onClose() }
   return <Modal title={a.id ? 'Kaydı düzenle' : 'Kayıt ekle'} onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!valid} onClick={save}>Kaydet</Button></>}>
     <div className="form">
-      <Select label="Kaynak" span={2} value={a.factorId} onChange={factorId => set({ factorId, materialId: undefined, marketFactor: null })} options={options} />
+      <Select label="Kaynak" span={2} value={a.factorId} onChange={v => choose(v, factorId => setA(o => ({ ...o, factorId, quantity: rebase(o.quantity, factors.get(o.factorId)?.unit, factors.get(factorId)?.unit), materialId: undefined, marketFactor: null })))} options={options} />
       <Text label="Dönem" type="month" value={a.period} onChange={period => set({ period })} />
       <Select label="Tesis" value={a.siteId} onChange={siteId => set({ siteId })} options={s.sites.map(x => ({ value: x.id, label: x.name }))} />
       <Num label="Miktar" value={a.quantity} unit={f?.unit} onChange={v => set({ quantity: v ?? 0 })} />

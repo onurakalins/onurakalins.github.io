@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { applyParsed, detectDecimal, distinct, FIELDS, guessFields, parseRows, SKIP, suggestValues, type RawRow } from '../../engine/importer'
 import { applySync, changes, planSync, rowLimitHit, type SyncStatus } from '../../engine/sync'
 import type { Connection, DataSource, ImportTarget, Mapping } from '../../engine/types'
-import { nf, num, periodLabel, uid, update, useApp, useFactors } from '../../store'
+import { choose, nf, num, periodLabel, uid, update, useApp, useFactors } from '../../store'
 import { Button, Notes, Panel, Segmented } from '../kit'
 import { useSourceOptions } from './Activities'
 import { Options } from '../kit'
@@ -52,7 +52,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
       <div className="maprows">{defs.map(d => <div key={d.key} className={d.required && !m.fields[d.key] && !m.fixed[d.key] ? 'todo' : ''}>
         <label htmlFor={`m-${d.key}`}>{d.label}{d.required && <abbr title="Zorunlu">*</abbr>}{d.hint && <small>{d.hint}</small>}</label>
         <select id={`m-${d.key}`} value={m.fields[d.key] ?? ''} onChange={e => setField(d.key, e.target.value)}><option value="">{d.required ? 'Sütun seçin' : 'Yok'}</option>{columns.map(c => <option key={c}>{c}</option>)}</select>
-        {!m.fields[d.key] && (d.key === 'site' || d.key === 'factor' || d.key === 'product') ? <select aria-label={`${d.label}, tüm satırlar için`} value={m.fixed[d.key] ?? ''} onChange={e => setFixed(d.key, e.target.value)}><option value="">ya da tüm satırlar için seçin</option><Options options={d.key === 'site' ? siteOpts : d.key === 'factor' ? options : prodOpts} /></select>
+        {!m.fields[d.key] && (d.key === 'site' || d.key === 'factor' || d.key === 'product') ? <select aria-label={`${d.label}, tüm satırlar için`} value={m.fixed[d.key] ?? ''} onChange={e => choose(e.target.value, v => setFixed(d.key, v))}><option value="">ya da tüm satırlar için seçin</option><Options options={d.key === 'site' ? siteOpts : d.key === 'factor' ? options : prodOpts} /></select>
           : <span className="sample">{m.fields[d.key] && rows.slice(0, 3).map(r => r[m.fields[d.key]]).map(v => v instanceof Date ? v.toLocaleDateString('tr-TR') : String(v ?? '')).join(', ')}</span>}
       </div>)}
         <div className={ambiguous ? 'todo' : ''}><label htmlFor="m-dec">Ondalık ayracı</label>
@@ -66,7 +66,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
       const left = vals.filter(v => !m.values[kind][v]).length
       return <Panel key={kind} title={{ factor: 'Enerji ve malzeme adlarını eşleyin', site: 'Tesisleri eşleyin', product: 'Ürünleri eşleyin' }[kind]} sub={left ? `${left} değer eşlenmedi` : 'Tüm değerler eşlendi'}>
         <div className="maprows">{vals.slice(0, 200).map((v, i) => <div key={v} className={m.values[kind][v] ? '' : 'todo'}><label htmlFor={`v-${kind}-${i}`}>{v}</label>
-          <select id={`v-${kind}-${i}`} value={m.values[kind][v] ?? ''} onChange={e => setValue(kind, v, e.target.value)}><option value="">Seçin</option><option value={SKIP}>Bu değeri aktarma</option><Options options={opts} /></select>
+          <select id={`v-${kind}-${i}`} value={m.values[kind][v] ?? ''} onChange={e => choose(e.target.value, id => setValue(kind, v, id), { query: v })}><option value="">Seçin</option><option value={SKIP}>Bu değeri aktarma</option><Options options={opts} /></select>
           <span className="sample">{nf(rows.filter(r => String(r[m.fields[kind]] ?? '').trim() === v).length)} satır</span></div>)}</div>
       </Panel>
     })}
