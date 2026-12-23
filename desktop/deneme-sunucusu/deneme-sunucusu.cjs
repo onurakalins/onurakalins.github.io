@@ -11,8 +11,9 @@ const PASSWORD = 'deneme'
 const two = n => String(n).padStart(2, '0')
 /** Bu bilgisayarın ağdaki adresleri; modemin verdiği 192.168 ile başlayan önce gelir. */
 const lanHosts = () => Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map(a => a.address).sort((a, b) => b.startsWith('192.168.') - a.startsWith('192.168.'))
-/** Bitmiş son üç ay, eskiden yeniye. */
-const months = () => [3, 2, 1].map(k => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return `${d.getFullYear()}-${two(d.getMonth() + 1)}` })
+/** Tüketimlerin yılı: ocaktan aralığa on iki ay */
+const YEAR = 2026
+const months = () => Array.from({ length: 12 }, (_, m) => ({ y: YEAR, m, key: `${YEAR}-${two(m + 1)}` }))
 
 const S4 = '/sap/opu/odata/sap/'
 /** Ana veri örnekleri. Bütün adlar "Deneme" ile başlar, denemeden sonra kolayca bulunup silinir. */
@@ -90,21 +91,39 @@ ${Object.entries(MASTER).map(([k, m]) => `    ${m.title.padEnd(13)} ${b}${S4}ZAN
   Sorgu şablonu:
 ${Object.values(MASTER).map(m => `    ${m.title.padEnd(13)} AnaVeri/${m.mii}`).join('\n')}
 
-TÜKETİM VE SAYAÇ OKUMASI
+AYLIK VERİ (${YEAR} ocaktan aralığa 12 ay)
+"Ne gelecek?" alanında "Tüketim, sayaç okuması ya da üretim miktarı" seçili olsun.
 
   Tür: SAP OData servisi, Adres:
-    Tüketim       ${b}${S4}ZENERJI_SRV/TuketimSet
+${Object.values(MONTHLY).map(x => `    ${x.title.padEnd(13)} ${b}${S4}${x.odata}`).join('\n')}
 
   Tür: SAP MII, Sunucu adresi: ${b}
+  Parametreler: RowCount=5000
   Sorgu şablonu:
-    Okumalar      Enerji/Sorgu/SayacAylik
+${Object.values(MONTHLY).map(x => `    ${x.title.padEnd(13)} ${x.mii}`).join('\n')}
 `
 
-const consumption = () => months().flatMap((m, i) => [
-  { Donem: m, Kaynak: 'LPG', Miktar: 100 + i * 10, Birim: 'kg', Tesis: 'Gebze Ekstrüzyon', BelgeNo: `DENEME-${m}-1` },
-  { Donem: m, Kaynak: 'Benzin', Miktar: 200 + i * 20, Birim: 'L', Tesis: 'Manisa Boyahane', BelgeNo: `DENEME-${m}-2` },
-])
-const readings = () => months().flatMap((m, i) => [[m, 'DENEME_GAZ_01', 5000 + i * 100], [m, 'DENEME_ELK_01', 80 + i]]).map(([m, TAG, VALUE]) => ({ DATETIME: `${m}-01T00:00:00`, TAG, VALUE }))
+/** Aydan aya değişen miktar. Kış ısıtması, yaz soğutması ve ağustos bakım duruşu görünür; aynı ay her çekmede aynı değeri verir. */
+const WINTER = [1.25, 1.2, 1.08, .95, .86, .8, .78, .62, .88, .98, 1.1, 1.22], SUMMER = [.95, .94, .97, .98, 1.02, 1.08, 1.12, .8, 1.04, 1, .98, .96], WORK = [.98, .96, 1.04, 1, 1.03, 1.02, 1.05, .7, 1.06, 1.07, 1.03, .95]
+const monthly = (base, season, { y, m }, k = 0) => { const wave = 1 + ((y * 7 + m * 5 + k * 3) % 9 - 4) / 100; return Math.round(base * season[m] * wave * 10) / 10 }
+const METERS = [['DENEME_GAZ_01', 52000, WORK], ['DENEME_GAZ_02', 18000, WORK], ['DENEME_GAZ_03', 26000, WINTER], ['DENEME_ELK_01', 410, WORK], ['DENEME_ELK_02', 165, WORK], ['DENEME_ELK_03', 72000, SUMMER], ['DENEME_ELK_04', 24000, WINTER], ['DENEME_HAVA_01', 310000, WORK], ['DENEME_SU_01', 2900, SUMMER], ['DENEME_BUHAR_01', 640, WINTER]]
+const reads = d => METERS.map(([tag, base, season], k) => [tag, monthly(base, season, d, k)])
+const readings = () => months().flatMap(d => reads(d).map(([Tag, Deger]) => ({ Donem: d.key, Tag, Deger })))
+/** Fatura, sayaçların toplamından biraz fazladır: aradaki fark ölçülmeyen tüketimdir. */
+const consumption = () => months().flatMap(d => {
+  const all = reads(d), bill = (kind, extra) => Math.round(all.filter(([t]) => t.includes(kind)).reduce((s, [t, v]) => s + (MASTER.Sayac.rows.find(r => r.Tag === t).Unit === 'KWH' ? v / 1000 : v), 0) * extra * 10) / 10
+  return [['Doğal gaz', bill('_GAZ_', 1.03), 'm3', 'GAZ'], ['Elektrik', bill('_ELK_', 1.05), 'MWh', 'ELK'], ['Satın alınan buhar', bill('_BUHAR_', 1.02), 'GJ', 'BHR'], ['Şebeke suyu', bill('_SU_', 1.15), 'm3', 'SU'],
+    ['Motorin', monthly(1850, WORK, d, 2), 'L', 'MTR'], ['Benzin', monthly(620, WORK, d, 5), 'L', 'BNZ'], ['LPG', monthly(430, WORK, d, 7), 'kg', 'LPG']]
+    .map(([Kaynak, Miktar, Birim, no]) => ({ Donem: d.key, Kaynak, Miktar, Birim, BelgeNo: `DENEME-${d.key}-${no}` }))
+})
+const OUTPUT = [420, 180, 2600, 1100, 1900, 5200, 8400, 36000, 3100, 2700]
+const production = () => months().flatMap(d => MASTER.Urun.rows.map((r, k) => ({ Donem: d.key, Urun: r.Matnr, Miktar: Math.round(monthly(OUTPUT[k], WORK, d, k)), Birim: r.Meins })))
+/** Aylık veri setleri: OData adı ve MII sorgu şablonu */
+const MONTHLY = {
+  Tuketim: { title: 'Tüketim', odata: 'ZENERJI_SRV/TuketimSet', mii: 'Enerji/Sorgu/TuketimAylik', rows: consumption },
+  Okuma: { title: 'Sayaç okuması', odata: 'ZENERJI_SRV/OkumaSet', mii: 'Enerji/Sorgu/SayacAylik', rows: readings },
+  Uretim: { title: 'Üretim', odata: 'ZENERJI_SRV/UretimSet', mii: 'Uretim/Sorgu/UretimAylik', rows: production },
+}
 
 const esc = v => String(v).replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`)
 /** MII yanıtı: her kayıt bir Row, sütun adları SAP tablolarındaki gibi büyük harf */
@@ -116,7 +135,7 @@ function answer(url) {
   const p = url.pathname, json = d => ({ type: 'application/json', body: JSON.stringify({ d }), rows: d.results.length }), all = rows => json({ __count: String(rows.length), results: rows })
   if (p === '/XMII/Illuminator') {
     const q = (url.searchParams.get('QueryTemplate') ?? '').split('/').at(-1).toLowerCase()
-    return rowset(Object.values(MASTER).find(m => m.mii.toLowerCase() === q)?.rows ?? readings())
+    return rowset(Object.values(MASTER).find(m => m.mii.toLowerCase() === q)?.rows ?? (Object.values(MONTHLY).find(x => x.mii.toLowerCase().endsWith(`/${q}`)) ?? MONTHLY.Okuma).rows())
   }
   const own = Object.keys(MASTER).find(k => p.endsWith(`/ZANAVERI_SRV/${k}Set`))
   if (own) return all(MASTER[own].rows)
@@ -127,7 +146,8 @@ function answer(url) {
   }
   if (p.endsWith('/A_Supplier')) return all(MASTER.Tedarikci.rows.map(r => ({ Supplier: r.Lifnr, SupplierName: r.Name1 })))
   // Adres yolsuz yazılsa da tüketim gelsin
-  if (p.endsWith('/TuketimSet') || (p === '/' && url.searchParams.has('$format'))) return json({ results: consumption() })
+  const set = Object.values(MONTHLY).find(x => p.endsWith(x.odata)) ?? (p === '/' && url.searchParams.has('$format') ? MONTHLY.Tuketim : null)
+  if (set) return all(set.rows())
   return null
 }
 
