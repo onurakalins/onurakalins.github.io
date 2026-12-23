@@ -1,11 +1,16 @@
 // Sahte SAP sunucusu: Yaprak'ın sistem bağlantılarını SAP olmadan denemek için.
-// Yalnızca bu bilgisayardan erişilir (127.0.0.1), hiçbir yere veri göndermez, dosya yazmaz. Bütün veriler uydurmadır.
-// Çalıştırma: deneme-sunucusu.cmd ya da: node deneme-sunucusu.cjs [port]
+// Yalnızca bu bilgisayardan erişilir (127.0.0.1); "ag" yazılırsa aynı modeme bağlı cihazlar da erişir.
+// Hiçbir yere veri göndermez, dosya yazmaz. Bütün veriler uydurmadır.
+// Çalıştırma: deneme-sunucusu.cmd, ağ için deneme-sunucusu-ag.cmd ya da: node deneme-sunucusu.cjs [ag] [port]
 const http = require('node:http')
+const os = require('node:os')
 
-const PORTS = process.argv[2] ? [Number(process.argv[2])] : [50000, 48500, 18500] // Windows 50000'i başka programa ayırmış olabilir
+const args = process.argv.slice(2), LAN = args.includes('ag'), HOST = LAN ? '0.0.0.0' : '127.0.0.1', port = args.find(a => /^\d+$/.test(a))
+const PORTS = port ? [Number(port)] : [50000, 48500, 18500] // Windows 50000'i başka programa ayırmış olabilir
 const PASSWORD = 'deneme'
 const two = n => String(n).padStart(2, '0')
+/** Bu bilgisayarın ağdaki adresleri; modemin verdiği 192.168 ile başlayan önce gelir. */
+const lanHosts = () => Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map(a => a.address).sort((a, b) => b.startsWith('192.168.') - a.startsWith('192.168.'))
 /** Bitmiş son üç ay, eskiden yeniye. */
 const months = () => [3, 2, 1].map(k => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return `${d.getFullYear()}-${two(d.getMonth() + 1)}` })
 
@@ -44,10 +49,12 @@ function answer(url, base) {
 }
 
 const server = http.createServer((req, res) => {
-  const base = `http://127.0.0.1:${server.address().port}`, url = new URL(req.url, base), now = new Date()
+  // Başka cihaz bu bilgisayara hangi adresle ulaştıysa yanıttaki adresler de o olsun
+  const asked = LAN && /^[\w.-]+(:\d+)?$/.test(req.headers.host ?? '') ? req.headers.host : `127.0.0.1:${server.address().port}`
+  const base = `http://${asked}`, url = new URL(req.url, base), now = new Date()
   const send = (code, type, body, note) => {
     res.writeHead(code, { 'Content-Type': `${type}; charset=utf-8` }); res.end(body)
-    console.log(`${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}  ${code}  ${note}  ${url.pathname}`)
+    console.log(`${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}  ${code}  ${note}  ${url.pathname}${LAN ? `  ${req.socket.remoteAddress}` : ''}`)
   }
   const [kind, value = ''] = (req.headers.authorization ?? '').split(' ')
   if (kind === 'Basic' && Buffer.from(value, 'base64').toString('utf8').split(':').slice(1).join(':') !== PASSWORD) return send(401, 'text/plain', 'Parola yanlış', 'parola yanlış')
@@ -59,14 +66,18 @@ const server = http.createServer((req, res) => {
 
 let i = 0
 server.on('error', e => {
-  if (['EADDRINUSE', 'EACCES'].includes(e.code) && ++i < PORTS.length) return server.listen(PORTS[i], '127.0.0.1')
+  if (['EADDRINUSE', 'EACCES'].includes(e.code) && ++i < PORTS.length) return server.listen(PORTS[i], HOST)
   console.error(`Sunucu açılamadı: ${e.message}`); process.exit(1)
 })
 server.on('listening', () => {
-  const b = `http://127.0.0.1:${server.address().port}`
+  const at = h => `http://${h}:${server.address().port}`, hosts = LAN ? lanHosts() : [], b = at(hosts[0] ?? '127.0.0.1')
   console.log(`
 DENEME SUNUCUSU ÇALIŞIYOR. Bu pencere açık kaldıkça çalışır.
-${i ? `\nDİKKAT: ${PORTS[0]} portu kullanılamadı, adres değişti.\n` : ''}
+${i ? `\nDİKKAT: ${PORTS[0]} portu kullanılamadı, adres değişti.\n` : ''}${!LAN ? '' : hosts.length ? `
+AYNI MODEME BAĞLI CİHAZLAR ERİŞEBİLİR. Önce o cihazın tarayıcısında deneyin:
+${hosts.map(h => `  ${at(h)}`).join('\n')}
+Windows güvenlik duvarı sorarsa özel ağlar için izin verin.
+` : '\nDİKKAT: Ağ bağlantısı bulunamadı, yalnızca bu bilgisayardan erişilir.\n'}
 Yaprak'ta Sistem bağlantıları > Bağlantı ekle ekranına şunlardan birini girin.
 Kayıt yolu boş, kimlik doğrulama Yok olsun.
 
@@ -74,7 +85,7 @@ ${list(b)}
 Gelen istekler burada görünür:
 `)
 })
-server.listen(PORTS[0], '127.0.0.1')
+server.listen(PORTS[0], HOST)
 
 // Pencere kapatılınca sunucu arkada kalmasın
 const parent = process.ppid
