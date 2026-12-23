@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.16.0",
+    "date": "2026-12-23",
+    "items": [
+      "Faaliyet verileri ekranına \"Sayaç okumaları\" görünümü eklendi: her sayacın on iki ayı, birimi ve yıl toplamı.",
+      "Sayaç toplamları aynı tesisin faaliyet kaydıyla karşılaştırılır, eksik ya da fazla ölçüm görünür.",
+      "Bağlantıdan okuma ve üretim çekerken önizlemede sayacın adı ve birim yazar."
+    ]
+  },
+  {
     "version": "0.15.3",
     "date": "2026-12-23",
     "items": [

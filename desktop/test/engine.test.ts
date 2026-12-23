@@ -14,6 +14,7 @@ import type { AppState, Connection, Schedule } from '../src/engine/types'
 import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
 import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
+import { checkMeters, meterYears } from '../src/engine/okuma'
 import { convert, rebase } from '../src/engine/units'
 import type { Flow, FlowNode } from '../src/engine/types'
 
@@ -454,4 +455,15 @@ describe('faktör paketi ve eşleme', () => {
     const f = Array.from({ length: 4000 }, (_, i) => ({ ...pool[0], id: `x${i}`, code: `C${i}`, name: `Çelik ürün ${i}` })), m = new Map(f.map(x => [x.id, x])), g = suggester(f, m), t = performance.now()
     const r = Array.from({ length: 20000 }, (_, i) => g({ key: String(i), code: '', name: `Çelik ürün ${i}`, unit: 'kg', factorId: '', materialId: 'x' })); expect(r.filter(x => x?.reason === 'ad')).toHaveLength(4000); expect(performance.now() - t).toBeLessThan(5000)
   })
+})
+
+describe('sayaç okumaları', () => {
+  const s = { ...emptyState(), meters: [{ id: '1', tag: 'E1', name: 'Hat', siteId: 'a', medium: 'Elektrik', unit: 'kWh' }, { id: '2', tag: 'E2', name: 'Kompresör', siteId: 'a', medium: 'Elektrik', unit: 'MWh' }, { id: '3', tag: 'H', name: 'Hava', siteId: 'a', medium: 'Basınçlı hava', unit: 'm³' }],
+    readings: [['E1', '2026-01', 60000], ['E2', '2026-01', 35], ['E1', '2026-02', 9000], ['H', '2026-01', 500], ['YOK', '2026-03', 7], ['E1', '2025-01', 1]].map(([tag, period, value], i) => ({ id: String(i), tag, period, value, source: 'api' })),
+    activities: [{ id: 'x', siteId: 'a', period: '2026-01', factorId: 'el-trans', quantity: 100, source: 'api' }, { id: 'y', siteId: 'b', period: '2026-01', factorId: 'el-dist', quantity: 900, source: 'api' }] } as unknown as AppState
+  const rows = meterYears(s, 2026)
+  it('yılın ayları sayaç başına dizilir, kayıtsız etiket de görünür', () => {
+    expect(rows.find(r => r.tag === 'E1')).toMatchObject({ total: 69000, known: true, unit: 'kWh' }); expect(rows.find(r => r.tag === 'E1')!.months.slice(0, 3)).toEqual([60000, 9000, null]); expect(rows.find(r => r.tag === 'YOK')).toMatchObject({ known: false, unit: '' })
+  })
+  it('birimler çevrilip aynı tesisin aynı ayıyla karşılaştırılır', () => { expect(checkMeters(s, rows, F, 2026)).toEqual([{ siteId: 'a', medium: 'Elektrik', unit: 'MWh', meters: 2, measured: 95, billed: 100 }]) })
 })

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { computeRows, unitEmission } from '../../engine/calc'
 import { MAT } from '../../engine/master'
@@ -7,7 +7,8 @@ import { exportTable } from '../../excel'
 import { usedFactors } from '../../engine/pack'
 import type { Activity, AppState, Factor } from '../../engine/types'
 import { choose, nf, num, periodLabel, picked, run, SEARCH, tons, uid, update, useApp, useFactors } from '../../store'
-import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Select, sourceLabel, Text } from '../kit'
+import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Segmented, Select, sourceLabel, Text } from '../kit'
+import { Readings } from './Readings'
 
 const PAGE = 100
 const SRC = { elle: 'Elle', excel: 'Excel', api: 'Bağlantı' }
@@ -33,7 +34,18 @@ function pickable(s: AppState) {
   return s.materials.filter(m => m.factorId || used.has(m.id))
 }
 
+type View = 'tuketim' | 'okuma'
 export function Activities() {
+  const [view, setView] = useState<View>('tuketim')
+  const tabs = <Segmented<View> label="Görünüm" value={view} onChange={setView} options={[{ value: 'tuketim', label: 'Tüketimler' }, { value: 'okuma', label: 'Sayaç okumaları' }]} />
+  return view === 'okuma' ? <ReadingsPage tabs={tabs} /> : <ActivityList tabs={tabs} />
+}
+function ReadingsPage({ tabs }: { tabs: ReactNode }) {
+  const year = useApp().company.year
+  return <Page wide title="Faaliyet verileri" sub={`${year} yılı sayaç okumaları`}>{tabs}<Readings /></Page>
+}
+
+function ActivityList({ tabs }: { tabs: ReactNode }) {
   const s = useApp(), factors = useFactors(), year = s.company.year
   const [q, setQ] = useState(''), [scope, setScope] = useState(''), [site, setSite] = useState(''), [page, setPage] = useState(0)
   const [edit, setEdit] = useState<Activity | null>(null)
@@ -48,6 +60,7 @@ export function Activities() {
     <Button onClick={() => run(exportTable(`faaliyet-${year}.xlsx`, 'Faaliyet verisi', ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Pazara dayalı kg CO2e', 'Belge no', 'Not', 'Giriş'],
       rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, r.factor.s3cat ?? '', r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source]])))} disabled={!rows.length}>Excel'e aktar</Button>
     <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(fresh())} disabled={!s.sites.length}>Kayıt ekle</Button></>}>
+    {tabs}
     <div className="filters">
       <label>Ara<input value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder="Kaynak, belge no, not" /></label>
       <label>Kapsam<select value={scope} onChange={e => { setScope(e.target.value); setPage(0) }}><option value="">Hepsi</option><option value="1">Kapsam 1</option><option value="2">Kapsam 2</option><option value="3">Kapsam 3</option></select></label>
