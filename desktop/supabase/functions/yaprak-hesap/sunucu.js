@@ -5,7 +5,7 @@ import { checkImport, createCore } from './hesap.js'
 import { checkConfig, isEmail, sendMail as smtp } from './posta.js'
 
 const HOUR = 3600000, SESSION = 12 * HOUR, WAITING = HOUR / 4, MAX = 512 * 1024
-const OPS = new Set(['login', 'loginCode', 'logout', 'password', 'recover', 'forgot', 'forgotDone', 'emailStart', 'emailDone', 'twoStep', 'list', 'save', 'remove', 'newRecovery'])
+const OPS = new Set(['login', 'loginCode', 'logout', 'password', 'recover', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep', 'list', 'save', 'remove', 'newRecovery'])
 const sha = t => crypto.createHash('sha256').update(t).digest('hex')
 const ms = t => t ? new Date(t).getTime() : undefined, iso = t => t ? new Date(t).toISOString() : null
 const TS = n => `$${n}::text::timestamptz`

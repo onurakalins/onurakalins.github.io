@@ -57,7 +57,7 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 - **Microsoft 365 ve şirket sunucusu:** SMTP gönderiminin açık olması gerekir.
 - Ayar `eposta.json` dosyasına yazılır, şifre `gizli.json` içinde işletim sistemi korumasıyla şifrelenir.
 - Kod 6 hanelidir, 10 dakika geçerlidir, beş yanlışta biter ve yalnızca bellekte durur. Bir hesaba saatte en çok 6 kod gider.
-- Şifre yenileme kodu yalnızca doğrulanmış adrese gider. Girişte kod sorma isteğe bağlıdır, açıkken adresini doğrulamayan kullanıcı programa giremez; posta gönderilemezse yönetici kurtarma koduyla girer.
+- Şifre yenileme kodu yalnızca hesapta kayıtlı adrese gider, kod girilince o adres de doğrulanmış sayılır. Girişte kod sorma isteğe bağlıdır, açıkken adresini doğrulamayan kullanıcı programa giremez; posta gönderilemezse yönetici kurtarma koduyla girer.
 - `test/smtp.mjs` denemeler için dışarı posta göndermeyen küçük bir sunucudur.
 
 ### İşlem günlüğü

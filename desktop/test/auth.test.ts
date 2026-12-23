@@ -54,17 +54,16 @@ describe('kullanıcı hesapları', () => {
     await expect(a.emailStart('yeni@ornek.com', 'yanlis')).rejects.toThrow('şifre yanlış'); await a.emailStart('yeni@ornek.com', boss.password); expect(a.state().user.email).toBe('ben@ornek.com'); await a.emailDone(f.code()); expect(a.state().user.email).toBe('yeni@ornek.com')
     await expect(a.save({ ...worker, email: 'yeni@ornek.com' })).rejects.toThrow('başka bir hesapta'); await expect(a.save({ ...worker, email: 'a@b.com\nBcc: x@y.com' })).rejects.toThrow('Geçerli')
   })
-  it('şifre e-posta koduyla yenilenir; bilinmeyen ya da doğrulanmamış hesapta kod gitmez', async () => {
-    const f = fresh(), a = f.open(); await a.setup({ ...boss, email: 'ben@ornek.com' }); a.logout()
-    await a.forgot('admin'); await a.forgot('yok-boyle'); expect(f.box).toHaveLength(0); await expect(a.forgotDone('yok-boyle', '123456', 'yeni-sifre-1')).rejects.toThrow('Kod yanlış')
-    await a.login('ben@ornek.com', boss.password); await a.emailStart('ben@ornek.com'); await a.emailDone(f.code()); a.logout()
-    await a.forgot('BEN@ornek.com'); const code = f.code(); await expect(a.forgotDone('admin', code, '123')).rejects.toThrow('8 karakter'); expect((await a.forgotDone('admin', code, 'yeni-sifre-1')).username).toBe('admin')
+  it('şifre e-posta koduyla yenilenir; bilinmeyen ya da adressiz hesapta kod gitmez, kod adresi de doğrular', async () => {
+    const f = fresh(), a = f.open(); await a.setup({ ...boss, email: 'ben@ornek.com' }); await a.save(worker); a.logout()
+    await a.forgot(worker.username); await a.forgot('yok-boyle'); await a.forgot('kotu@ornek.com'); expect(f.box).toHaveLength(0); await expect(a.forgotDone('yok-boyle', '123456', 'yeni-sifre-1')).rejects.toThrow('Kod yanlış')
+    await a.forgot('BEN@ornek.com'); const code = f.code(), bad = code === '000000' ? '000001' : '000000'; await expect(a.forgotCheck('ben@ornek.com', bad)).rejects.toThrow('Kod yanlış'); await expect(a.forgotCheck('yok@ornek.com', code)).rejects.toThrow('Kod yanlış'); await a.forgotCheck('ben@ornek.com', code); expect(a.state().user).toBeNull(); await expect(a.forgotDone('admin', code, '123')).rejects.toThrow('8 karakter'); expect(await a.forgotDone('ben@ornek.com', code, 'yeni-sifre-1')).toMatchObject({ username: 'admin', emailOk: true })
     a.logout(); await expect(a.forgotDone('admin', code, 'yeni-sifre-2')).rejects.toThrow('süresi'); await a.login('admin', 'yeni-sifre-1')
   })
   it('kod 10 dakikada ve beş yanlışta biter, art arda istek posta yağdırmaz', async () => {
     const f = fresh(), a = f.open(); await a.setup({ ...boss, email: 'ben@ornek.com' }); await a.emailStart('ben@ornek.com'); await a.emailDone(f.code()); a.logout(); f.box.length = 0
     await a.forgot('admin'); await a.forgot('admin'); expect(f.box).toHaveLength(1); f.t.now += 601000; await expect(a.forgotDone('admin', f.code(), 'yeni-sifre-1')).rejects.toThrow('süresi')
-    await a.forgot('admin'); const bad = f.code() === '000000' ? '000001' : '000000'; for (let i = 0; i < 5; i++) await expect(a.forgotDone('admin', bad, 'yeni-sifre-1')).rejects.toThrow('Kod yanlış'); await expect(a.forgotDone('admin', f.code(), 'yeni-sifre-1')).rejects.toThrow('çok kez')
+    await a.forgot('admin'); const bad = f.code() === '000000' ? '000001' : '000000'; for (let i = 0; i < 5; i++) await expect(i % 2 ? a.forgotCheck('admin', bad) : a.forgotDone('admin', bad, 'yeni-sifre-1')).rejects.toThrow('Kod yanlış'); await expect(a.forgotDone('admin', f.code(), 'yeni-sifre-1')).rejects.toThrow('çok kez')
     for (let i = 0; i < 3; i++) { f.t.now += 61000; await a.forgot('admin') } f.t.now += 61000; await expect(a.forgot('admin')).rejects.toThrow('çok fazla kod')
   })
   it('iki adımlı giriş kodsuz açılmaz, posta gitmezse kurtarma kodu çalışır', async () => {

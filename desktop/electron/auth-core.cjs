@@ -46,12 +46,13 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
     await mail.send({ to, subject: 'Yaprak doğrulama kodu', text: `Merhaba ${u.name},\n\n${what} için doğrulama kodunuz: ${code}\n\nKod 10 dakika geçerlidir. Bu isteği siz yapmadıysanız kodu kimseyle paylaşmayın ve yöneticinize haber verin.\n\nYaprak` })
     codes.set(key, { code, to, at: now(), tries: 0 })
   }
-  function redeem(kind, username, text) {
+  /** keep: kod doğrulanır ama harcanmaz, sonraki adımda yeniden sorulur. */
+  function redeem(kind, username, text, keep) {
     const key = `${kind}:${username}`, c = codes.get(key), given = String(text ?? '').replace(/\D/g, '')
     if (!c || now() - c.at > CODE_LIFE) { codes.delete(key); throw new Error('Kodun süresi dolmuş. Yeni kod isteyin.') }
     if (c.tries >= CODE_TRIES) throw new Error('Bu kod çok kez yanlış girildi. Yeni kod isteyin.')
     if (given.length !== 6 || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(c.code))) { c.tries++; throw new Error('Kod yanlış.') }
-    codes.delete(key)
+    if (!keep) codes.delete(key)
     return c.to
   }
   const needMail = () => { if (!mail.ready()) throw new Error('E-posta gönderimi ayarlanmamış. Yöneticinize başvurun.') }
@@ -94,12 +95,16 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       redeem('giris', u.username, code); session.pending = null
       return enter(d, u)
     }),
-    /** Hesabın var olup olmadığını söylemez; yalnızca doğrulanmış adrese kod gider. */
-    forgot: serial(async id => { needMail(); const u = find(must(), id); if (u?.active && u.emailOk) await issue('unuttum', u, u.email, 'Şifre yenileme') }),
+    /** Hesabın var olup olmadığını söylemez; kod yalnızca hesapta kayıtlı adrese gider. */
+    forgot: serial(async id => { needMail(); const u = find(must(), id); if (u?.active && u.email) await issue('unuttum', u, u.email, 'Şifre yenileme') }),
+    /** Yeni şifre sorulmadan önce kodu dener. */
+    forgotCheck: serial(async (id, code) => { const u = find(must(), id); if (!u?.active || !u.email) throw new Error('Kod yanlış.'); redeem('unuttum', u.username, code, true) }),
     forgotDone: serial(async (id, code, newPass) => {
       const d = must(), u = find(d, id)
-      if (!u?.active || !u.emailOk) throw new Error('Kod yanlış.')
-      checkPass(newPass, u.username); redeem('unuttum', u.username, code)
+      if (!u?.active || !u.email) throw new Error('Kod yanlış.')
+      checkPass(newPass, u.username)
+      // Kod bu adrese gittiği için adres de doğrulanmış olur
+      if (redeem('unuttum', u.username, code) === u.email) u.emailOk = true
       u.hash = await hash(newPass); delete u.mustChange; clear(u)
       return enter(d, u).user
     }),

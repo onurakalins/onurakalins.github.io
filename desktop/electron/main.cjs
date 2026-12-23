@@ -154,7 +154,7 @@ const record = (who, op, kind, rec, ch = []) => { try { log.put({ done: [{ t: ne
 const accounts = createAccountLog({ record, user: currentUser })
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
-const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
+const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotCheck', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
   if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
@@ -169,7 +169,7 @@ const explain = err => {
   if (/EADDRINUSE/.test(s)) return `${PORT} numaralı port başka bir program tarafından kullanılıyor.`
   return s
 }
-for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotDone', 'emailStart', 'emailDone', 'twoStep']) on(`auth:${n}`, (...a) => accounts.run(n, a, () => auth()[n](...a)))
+for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep']) on(`auth:${n}`, (...a) => accounts.run(n, a, () => auth()[n](...a)))
 on('mail:get', () => { if (cloudUrl()) return cloud.mailGet(); local.assertAdmin(); const c = mailConf(); return c && { ...c, hasPassword: !!getSecret('eposta') } })
 // Ayar ancak deneme postası gidince kaydedilir; çalışan ayar yanlış bir denemeyle bozulmaz
 on('mail:save', async ({ password, testTo, ...p }) => {

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-23",
+    "items": [
+      "Şifremi unuttum ekranı e-posta adresini sorar. Adrese gelen kod girilince yeni şifre belirlenir.",
+      "Kurtarma kodu bu ekrandan kaldırıldı. E-postaya ulaşamayan yönetici ayrı bir bağlantıdan kullanabilir.",
+      "Kod, adres daha önce doğrulanmamış olsa da hesapta kayıtlı adrese gider."
+    ]
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-23",
     "items": [

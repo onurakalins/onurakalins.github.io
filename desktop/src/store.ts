@@ -20,6 +20,7 @@ interface AuthApi {
   login(username: string, password: string): Promise<{ user?: User; sentTo?: string }>
   loginCode(code: string): Promise<{ user: User }>
   forgot(id: string): Promise<void>
+  forgotCheck(id: string, code: string): Promise<void>
   forgotDone(id: string, code: string, password: string): Promise<User>
   emailStart(email: string, password?: string): Promise<string>
   emailDone(code: string): Promise<User>

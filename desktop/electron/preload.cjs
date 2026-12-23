@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('yaprak', {
   saveFile: call('file:save'), pdf: call('pdf'),
   bgInfo: call('bg:info'), bgSet: call('bg:set'), bgStatus: call('bg:status'), notify: call('notify'),
   updateInfo: call('update:info'), updateCheck: call('update:check'), updateInstall: call('update:install'),
-  auth: Object.fromEntries(['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotDone', 'emailStart', 'emailDone', 'twoStep'].map(n => [n, call(`auth:${n}`)])),
+  auth: Object.fromEntries(['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep'].map(n => [n, call(`auth:${n}`)])),
   cloudInfo: call('cloud:info'), cloudMove: call('cloud:move'), cloudConnect: call('cloud:connect'), cloudDisconnect: call('cloud:disconnect'),
   mailGet: call('mail:get'), mailSave: call('mail:save'), mailClear: call('mail:clear'),
   onLock: cb => { ipcRenderer.on('lock', () => cb()) },
