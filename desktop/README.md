@@ -74,6 +74,15 @@ OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün
 - **SAP MII, OData, REST:** Program adresten XML veya JSON çeker, elle ya da takvimle.
 - **Gönderim:** Dış sistem `http://<bilgisayar>:47820/api/v1/ingest/<bağlantı kimliği>` adresine `Authorization: Bearer <anahtar>` başlığıyla POST yapar. Kapalı gelir, *Sistem bağlantıları* ekranından açılır. Gelen veri onaylanana kadar gelen kutusunda bekler.
 
+### SAP olmadan deneme
+
+`deneme-sunucusu/` klasöründe uydurma veri veren küçük bir sunucu vardır. Yalnızca `127.0.0.1` üzerinden erişilir.
+
+- Windows paketi: iki dosyayı `Yaprak.exe` yanına koyup `deneme-sunucusu.cmd` dosyasını açın. Node.js gerekmez.
+- Geliştirme: `node deneme-sunucusu/deneme-sunucusu.cjs [port]`
+- OData tüketimi `http://127.0.0.1:50000`, MII sayaçları aynı sunucuda (`Enerji/Sorgu/SayacAylik`), ana veri S/4HANA standart adreslerinde. Kullanıcı adı ve parola seçilirse parola `deneme`, başka parola 401 döner.
+- 50000 portu doluysa 48500 ya da 18500 kullanılır, adres pencerede yazar.
+
 ### Otomatik çekme
 
 Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Program açıkken ya da arka plandayken çalışır, tamamen kapalıyken kaçırılan çekme açılışta bir kez yapılır.
