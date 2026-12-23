@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const here = new URL('./', import.meta.url), NOTE = '// Bu dosya supabase/olustur.mjs ile üretilir, elle değiştirmeyin.\n'
-const convert = text => NOTE + "import { Buffer } from 'node:buffer'\n" + text
+const convert = text => NOTE + "import { Buffer } from 'node:buffer'\n" + text.replace(/\r/g, '')
   .replace(/^const (\{[^}]+\}) = require\('\.\/mail\.cjs'\)$/m, "import $1 from './posta.js'")
   .replace(/^const (\w+) = require\('([^']+)'\)$/gm, "import $1 from '$2'")
   .replace(/^module\.exports = /m, 'export ')
