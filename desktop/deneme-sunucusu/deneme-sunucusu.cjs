@@ -9,6 +9,15 @@ const two = n => String(n).padStart(2, '0')
 /** Bitmiş son üç ay, eskiden yeniye. */
 const months = () => [3, 2, 1].map(k => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return `${d.getFullYear()}-${two(d.getMonth() + 1)}` })
 
+const S4 = '/sap/opu/odata/sap/'
+/** [Yaprak'taki "Ne gelecek?", tür, adres] */
+const list = b => [
+  ['Malzemeler', 'SAP OData servisi', `${b}${S4}API_PRODUCT_SRV/A_Product`],
+  ['Tedarikçiler', 'SAP OData servisi', `${b}${S4}API_BUSINESS_PARTNER/A_Supplier`],
+  ['Tüketim, sayaç okuması ya da üretim miktarı', 'SAP OData servisi', `${b}${S4}ZENERJI_SRV/TuketimSet`],
+  ['Tüketim, sayaç okuması ya da üretim miktarı', 'SAP MII, sorgu şablonu: Enerji/Sorgu/SayacAylik', b],
+].map(([what, type, url]) => `  Ne gelecek?   ${what}\n  Tür           ${type}\n  Adres         ${url}\n`).join('\n')
+
 const consumption = () => months().flatMap((m, i) => [
   { Donem: m, Kaynak: 'LPG', Miktar: 100 + i * 10, Birim: 'kg', Tesis: 'Gebze Ekstrüzyon', BelgeNo: `DENEME-${m}-1` },
   { Donem: m, Kaynak: 'Benzin', Miktar: 200 + i * 20, Birim: 'L', Tesis: 'Manisa Boyahane', BelgeNo: `DENEME-${m}-2` },
@@ -44,7 +53,7 @@ const server = http.createServer((req, res) => {
   if (kind === 'Basic' && Buffer.from(value, 'base64').toString('utf8').split(':').slice(1).join(':') !== PASSWORD) return send(401, 'text/plain', 'Parola yanlış', 'parola yanlış')
   const a = answer(url, base)
   if (a) return send(200, a.type, a.body, `${a.rows} kayıt gönderildi`)
-  if (url.pathname === '/') return send(200, 'text/plain', `Deneme sunucusu çalışıyor.\n\nTüketim (OData): ${base}/sap/opu/odata/sap/ZENERJI_SRV/TuketimSet\nSayaç (SAP MII): ${base}  sorgu: Enerji/Sorgu/SayacAylik\n`, 'tarayıcıdan bakıldı')
+  if (url.pathname === '/') return send(200, 'text/plain', `Deneme sunucusu çalışıyor. Yaprak'ta Sistem bağlantıları > Bağlantı ekle ekranına şunlardan birini girin.\nKayıt yolu boş, kimlik doğrulama Yok olsun.\n\n${list(base)}`, 'tarayıcıdan bakıldı')
   send(404, 'text/plain', 'Adres bulunamadı', 'böyle bir adres yok')
 })
 
@@ -58,12 +67,10 @@ server.on('listening', () => {
   console.log(`
 DENEME SUNUCUSU ÇALIŞIYOR. Bu pencere açık kaldıkça çalışır.
 ${i ? `\nDİKKAT: ${PORTS[0]} portu kullanılamadı, adres değişti.\n` : ''}
-Yaprak'ta Sistem bağlantıları > Bağlantı ekle:
+Yaprak'ta Sistem bağlantıları > Bağlantı ekle ekranına şunlardan birini girin.
+Kayıt yolu boş, kimlik doğrulama Yok olsun.
 
-  Tür                  SAP OData servisi
-  Adres                ${b}/sap/opu/odata/sap/ZENERJI_SRV/TuketimSet
-  Kimlik doğrulama     Yok
-
+${list(b)}
 Gelen istekler burada görünür:
 `)
 })
