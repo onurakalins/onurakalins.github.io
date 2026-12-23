@@ -35,7 +35,7 @@ interface AuthApi {
 export interface LogRow extends LogItem { n: number; u: string; a: string; h: string }
 interface Native {
   logPut(p: { done: LogItem[]; draft: LogItem[] }): Promise<void>
-  logList(): Promise<{ rows: LogRow[]; problems: string[]; seal: string }>
+  logList(): Promise<{ rows: LogRow[]; problems: string[]; seal: string; hidden: number }>
   auth: AuthApi
   cloudInfo(): Promise<{ url: string | null }>
   cloudMove(url: string, code: string): Promise<number>

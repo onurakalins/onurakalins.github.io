@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-23",
+    "items": [
+      "İşlem günlüğüne giriş ve çıkışlar, kullanıcı açma, değiştirme ve silme, şifre yenileme, e-posta ve hesap ayarları eklendi. Şifreler ve kodlar yazılmaz.",
+      "Hesap işlemlerini yalnızca yöneticiler görür. Günlükte Veri ve Hesaplar ayrı ayrı süzülür.",
+      "Değişiklikten hemen sonra pencere kapatılınca satırın kullanıcı yerine Program adına yazılabilmesi düzeltildi."
+    ]
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-23",
     "items": [

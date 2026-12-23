@@ -7,6 +7,10 @@ import { diffState, replaced } from '../src/engine/gunluk'
 import type { AppState } from '../src/engine/types'
 // @ts-expect-error düz JavaScript modülü
 import { createLog } from '../electron/gunluk.cjs'
+// @ts-expect-error düz JavaScript modülü
+import { createAuth } from '../electron/auth.cjs'
+// @ts-expect-error düz JavaScript modülü
+import { createAccountLog } from '../electron/hesap-gunlugu.cjs'
 
 const s = demoState(), one = (b: AppState, why = {}) => { const r = diffState(s, b, why); expect(r).toHaveLength(1); return r[0] }
 describe('değişikliklerin yazılması', () => {
@@ -78,5 +82,21 @@ describe('günlük dosyası', () => {
   it('gelecek tarih kabul edilmez, yazılamayan satır sırayı bozmaz', () => {
     const f = filled(); f.l.put({ done: [item('Yarın', { t: '2099-01-01T00:00:00Z' }), item('Tarihsiz', { t: 'x' })], draft: [] }, ali); expect(f.l.list().rows.slice(-2).every((r: { t: string }) => Date.parse(r.t) <= Date.now())).toBe(true)
     renameSync(f.file, `${f.file}.x`); expect(f.l.list().problems[0]).toMatch(/1 ile 7/)
+  })
+})
+
+describe('hesap işlemleri', () => {
+  it('giriş, çıkış ve kullanıcı işlemleri doğru kişiyle yazılır, şifre ve kod yazılmaz', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'hesap-')), 'k.json'), box: string[] = [], a = createAuth({ file: () => file, write: writeFileSync, mail: { ready: () => true, send: async (m: { text: string }) => { box.push(m.text) } } }), rows: [string, string, string, string][] = []
+    const h = createAccountLog({ user: () => a.state().user, record: (w: { username: string }, op: string, _k: string, rec: string, ch: string[][]) => { rows.push([w.username, op, rec, ch.map(c => c.join('|')).join(';')]) } }), go = (n: string, ...x: unknown[]) => h.run(n, x, () => a[n](...x))
+    const { code } = await go('setup', { username: 'admin', name: 'Yönetici', password: 'cok-gizli-1' }); await go('list')
+    await go('save', { username: 'Ayse', name: 'Ayşe', role: 'kullanici', active: true, password: 'gecici-123', email: 'ayse@ornek.com', isNew: true }); await go('save', { username: 'ayse', name: 'Ayşe', role: 'yonetici', active: true, password: '', email: 'ayse@ornek.com', isNew: false })
+    await go('save', { username: 'ayse', name: 'Ayşe', role: 'yonetici', active: true, password: '', email: 'ayse@ornek.com', isNew: false }); await go('logout'); await go('logout')
+    await expect(go('login', 'cok-gizli-1', 'admin')).rejects.toThrow('yanlış'); await go('login', 'ayse', 'gecici-123'); await go('password', 'gecici-123', 'benim-sifrem'); await go('emailStart', 'ayse@ornek.com'); await go('emailDone', box[0].match(/\d{6}/)![0]); await go('twoStep', true); await go('logout')
+    await go('login', 'ayse', 'benim-sifrem'); await go('loginCode', box[1].match(/\d{6}/)![0]); h.track('', 'Pencere kapatıldı', true); a.logout(); await go('recover', code, 'admin', 'yepyeni-sifre'); await go('list'); await go('remove', 'ayse')
+    expect(rows).toEqual([['admin', 'Giriş', 'admin', 'Yöntem||İlk kurulum'], ['admin', 'Ekleme', 'admin', 'Yetki||Yönetici'], ['admin', 'Ekleme', 'ayse', 'Ad||Ayşe;Yetki||Kullanıcı;Durum||Açık;E-posta||a***@ornek.com;Şifre||Geçici şifre verildi'], ['admin', 'Değiştirme', 'ayse', 'Yetki|Kullanıcı|Yönetici'], ['admin', 'Çıkış', 'admin', ''],
+      ['ayse', 'Giriş', 'ayse', 'Yöntem||Şifre'], ['ayse', 'Değiştirme', 'ayse', 'Şifre||Kendisi değiştirdi'], ['ayse', 'Değiştirme', 'ayse', 'E-posta|Doğrulanmamış|Doğrulandı'], ['ayse', 'Değiştirme', 'Girişte kod sorma', 'Durum|Kapalı|Açık'], ['ayse', 'Çıkış', 'ayse', ''],
+      ['ayse', 'Giriş', 'ayse', 'Yöntem||Şifre ve e-posta kodu'], ['ayse', 'Çıkış', 'ayse', 'Neden||Pencere kapatıldı'], ['admin', 'Giriş', 'admin', 'Yöntem||Kurtarma kodu'], ['admin', 'Değiştirme', 'admin', 'Şifre||Kurtarma koduyla yenilendi'], ['admin', 'Silme', 'ayse', 'Ad|Ayşe|;Yetki|Yönetici|;Durum|Açık|;E-posta|a***@ornek.com|']])
+    expect(JSON.stringify(rows)).not.toMatch(/gizli|gecici-123|sifrem|yepyeni/)
   })
 })

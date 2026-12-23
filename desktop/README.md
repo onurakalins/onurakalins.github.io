@@ -66,6 +66,7 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 - `electron/gunluk.cjs` satırları `gunluk.jsonl` dosyasına ekler. Her satır bir öncekinin SHA-256 özetini taşır, son satırın numarası ve özeti `gunluk-son.json` dosyasındadır.
 - Yazılan alan beş saniye ara verilince kesinleşir. O ana kadarki hali `gunluk-taslak.json` dosyasında durur.
 - 20 kayıttan fazlası birden eklenir ya da silinirse tek satırda toplamlarıyla yazılır. Değiştirilen kayıtlar her zaman tek tek yazılır.
+- `electron/hesap-gunlugu.cjs` giriş, çıkış ve hesap işlemlerini yazar. Bu satırlar yalnızca yöneticilere gösterilir. Başarısız girişler yazılmaz, çünkü kullanıcı adı alanına yanlışlıkla şifre yazılmış olabilir.
 - Zincir gizli anahtar kullanmaz. Dosyaları bilen biri bütün zinciri baştan hesaplayabilir; buna karşı Excel çıktısındaki son satır özeti sonradan karşılaştırılabilir.
 
 ### Hesaplar Supabase'de
