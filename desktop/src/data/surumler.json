@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.15.2",
+    "date": "2026-12-23",
+    "items": [
+      "SAP'den gelen üç ondalıklı ağırlıklar (2.700 kg gibi) artık doğru okunur. Önceden bu ürünler aktarılamıyordu."
+    ]
+  },
+  {
     "version": "0.15.1",
     "date": "2026-12-23",
     "items": [

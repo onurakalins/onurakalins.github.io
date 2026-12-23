@@ -188,7 +188,9 @@ export function guessColumns(k: MasterKind, columns: string[]): Record<string, s
   return out
 }
 export interface MasterRow { row: number; status: 'yeni' | 'guncel' | 'ayni' | 'hata' | 'atla'; code: string; name: string; message?: string; rec?: Rec; old?: Rec }
-export interface PlanOptions { fixed?: Record<string, string>; knownOnly?: boolean }
+export interface PlanOptions { fixed?: Record<string, string>; knownOnly?: boolean; dot?: boolean }
+/** SAP servisleri sayıyı noktalı yazar: "2.700" 2,7 demektir, Excel'deki gibi belirsiz sayılmaz. */
+export const dotted = (c?: Pick<Connection, 'type'>) => c?.type === 'odata' || c?.type === 'mii'
 const indexBy = (list: Rec[], key: (r: Rec) => string) => { const m = new Map<string, Rec[]>(); for (const r of list) { const k = key(r); const o = m.get(k); if (o) o.push(r); else m.set(k, [r]) } return m }
 
 /** Kod eşleşirse günceller, yoksa ekler. Boş hücre var olan değeri silmez, dosyada olmayan kayıt silinmez. */
@@ -196,7 +198,7 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
   const d = MASTER[k], seen = new Map<string, string>(), fields = d.fields.filter(f => !f.virtual)
   const mine = indexBy(records(s, k), r => keyOf(k, r[d.code])), facs = indexBy([...factors.values()] as unknown as Rec[], f => fold(String(f.name))), facCodes = indexBy([...factors.values()].filter(f => f.code) as unknown as Rec[], f => codeKey(f.code))
   const refs = Object.fromEntries((['tesis', 'tedarikci'] as const).map(t => [t, { code: indexBy(records(s, t), r => codeKey(r[MASTER[t].code])), name: indexBy(records(s, t), r => fold(String(r.name))) }]))
-  const dec = Object.fromEntries(d.fields.filter(f => f.type === 'sayi' && cols[f.key]).map(f => [f.key, detectDecimal(rows.map(r => r[cols[f.key]]))]))
+  const dec = Object.fromEntries(d.fields.filter(f => f.type === 'sayi' && cols[f.key]).map(f => [f.key, detectDecimal(rows.map(r => r[cols[f.key]])) ?? (opt.dot ? '.' : null)]))
   return rows.map((raw, i): MasterRow => {
     const cell = (key: string) => cols[key] ? String(raw[cols[key]] ?? '').trim() : ''
     const base = { row: i + 1, code: cell(d.code), name: cell('name') }, bad = (message: string): MasterRow => ({ ...base, status: 'hata', message })
@@ -271,7 +273,7 @@ export function decideMaster(s: AppState, conn: Connection, rows: RawRow[], fact
   if (limit) return { hold: `Yanıt ${limit} satırlık sınıra dayandı, liste eksik olabilir. Parametrelere daha büyük bir RowCount ekleyin` }
   const have = new Set(rows.flatMap(r => Object.keys(r))), gone = Object.values(cols).filter(c => !have.has(c))
   if (gone.length) return { hold: `Beklenen sütun gelmedi: ${gone.join(', ')}` }
-  const plan = planMaster(s, factors, k, rows, cols, { fixed: conn.masterFixed, knownOnly: conn.masterKnown }), w = writes(plan)
+  const plan = planMaster(s, factors, k, rows, cols, { fixed: conn.masterFixed, knownOnly: conn.masterKnown, dot: dotted(conn) }), w = writes(plan)
   if (plan.length && plan.every(p => p.status === 'hata')) return { hold: `Hiçbir satır alınamadı. ${plan[0].message}` }
   for (const p of w) {
     const f = p.old && MASTER[k].fields.find(f => CALC.includes(f.key) && (p.old![f.key] ?? '') !== (p.rec![f.key] ?? ''))

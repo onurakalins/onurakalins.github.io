@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { ASSET_KINDS, applyMaster, cellOut, guessColumns, KINDS, MASTER, materialRate, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
+import { ASSET_KINDS, applyMaster, cellOut, dotted, guessColumns, KINDS, MASTER, materialRate, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
 import { UNITS } from '../../engine/units'
 import { fold, type RawRow } from '../../engine/importer'
 import { rowLimitHit } from '../../engine/sync'
@@ -85,7 +85,7 @@ export interface MasterMap { cols: Record<string, string>; fixed: Record<string,
 export function MasterMapper({ kind, rows, columns, value: m, onChange, onDone, conn, src }: { src?: string; kind: MasterKind; rows: RawRow[]; columns: string[]; value: MasterMap; onChange: (m: MasterMap) => void; onDone: () => void; conn?: Connection }) {
   const s = useApp(), factors = useFactors(), d = MASTER[kind], { cols, fixed } = m
   const need = [d.code, 'name'].filter(k => !cols[k])
-  const plan = useMemo(() => cols[d.code] ? planMaster(s, factors, kind, rows, cols, { fixed, knownOnly: m.known }) : [], [s, factors, kind, rows, cols, fixed, m.known, d.code])
+  const plan = useMemo(() => cols[d.code] ? planMaster(s, factors, kind, rows, cols, { fixed, knownOnly: m.known, dot: dotted(conn) }) : [], [s, factors, kind, rows, cols, fixed, m.known, d.code, conn])
   const c = (x: string) => plan.filter(p => p.status === x).length, n = c('yeni') + c('guncel'), limit = conn ? rowLimitHit(conn, rows.length) : null
   const reasons = [...plan.filter(p => p.status === 'hata').reduce((a, p) => a.set(p.message!, [...(a.get(p.message!) ?? []), p.row]), new Map<string, number[]>())].slice(0, 8)
   const order = { hata: 0, guncel: 1, yeni: 2, atla: 3, ayni: 4 }, bare = kind === 'malzeme' ? plan.filter(p => p.status === 'yeni' && !p.rec!.factorId).length : 0

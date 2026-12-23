@@ -351,6 +351,11 @@ describe('ana veri', () => {
   it('yalnızca kayıtlı kodlar seçeneği yeni kayıt eklemez', () => {
     const r = dec([odata('100101', 'Yeni ad', 'TO'), odata('900', 'Yağ')], { masterKnown: true }); expect('plan' in r && r.plan.map(p => p.status)).toEqual(['guncel', 'atla'])
   })
+  it('SAP üç ondalıklı ağırlığı noktalı yazar, Excel\'de aynı yazım belirsizdir', () => {
+    const rows = [{ Matnr: 'Z1', Maktx: 'a', Meins: 'ST', Ntgew: '2.700', Gewei: 'KG' }, { Matnr: 'Z2', Maktx: 'b', Meins: 'ST', Ntgew: '1000.000', Gewei: 'KG' }], cols = guessColumns('urun', Object.keys(rows[0])), fixed = { siteId: 's-manisa' }
+    const r = decideMaster(D, { type: 'odata', master: 'urun', masterCols: cols, masterFixed: fixed } as unknown as Connection, rows, F); expect('plan' in r && r.plan.map(p => p.rec?.massKg)).toEqual([2.7, 1000])
+    expect(planMaster(D, F, 'urun', rows, cols, { fixed })[0].message).toMatch(/iki türlü/)
+  })
   it('ürün kütlesi ağırlık birimiyle çevrilir, SAP sıfırı boş sayılır', () => {
     const w = (n: string, u: string, unit = 'ST') => planMaster(D, F, 'urun', [{ P: 'Z', N: 'z', U: unit, W: n, G: u }], { sku: 'P', name: 'N', unit: 'U', massKg: 'W', massUnit: 'G' }, { fixed: { siteId: 's-manisa' } })[0]
     expect(w('250', 'G').rec).toMatchObject({ massKg: 0.25, siteId: 's-manisa' }); expect(w('250', 'G').rec).not.toHaveProperty('massUnit')
