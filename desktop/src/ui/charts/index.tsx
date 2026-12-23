@@ -81,7 +81,7 @@ export function Sankey({ nodes, links, height = 380, unit = 't CO₂e' }: { node
   </svg>{tip}</div>
 }
 
-/** Yıl halkası: ağaç gövdesi gibi, içten dışa her halka bir ay; kalınlık o ayın emisyonu. */
+/** Yıl halkası: ağaç gövdesi gibi, içten dışa her halka bir ay; kalınlık o ayın emisyonu. Veri yokken on iki eşit boş halka çizilir. */
 export function YearRings({ months, size = 260, year }: { months: { label: string; value: number }[]; size?: number; year: number }) {
   const { show, node } = useTip()
   const sum = months.reduce((s, m) => s + m.value, 0), R = size / 2 - 4, r0 = 10
@@ -92,6 +92,9 @@ export function YearRings({ months, size = 260, year }: { months: { label: strin
     return pts.map((p, i) => { const q = pts[(i + 1) % n]; return `${i ? '' : `M${(p[0] + pts[n - 1][0]) / 2},${(p[1] + pts[n - 1][1]) / 2}`}Q${p[0]},${p[1]} ${(p[0] + q[0]) / 2},${(p[1] + q[1]) / 2}` }).join('') + 'Z'
   }
   const rings = months.map(m => { const inner = r; r += sum ? m.value / sum * (R * .96 - r0) : 0; return { ...m, inner, outer: r } })
+  if (!sum) return <svg width={size} height={size} className="rings blank" role="img" aria-label={`${year} yıl halkası boş, bu yıl için kayıt yok`}>
+    {months.map((m, i) => <path key={m.label} d={ring(r0 + (R * .96 - r0) * (12 - i) / 12)} />)}<path d={ring(r0)} className="core" />
+  </svg>
   return <><svg width={size} height={size} className="rings" role="img" aria-label={`${year} yıl halkası: her halka bir ay, kalınlığı o ayın emisyonu`}>
     {[...rings].reverse().map((m, i) => m.value > 0 && <path key={m.label} d={ring(m.outer)} className={i % 2 ? 'a' : 'b'} {...show(<TipRows title={`${m.label} ${year}`} rows={[{ label: 't CO₂e', value: num(m.value) }]} />)} aria-label={`${m.label}: ${num(m.value)} ton`} />)}
     <path d={ring(r0)} className="core" />

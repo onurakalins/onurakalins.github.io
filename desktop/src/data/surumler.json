@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.15.1",
+    "date": "2026-12-23",
+    "items": [
+      "Ana sayfadaki yıl halkası artık veri girilmeden önce de görünür, veri girdikçe dolar.",
+      "Seçili yılda kayıt yoksa verisi olan yılın halkasına tek tıkla geçilir."
+    ]
+  },
+  {
     "version": "0.15.0",
     "date": "2026-12-23",
     "items": [

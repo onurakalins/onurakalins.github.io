@@ -6,7 +6,7 @@ import { computeCbam } from '../../engine/cbam'
 import { computeFlow } from '../../engine/flow'
 import { KINDS, records } from '../../engine/master'
 import { computePcf } from '../../engine/product'
-import { go, monthName, nf, num, pct, tons, useApp, useFactors, type PageId } from '../../store'
+import { go, monthName, nf, num, pct, tons, update, useApp, useFactors, type PageId } from '../../store'
 import { YearRings } from '../charts'
 import { SCOPE_COLOR } from '../kit'
 
@@ -37,6 +37,8 @@ export function HomePage() {
   const cbam = useMemo(() => computeCbam(s, factors, year), [s, factors, year])
   const unverified = new Set(s.activities.map(a => a.factorId).filter(id => factors.get(id)?.verification === 'ikincil')).size
   const bare = s.materials.filter(m => !factors.has(m.factorId)).length
+  // Bu yıl boşsa verisi olan en yakın yıla geçiş önerilir
+  const other = d.count ? undefined : [...new Set(s.activities.map(a => +a.period.slice(0, 4)))].sort((a, b) => Math.abs(a - year) - Math.abs(b - year) || b - a)[0]
   const missing = 12 - d.count, attention = needsYou(s.connections)
 
   return <div className="home">
@@ -49,7 +51,8 @@ export function HomePage() {
           {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayın verisi eksik.` : '12 ayın verisi tamam.'}</p>
         <button type="button" className="btn lime" onClick={() => go(d.count ? 'pano' : 'aktarim')}>{d.count ? 'Panoyu aç' : 'Excel ile veri aktar'}<ArrowRight size={16} /></button>
       </div>
-      {d.count > 0 && <figure><YearRings months={d.months} year={year} /><figcaption>Yıl halkası. Her halka bir ay, kalınlığı o ayın emisyonu.</figcaption></figure>}
+      <figure><YearRings months={d.months} year={year} /><figcaption>{d.t.total > 0 ? 'Yıl halkası. Her halka bir ay, kalınlığı o ayın emisyonu.' : 'Yıl halkası. Veri girdikçe her ay bir halka olur, kalınlığı o ayın emisyonunu gösterir.'}</figcaption>
+        {other && <button type="button" className="linkish" onClick={() => update(x => ({ ...x, company: { ...x.company, year: other } }))}>{other} yılının halkasını göster</button>}</figure>
     </section>
 
     <h2>Ürün ve süreç</h2>
