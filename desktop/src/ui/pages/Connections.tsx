@@ -4,7 +4,7 @@ import { emptyMapping, guessFields, suggestValues, type RawRow } from '../../eng
 import { buildUrl, DEFAULT_SCHEDULE, hasToken, nextSlot } from '../../engine/sync'
 import type { Connection, Mapping, MasterKind, Schedule } from '../../engine/types'
 import { guessColumns, KINDS, MASTER, S4_PATH } from '../../engine/master'
-import { AuthError, clearRetry, mark, pullText, rowsOf } from '../../scheduler'
+import { AuthError, clearRetry, mark, noRows, pullText, rowsOf } from '../../scheduler'
 import { factorMap, getState, native, nf, run, toast, uid, update, useApp, type Background, type Inbox, type ServerInfo } from '../../store'
 import { Button, Empty, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { Mapper } from './Mapper'
@@ -17,6 +17,13 @@ const EVERY: { value: Schedule['every'] | ''; label: string }[] = [{ value: '', 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
 const when = (d: Date | string) => new Date(d).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })
 interface Staged { conn: Connection; rows: RawRow[]; columns: string[]; inboxId?: string }
+/** Bağlantı ilk kez eşlenirken gelen sütunlar seçilen veri türüne benzemiyorsa nedenini söyler. */
+const mismatch = ({ conn, columns }: Staged): string | null => {
+  const list = `Gelen sütunlar: ${columns.slice(0, 6).join(', ')}.`
+  if (conn.master) return conn.masterCols || guessColumns(conn.master, columns)[MASTER[conn.master].code] ? null : `Gelen veri "${MASTER[conn.master].title}" ana verisine benzemiyor. ${list} Bağlantının adresini ya da "Ne gelecek?" seçimini kontrol edin.`
+  const any = (['faaliyet', 'okuma', 'uretim'] as const).some(t => { const g = guessFields(columns, t); return g.period && g.quantity })
+  return conn.mapping || any ? null : `Gelen veride dönem ya da miktar sütunu tanınmadı. ${list} Ana veri çekiyorsanız bağlantıda "Ne gelecek?" alanını değiştirin.`
+}
 
 const blankConn = (master?: MasterKind): Connection => ({ id: '', name: master ? `SAP ${MASTER[master].title.toLocaleLowerCase('tr')}` : '', type: master ? 'odata' : 'mii', url: '', auth: 'basic', username: '', queryTemplate: '', params: '', master })
 
@@ -29,7 +36,7 @@ export function Connections({ start }: { start?: string }) {
 
   const stage = (conn: Connection, text: string, inboxId?: string) => {
     const rows = rowsOf(conn, text)
-    if (!rows.length) throw new Error('Yanıtta kayıt bulunamadı. Kayıt yolunu ya da sorguyu kontrol edin.')
+    if (!rows.length) throw new Error(noRows(conn, text))
     const columns = [...new Set(rows.slice(0, 200).flatMap(r => Object.keys(r)))], st = getState()
     if (conn.master) { setMm({ cols: conn.masterCols ?? guessColumns(conn.master, columns), fixed: conn.masterFixed ?? {}, known: conn.masterKnown }); setStaged({ conn, rows, columns, inboxId }); return }
     const base = conn.mapping ?? { ...emptyMapping(columns.some(c => /tag|sayac|meter/i.test(c)) ? 'okuma' : 'faaliyet') }
@@ -51,10 +58,11 @@ export function Connections({ start }: { start?: string }) {
     if (done.length) run(Promise.all(done.map(i => native!.inboxRemove(i.id))).then(refresh))
     setStaged(null)
   }
+  const odd = staged && mismatch(staged), warn = odd && <Notes items={[{ level: 'uyari', text: odd }]} />
   if (staged?.conn.master && mm) return <Page title={staged.conn.name} sub={`${MASTER[staged.conn.master].title}, ${nf(staged.rows.length)} satır geldi. Eşleme bu bağlantı için saklanır.`} actions={<Button onClick={() => setStaged(null)}>Vazgeç</Button>}>
-    <MasterMapper kind={staged.conn.master} rows={staged.rows} columns={staged.columns} value={mm} onChange={setMm} conn={staged.conn} onDone={finish} /></Page>
+    {warn}<MasterMapper kind={staged.conn.master} rows={staged.rows} columns={staged.columns} value={mm} onChange={setMm} conn={staged.conn} onDone={finish} /></Page>
   if (staged && m) return <Page title={staged.conn.name} sub="Gelen veriyi eşleyin. Eşleme bu bağlantı için saklanır." actions={<Button onClick={() => setStaged(null)}>Vazgeç</Button>}>
-    <Mapper rows={staged.rows} columns={staged.columns} mapping={m} setMapping={setM} source="api" name={staged.conn.name} conn={staged.conn.type === 'webhook' ? undefined : staged.conn} onDone={finish} /></Page>
+    {warn}<Mapper rows={staged.rows} columns={staged.columns} mapping={m} setMapping={setM} source="api" name={staged.conn.name} conn={staged.conn.type === 'webhook' ? undefined : staged.conn} onDone={finish} /></Page>
 
   const copy = (t: string) => run(navigator.clipboard.writeText(t).then(() => toast('Kopyalandı')))
   return <Page title="Sistem bağlantıları" sub="SAP MII, S/4HANA ya da başka bir sistemden tüketim, sayaç, üretim ve ana veri alın."

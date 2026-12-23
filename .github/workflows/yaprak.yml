@@ -73,9 +73,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v${{ needs.windows.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: kurulum
       - run: |
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG zaten yayımlı"; exit 0; fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "Yaprak ${TAG#v}" --generate-notes Yaprak-Kurulum-*.exe Yaprak-Kurulum-*.blockmap latest.yml
+          jq -r --arg v "${TAG#v}" '.[] | select(.version == $v) | .items[] | "- " + .' desktop/src/data/surumler.json > notlar.md
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Yaprak ${TAG#v}" --notes-file notlar.md Yaprak-Kurulum-*.exe Yaprak-Kurulum-*.blockmap latest.yml

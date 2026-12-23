@@ -1,0 +1,33 @@
+[
+  {
+    "version": "0.8.2",
+    "date": "2026-12-23",
+    "items": [
+      "Sol menüye Güncelleme sayfası eklendi. Sayfa açılınca yeni sürüme bakar, tek düğmeyle günceller ve sürümlerde nelerin değiştiğini gösterir.",
+      "Bağlantıda yazılan kayıt yolu yanlışsa program bunu açıkça söyler.",
+      "Gelen veri seçilen türe uymuyorsa, örneğin malzeme yerine tüketim geldiyse, eşleme ekranında uyarı çıkar."
+    ]
+  },
+  {
+    "version": "0.8.1",
+    "date": "2026-12-23",
+    "items": [
+      "GRI 102-4 ve 102-9 başlıklarında \"SG\" yerine \"sera gazı (GHG)\" yazar."
+    ]
+  },
+  {
+    "version": "0.8.0",
+    "date": "2026-12-23",
+    "items": [
+      "Kurulum dosyası ve program içinden güncelleme."
+    ]
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-12-23",
+    "items": [
+      "Emisyon faktörü paketleri Excel ya da CSV'den yüklenir.",
+      "Malzeme, ürün kalemi ve faaliyetler paketteki faktörlere eşlenir."
+    ]
+  }
+]

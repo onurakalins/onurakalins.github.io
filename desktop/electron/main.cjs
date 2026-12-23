@@ -231,7 +231,7 @@ on('bg:set', setBg)
 on('bg:status', s => { status = { active: !!s.active, attention: Number(s.attention) || 0 }; syncTray() })
 on('notify', text => notify(text))
 
-/* ---------- Güncelleme: yalnızca kullanıcı düğmeye basınca GitHub Releases'a bağlanır ---------- */
+/* ---------- Güncelleme: yalnızca Güncelleme sayfası açılınca GitHub Releases'a bağlanır ---------- */
 // Kaynak adresi kurulum paketindeki app-update.yml dosyasından gelir; kurulumsuz kopyada bu dosya yoktur
 const updatable = () => app.isPackaged && process.platform === 'win32' && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
 let updater = null, updating = false

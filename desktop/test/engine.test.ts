@@ -1,3 +1,5 @@
+import pkg from '../package.json'
+import history from '../src/data/surumler.json'
 import { describe, expect, it } from 'vitest'
 import { FACTORS } from '../src/data/factors'
 import { demoState, emptyState } from '../src/data/demo'
@@ -407,6 +409,7 @@ describe('faktör paketi ve eşleme', () => {
     expect(planMaster(s2, F2, 'malzeme', [{ k: '100300', n: 'Karton kutu', f: 'F2' }], { code: 'k', name: 'n', factorId: 'f' })[0].rec).toMatchObject({ factorId: r!.factor.id.replace(/.*/, packFactors(s2, 'p27')[1].id) })
     expect(planMaster(s2, F2, 'malzeme', [{ k: '100200', n: 'Bambaşka', f: 'F1' }], { code: 'k', name: 'n', factorId: 'f' })[0].status).toBe('ayni')
   })
+  it('sürüm geçmişi paket sürümüyle başlar', () => expect(history[0].version).toBe(pkg.version))
   it('faktörün birimi değişince miktar çevrilir', () => { expect(rebase(0.74, 't', 'kg')).toBe(740); expect(rebase(5, 'm³', 'MWh')).toBe(5); expect(rebase(5, undefined, 'kg')).toBe(5) })
   it('bir sözcüğü ortak karşıt adlar önerilmez', () => {
     const g = suggester([{ ...pool[0], id: 'z', name: 'İkincil alüminyum biyet' }], FM)

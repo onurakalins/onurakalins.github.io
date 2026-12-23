@@ -24,10 +24,10 @@ Dosya imzasızdır, bu yüzden Windows ilk kurulumda SmartScreen uyarısı göst
 
 ### Yeni sürüm yayımlama
 
-1. `package.json` içindeki `version` değerini artırın.
+1. `package.json` içindeki `version` değerini artırın ve `src/data/surumler.json` dosyasının başına değişiklikleri yazın. Bu metin programda ve GitHub sürüm sayfasında görünür.
 2. Değişikliği `main` dalına alın. GitHub Actions (`.github/workflows/yaprak.yml`) kurulum dosyasını Windows'ta üretir, kurup güncellemeyi dener ve GitHub Releases'a koyar.
 
-Kullanıcı *Kuruluş ayarları → Program sürümü* bölümünden *Güncellemeyi denetle* düğmesine basar. Program yalnızca bu düğmeyle GitHub'a bağlanır, dosyanın SHA-512 özetini denetler, veriyi `yedek/surum-<eski sürüm>.json` olarak saklar, güncellenip yeniden açılır. Kurulumsuz (zip) kopya kendini güncelleyemez.
+Kullanıcı menüden *Güncelleme* sayfasını açıp *Güncelle* düğmesine basar. Program yalnızca bu sayfa açılınca GitHub'a bağlanır, dosyanın SHA-512 özetini denetler, veriyi `yedek/surum-<eski sürüm>.json` olarak saklar, güncellenip yeniden açılır. Kurulumsuz (zip) kopya kendini güncelleyemez.
 
 ## Klasörler
 

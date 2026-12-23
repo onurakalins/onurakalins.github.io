@@ -43,6 +43,11 @@ async function follow(c: Connection, first: string, text: string): Promise<strin
 /** Bağlantının satırları; ana veride iç içe alanlar düz sütuna iner. */
 export const rowsOf = (c: Connection, text: string): RawRow[] => { const rows = parsePayload(text, c.rowPath); return c.master ? rows.map(r => flatten(r)) : rows }
 
+/** Kayıt gelmediyse nedenini söyler: yanlış kayıt yolu en sık karşılaşılan durumdur. */
+export const noRows = (c: Connection, text: string) => c.rowPath?.trim() && parsePayload(text).length
+  ? `Yanıtta "${c.rowPath}" adlı kayıt yolu yok ama kayıt var. Bağlantıyı açıp "Kayıt yolu" alanını boş bırakın, program kayıtları kendisi bulur.`
+  : 'Yanıtta kayıt bulunamadı. Seçilen aralıkta veri olmayabilir, adresi ve sorguyu kontrol edin.'
+
 async function get(c: Connection, url: string): Promise<string> {
   const r = await native!.pull({ id: c.id, url, auth: c.auth, username: c.username })
   if (r.status === 401 || r.status === 403) throw new AuthError(`Sunucu erişimi reddetti (${r.status}). Kullanıcı adı, parola ve yetkileri kontrol edin.`)
@@ -71,7 +76,7 @@ async function runAuto(c: Connection) {
     const s = getState(), now = s?.connections.find(x => x.id === c.id)
     if (!now?.schedule) return
     const rows = rowsOf(now, text)
-    if (!rows.length) throw new Error('Yanıtta kayıt bulunamadı.')
+    if (!rows.length) throw new Error(noRows(now, text))
     const factors = factorMap(s), d = now.master ? decideMaster(s, now, rows, factors) : decideAuto(s, now, rows, factors, new Date())
     retry.delete(c.id)
     const done = { lastAuto: new Date().toISOString() }
