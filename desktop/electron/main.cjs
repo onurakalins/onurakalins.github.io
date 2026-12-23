@@ -231,6 +231,53 @@ on('bg:set', setBg)
 on('bg:status', s => { status = { active: !!s.active, attention: Number(s.attention) || 0 }; syncTray() })
 on('notify', text => notify(text))
 
+/* ---------- Güncelleme: yalnızca kullanıcı düğmeye basınca GitHub Releases'a bağlanır ---------- */
+// Kaynak adresi kurulum paketindeki app-update.yml dosyasından gelir; kurulumsuz kopyada bu dosya yoktur
+const updatable = () => app.isPackaged && process.platform === 'win32' && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
+let updater = null, updating = false
+function getUpdater() {
+  if (!updatable()) throw new Error('Bu kopya kurulum dosyasıyla yüklenmediği için kendini güncelleyemez.')
+  if (!updater) {
+    updater = require('electron-updater').autoUpdater
+    updater.autoDownload = false; updater.autoInstallOnAppQuit = false; updater.logger = null
+    updater.on('error', () => {}) // hata, çağrının kendisinden döner
+    updater.on('download-progress', p => win?.webContents.send('update', Math.floor(p.percent)))
+  }
+  return updater
+}
+const explainUpdate = err => {
+  const s = String(err?.message ?? err)
+  if (/ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|CONNECTION|PROXY|NETWORK|TUNNEL|ADDRESS)|ENOTFOUND|ECONN|TIMED_OUT|timeout/i.test(s)) return new Error('Güncelleme sunucusuna (github.com) ulaşılamadı. İnternet bağlantınızı ve şirket ağının izinlerini kontrol edin.')
+  if (/No published versions|Unable to find latest version|latest\.yml|\b40[46]\b/.test(s)) return new Error('Yayımlanmış bir sürüm bulunamadı.')
+  if (/checksum mismatch/i.test(s)) return new Error('İndirilen dosya bozuk geldi, kurulmadı. Yeniden deneyin.')
+  return new Error(s.split('\n')[0].slice(0, 200))
+}
+const flushNow = () => new Promise(done => { if (!win) return done(); const t = setTimeout(done, 3000); ipcMain.once('flushed', () => { clearTimeout(t); done() }); win.webContents.send('flush') })
+on('update:info', () => ({ version: app.getVersion(), supported: updatable() }))
+on('update:check', async () => {
+  try {
+    const r = await getUpdater().checkForUpdates()
+    if (!r?.isUpdateAvailable) return null
+    const v = r.updateInfo.version
+    return { version: v, size: r.updateInfo.files?.[0]?.size ?? 0, url: `https://github.com/onurakalins/onurakalins.github.io/releases/tag/v${v}` }
+  } catch (e) { throw explainUpdate(e) }
+})
+on('update:install', async () => {
+  if (updating) return
+  updating = true
+  try {
+    await getUpdater().downloadUpdate()
+    await flushNow()
+    // Yeni sürümden geri dönülmek istenirse eski verinin eşi dursun
+    if (fs.existsSync(file('veri.json'))) { fs.mkdirSync(file('yedek'), { recursive: true }); fs.copyFileSync(file('veri.json'), file('yedek', `surum-${app.getVersion()}.json`)) }
+    quitting = true
+    updater.quitAndInstall(true, true)
+    // Kurulum başladıysa program bu süre dolmadan kapanır
+    await new Promise(r => setTimeout(r, 20000))
+    throw new Error('Kurulum başlatılamadı. Yeniden deneyin ya da kurulum dosyasını elle indirin.')
+  } catch (e) { quitting = false; throw explainUpdate(e) } finally { updating = false }
+})
+
 /* ---------- Pencere ---------- */
 function createWindow(hidden) {
   // Chromium yazım denetimi sözlüğünü Google sunucusundan indirir; program dışarıya yalnızca kullanıcının bağlantıları için çıkar

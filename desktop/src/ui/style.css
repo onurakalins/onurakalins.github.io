@@ -141,3 +141,4 @@ dialog.wide table.pick { margin-top: 14px; }
 dialog.wide { width: min(940px, 94vw); }
 .panel > .filters { margin-bottom: 14px; }
 .maprows select, .line-edit select, .line-edit input { min-width: 0; max-width: 100%; }
+progress { display: block; width: 100%; height: 10px; margin-bottom: 6px; accent-color: var(--brand); }

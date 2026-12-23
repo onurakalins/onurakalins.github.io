@@ -20,7 +20,14 @@ npm start
 | `npm run dist:win-zip` | Kurulum gerektirmeyen Windows paketi. Linux'ta da üretilir |
 | `npm run dist:mac`, `npm run dist:linux` | macOS ve Linux paketleri (denenmedi) |
 
-Kurulum dosyasını depoya eklemeyin, GitHub Releases'a yükleyin. Dosya imzasızdır, bu yüzden Windows SmartScreen uyarı gösterir. Uyarıyı kaldırmak için kod imzalama sertifikası gerekir.
+Dosya imzasızdır, bu yüzden Windows ilk kurulumda SmartScreen uyarısı gösterir. Uyarıyı kaldırmak için kod imzalama sertifikası gerekir.
+
+### Yeni sürüm yayımlama
+
+1. `package.json` içindeki `version` değerini artırın.
+2. Değişikliği `main` dalına alın. GitHub Actions (`.github/workflows/yaprak.yml`) kurulum dosyasını Windows'ta üretir, kurup güncellemeyi dener ve GitHub Releases'a koyar.
+
+Kullanıcı *Kuruluş ayarları → Program sürümü* bölümünden *Güncellemeyi denetle* düğmesine basar. Program yalnızca bu düğmeyle GitHub'a bağlanır, dosyanın SHA-512 özetini denetler, veriyi `yedek/surum-<eski sürüm>.json` olarak saklar, güncellenip yeniden açılır. Kurulumsuz (zip) kopya kendini güncelleyemez.
 
 ## Klasörler
 

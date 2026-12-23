@@ -1,7 +1,7 @@
 {
   "name": "yaprak-karbon",
   "productName": "Yaprak",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Kurumsal karbon ayak izi, ürün karbon ayak izi ve CBAM hesaplama programı",
   "author": "Onur Akalın",
@@ -12,29 +12,30 @@
     "build:web": "tsc --noEmit && vite build --mode web",
     "start": "npm run build && electron .",
     "test": "vitest run",
-    "dist:win": "npm run build && electron-builder --win",
-    "dist:win-zip": "npm run build && electron-builder --win zip",
-    "dist:mac": "npm run build && electron-builder --mac",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:win-zip": "npm run build && electron-builder --win zip --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
-    "@fontsource-variable/source-sans-3": "^5.3.2",
-    "@xyflow/react": "^13.1.0",
-    "d3-sankey": "^0.12.3",
-    "exceljs": "^4.4.0",
-    "lucide-react": "^1.95.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/source-sans-3": "^5.3.2",
     "@types/d3-sankey": "^0.12.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "@xyflow/react": "^13.1.0",
+    "d3-sankey": "^0.12.3",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "exceljs": "^4.4.0",
+    "lucide-react": "^1.95.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.4",
@@ -50,8 +51,7 @@
     "files": [
       "dist/**",
       "electron/**",
-      "build/icon.png",
-      "!node_modules/**"
+      "build/icon.png"
     ],
     "asar": true,
     "win": {
@@ -81,6 +81,12 @@
     "linux": {
       "target": "AppImage",
       "category": "Office"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "onurakalins",
+      "repo": "onurakalins.github.io",
+      "releaseType": "release"
     }
   }
 }

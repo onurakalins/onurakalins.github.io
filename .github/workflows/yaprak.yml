@@ -1,0 +1,79 @@
+# Kurulum dosyasını Windows'ta üretir ve dener.
+# main dalında package.json sürümü henüz yayımlanmamışsa GitHub Releases'a koyar; programdaki "Güncelle" düğmesi oradan indirir.
+name: Yaprak
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['desktop/**', '.github/workflows/yaprak.yml']
+permissions:
+  contents: read
+concurrency:
+  group: yaprak-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - id: v
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "next=$(node -p "'$v'.replace(/\d+$/, n => +n + 1)")" >> "$GITHUB_OUTPUT"
+      - name: Kurulum dosyası
+        run: npm run dist:win
+      - name: Deneme için bir sonraki sürüm
+        run: npx electron-builder --win --publish never -c.extraMetadata.version=${{ steps.v.outputs.next }} -c.directories.output=release-yeni
+      - name: Kur, düğmeyle güncelle, denetle
+        run: |
+          npm install --no-save --ignore-scripts playwright
+          node test/windows/guncelleme.mjs ${{ steps.v.outputs.version }} ${{ steps.v.outputs.next }} 2>&1 | tee deneme.txt
+          exit ${PIPESTATUS[0]}
+      - name: Sonucu özetle
+        if: always()
+        run: '[ -f deneme.txt ] && while IFS= read -r l; do [ -n "$l" ] && echo "::notice title=Deneme::$l"; done < <(head -c 6000 deneme.txt | head -40) || true'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ekranlar
+          path: desktop/ekranlar
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kurulum
+          path: |
+            desktop/release/Yaprak-Kurulum-*.exe
+            desktop/release/Yaprak-Kurulum-*.exe.blockmap
+            desktop/release/latest.yml
+          retention-days: 7
+  yayimla:
+    if: github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.windows.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: kurulum
+      - run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG zaten yayımlı"; exit 0; fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Yaprak ${TAG#v}" --generate-notes Yaprak-Kurulum-*.exe Yaprak-Kurulum-*.blockmap latest.yml

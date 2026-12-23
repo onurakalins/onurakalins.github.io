@@ -6,6 +6,7 @@ import type { AppState, Factor, Scope } from './engine/types'
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
+export interface NewVersion { version: string; size: number; url: string }
 interface Native {
   load(): Promise<{ state: AppState | null; warning?: string }>
   save(text: string): Promise<void>
@@ -25,6 +26,10 @@ interface Native {
   bgSet(p: Partial<Pick<Background, 'background' | 'login'>>): Promise<Background>
   bgStatus(s: { active: boolean; attention: number }): Promise<void>
   notify(text: string): Promise<void>
+  updateInfo(): Promise<{ version: string; supported: boolean }>
+  updateCheck(): Promise<NewVersion | null>
+  updateInstall(): Promise<void>
+  onUpdate(cb: (percent: number) => void): () => void
   onGoto(cb: (page: PageId) => void): void
   onFlush(cb: () => Promise<void> | void): void
 }
