@@ -6,6 +6,7 @@ const call = name => async (...a) => {
 }
 contextBridge.exposeInMainWorld('yaprak', {
   load: call('load'), save: call('save'), pull: call('pull'),
+  logPut: call('log:put'), logList: call('log:list'),
   setSecret: call('secret:set'), hasSecret: call('secret:has'),
   serverInfo: call('server:info'), serverSet: call('server:set'), serverRotate: call('server:rotate'),
   inboxList: call('inbox:list'), inboxRemove: call('inbox:remove'), inboxPut: call('inbox:put'),

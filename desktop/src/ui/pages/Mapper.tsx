@@ -43,8 +43,8 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
   const n = sync ? changes(items) : ok, limit = conn ? rowLimitHit(conn, rows.length) : null
   const count = (x: SyncStatus) => items.filter(i => i.status === x).length
   const importNow = () => {
-    if (sync) { if (n) update(x => applySync(x, items, conn, m.target, uid), `${nf(n)} kayıt aktarıldı`); return onDone?.(n) }
-    update(x => applyParsed(x, parsed, name, source, m.target, uid), `${nf(ok)} satır aktarıldı`)
+    if (sync) { if (n) update(x => applySync(x, items, conn, m.target, uid), `${nf(n)} kayıt aktarıldı`, { src: name }); return onDone?.(n) }
+    update(x => applyParsed(x, parsed, name, source, m.target, uid), `${nf(ok)} satır aktarıldı`, { src: name })
     onDone?.(ok)
   }
   return <>

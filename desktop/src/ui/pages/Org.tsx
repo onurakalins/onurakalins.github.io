@@ -11,7 +11,7 @@ export function Org() {
     if (!f) return
     const j = JSON.parse(await f.text()) as AppState
     if (j.schema !== 1 || !Array.isArray(j.activities) || !Array.isArray(j.sites)) throw new Error('Bu dosya bir Yaprak yedeği değil.')
-    const prev = getState(); replaceState(j); toast('Yedek açıldı', 'ok', prev)
+    const prev = getState(); replaceState(j, { all: ['Yedekten açma', f.name] }); toast('Yedek açıldı', 'ok', prev)
   }
   return <Page title="Kuruluş ayarları" sub="Buradaki sınırlar tüm hesapları ve raporları etkiler." actions={<Button onClick={() => go('anaveri', 'tesis')}>Tesisleri düzenle</Button>}>
     <Panel title="Kuruluş"><div className="form four"><Text label="Ad" value={c.name} onChange={name => set({ name })} /><Text label="Sektör" value={c.sector} onChange={sector => set({ sector })} /><Text label="Adres" value={c.address} onChange={address => set({ address })} /><Text label="İletişim" value={c.contact} onChange={contact => set({ contact })} />
@@ -27,7 +27,7 @@ export function Org() {
       <Button onClick={() => run(saveFile(`yaprak-yedek-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(s, null, 1)))}>Yedeği kaydet</Button>
       <label className="btn plain">Yedekten aç<input type="file" accept=".json" hidden onChange={e => { run(restore(e.target.files?.[0])); e.target.value = '' }} /></label>
       <Button kind="danger" onClick={() => setReset(true)}>{s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'}</Button></div></Panel>
-    {reset && <Modal title={s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'} onClose={() => setReset(false)} footer={<><Button onClick={() => setReset(false)}>Vazgeç</Button><Button kind="danger" onClick={() => { const e = emptyState(), y = c.year; replaceState({ ...e, company: { ...e.company, name: s.demo ? 'Kuruluşum' : c.name, year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: 'Merkez', city: '', country: 'Türkiye', share: 100 }] }); setReset(false) }}>{s.demo ? 'Temizle ve başla' : 'Kalıcı olarak sil'}</Button></>}>
+    {reset && <Modal title={s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'} onClose={() => setReset(false)} footer={<><Button onClick={() => setReset(false)}>Vazgeç</Button><Button kind="danger" onClick={() => { const e = emptyState(), y = c.year; replaceState({ ...e, company: { ...e.company, name: s.demo ? 'Kuruluşum' : c.name, year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: 'Merkez', city: '', country: 'Türkiye', share: 100 }] }, { all: ['Veri silme', s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'] }); setReset(false) }}>{s.demo ? 'Temizle ve başla' : 'Kalıcı olarak sil'}</Button></>}>
       <p>{s.demo ? 'Örnek şirketin tüm verisi silinir ve boş bir kuruluşla başlarsınız.' : 'Tüm faaliyet verisi, ürünler, akışlar ve bağlantılar silinir. Önce yedek almanızı öneririz.'}</p></Modal>}
   </Page>
 }

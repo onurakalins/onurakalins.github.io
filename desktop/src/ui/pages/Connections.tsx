@@ -5,7 +5,7 @@ import { buildUrl, DEFAULT_SCHEDULE, hasToken, nextSlot } from '../../engine/syn
 import type { Connection, Mapping, MasterKind, Schedule } from '../../engine/types'
 import { guessColumns, KINDS, MASTER, S4_PATH } from '../../engine/master'
 import { AuthError, clearRetry, mark, noRows, pullText, rowsOf } from '../../scheduler'
-import { factorMap, getState, native, nf, run, toast, uid, update, useApp, type Background, type Inbox, type ServerInfo } from '../../store'
+import { factorMap, getState, native, nf, note, run, toast, uid, update, useApp, type Background, type Inbox, type ServerInfo } from '../../store'
 import { Button, Empty, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { Mapper } from './Mapper'
 import { MasterMapper, type MasterMap } from './Master'
@@ -69,7 +69,7 @@ export function Connections({ start }: { start?: string }) {
     actions={<Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(blankConn())}>Bağlantı ekle</Button>}>
     {!native && <Notes items={[{ level: 'uyari', text: 'Tarayıcı önizlemesindesiniz. Bağlantılar yalnızca masaüstü sürümünde çalışır.' }]} />}
     {!!inbox.length && <Panel title="Gelen veriler" sub="Karşı sistemden gelen ve onayınızı bekleyen paketler. İnceleyene kadar hesaba girmez."><table><tbody>{inbox.map(i => { const c = s.connections.find(x => x.id === i.connectionId); return <tr key={i.id}><td>{new Date(i.at).toLocaleString('tr-TR')}</td><td>{c?.name ?? 'Silinmiş bağlantı'}{i.reason && <small>{i.reason}</small>}</td><td className="r">{nf(i.text.length / 1024, 1)} KB</td>
-      <td className="r">{c && <Button kind="primary" onClick={() => { try { stage(c, i.text, i.id) } catch (e) { toast((e as Error).message, 'hata') } }}>İncele ve aktar</Button>} <Button onClick={() => run(native!.inboxRemove(i.id).then(refresh))}>Sil</Button></td></tr> })}</tbody></table></Panel>}
+      <td className="r">{c && <Button kind="primary" onClick={() => { try { stage(c, i.text, i.id) } catch (e) { toast((e as Error).message, 'hata') } }}>İncele ve aktar</Button>} <Button onClick={() => run(native!.inboxRemove(i.id).then(() => { note('Silme', 'Gelen veri paketi', c?.name ?? 'Silinmiş bağlantı', [['Geliş zamanı', new Date(i.at).toLocaleString('tr-TR'), '']]); refresh() }))}>Sil</Button></td></tr> })}</tbody></table></Panel>}
     <Panel>{!s.connections.length ? <Empty title="Bağlantı yok">İlk bağlantıyı ekleyin. Parolalar bu bilgisayarın anahtarlığında şifreli saklanır.</Empty> :
       <table><thead><tr><th>Bağlantı</th><th>Tür</th><th>Otomatik çekme</th><th>Son çalışma</th><th /></tr></thead><tbody>{s.connections.map(c => <tr key={c.id}>
         <td><button type="button" className="linkish" onClick={() => setEdit(c)}>{c.name}</button><small>{c.type === 'webhook' ? `/api/v1/ingest/${c.id}` : c.url.split('?')[0]}</small></td><td>{TYPES.find(t => t.value === c.type)!.label}<small>{c.master ? `Ana veri: ${MASTER[c.master].title}` : 'Tüketim, okuma, üretim'}</small></td>
@@ -103,6 +103,7 @@ function ConnForm({ value, onClose }: { value: Connection; onClose: () => void }
     let moved = false
     try { moved = !!value.id && !!value.url && new URL(value.url).origin !== new URL(c.url).origin } catch { moved = !!value.id && c.type !== 'webhook' }
     if (native && (secret || moved)) { const r = await native.setSecret(id, secret); if (secret && !r.persisted) toast('Bu bilgisayarda anahtarlık yok. Parola yalnızca program kapanana kadar tutulur.', 'hata'); if (moved && !secret) toast('Sunucu adresi değişti, parolayı yeniden girin.', 'hata') }
+    if (secret) note('Değiştirme', 'Sistem bağlantısı', c.name, [['Parola ya da anahtar', has ? 'Kayıtlı' : '', 'Yenisi kaydedildi']])
     // Takvim değiştiyse ilk çekme bir sonraki saatinde yapılır, geçmiş bir saat için hemen başlamaz
     const same = JSON.stringify(sch) === JSON.stringify(value.schedule)
     const next: Connection = { ...c, id, paused: undefined, schedule: sch && (same ? sch : { ...sch, since: new Date().toISOString() }) }

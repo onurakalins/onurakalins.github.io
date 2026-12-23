@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { createAuth } = require('./auth.cjs')
 const { cleanUrl, createCloud } = require('./bulut.cjs')
+const { createLog, PROGRAM } = require('./gunluk.cjs')
 const { checkConfig, isEmail, sendMail } = require('./mail.cjs')
 
 // Saat ve tarih alanları Türkçe biçimde görünsün
@@ -32,6 +33,7 @@ function loadState() {
     fs.renameSync(p, aside)
     const backups = listBackups()
     const last = backups.length ? readJson(file('yedek', backups.at(-1)), null) : null
+    if (last) record(PROGRAM, 'Yedekten açma', 'Bütün veri', backups.at(-1), [['Neden', '', 'Veri dosyası okunamadı']])
     return { state: last, warning: `Veri dosyası okunamadı ve ${aside} olarak saklandı. ${last ? `${backups.at(-1)} yedeği açıldı.` : 'Yedek bulunamadı.'}` }
   }
 }
@@ -141,9 +143,15 @@ const local = createAuth({ file: () => file('kullanicilar.json'), write: writeAt
 const cloudUrl = () => readJson(file('supabase.json'), null)?.url
 const cloud = createCloud({ url: cloudUrl, read: () => readJson(file('supabase-onbellek.json'), {}), write: c => writeAtomic(file('supabase-onbellek.json'), JSON.stringify(c)), fetch: (u, o) => net.fetch(u, o), onEnd: () => win?.webContents.send('lock') })
 const auth = () => cloudUrl() ? cloud : local
+// Pencere gizlenirken ya da oturum düşerken gelen son satırlar da işi yapan kullanıcıya yazılır
+let lastUser = PROGRAM
+const actor = () => { try { const u = auth().state().user; if (u) lastUser = { username: u.username, name: u.name } } catch { /* hesap dosyası okunamıyor */ } return lastUser }
+const log = createLog({ path: n => file(n), write: writeAtomic })
+/** Günlüğe yazılamaması dosya kaydetmeyi ya da programın açılmasını engellemesin. */
+const record = (who, op, kind, rec, ch = []) => { try { log.put({ done: [{ t: new Date().toISOString(), op, kind, rec, ch }], draft: [] }, who) } catch (e) { console.error('İşlem günlüğü:', e.message) } }
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
-const OPEN = new Set(['load', 'save', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone', 'cloud:connect'])
+const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone', 'cloud:connect'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
   if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
@@ -202,6 +210,8 @@ on('cloud:disconnect', () => {
   if (fs.existsSync(MOVED())) { const d = readJson(MOVED(), null); if (d) { writeAtomic(file('kullanicilar.json'), JSON.stringify(d, null, 1)); fs.rmSync(MOVED()) } }
 })
 on('load', loadState)
+on('log:put', p => log.put(p, actor()))
+on('log:list', () => log.list())
 on('save', saveState)
 on('pull', pull)
 on('secret:set', (id, v) => setSecret(connId(id), v))
@@ -225,6 +235,7 @@ async function saveAs(name, data) {
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
   if (r.canceled) return null
   fs.writeFileSync(r.filePath, data)
+  record(actor(), 'Dosya çıktısı', /^yaprak-yedek/.test(name) ? 'Yedek' : /^(gri|cbam|urun-ayak-izi)/i.test(name) ? 'Rapor' : /^islem-gunlugu/.test(name) ? 'İşlem günlüğü' : 'Dosya', path.basename(r.filePath))
   return r.filePath
 }
 on('file:save', (name, bytes) => saveAs(name, Buffer.from(bytes)))
@@ -331,6 +342,7 @@ on('update:install', async () => {
     await flushNow()
     // Yeni sürümden geri dönülmek istenirse eski verinin eşi dursun
     if (fs.existsSync(file('veri.json'))) { fs.mkdirSync(file('yedek'), { recursive: true }); fs.copyFileSync(file('veri.json'), file('yedek', `surum-${app.getVersion()}.json`)) }
+    log.updating(actor())
     quitting = true
     updater.quitAndInstall(true, true)
     // Kurulum başladıysa program bu süre dolmadan kapanır
@@ -388,6 +400,7 @@ else {
       { label: 'Düzen', submenu: [{ role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü seç' }] },
       { label: 'Görünüm', submenu: [{ role: 'zoomIn', label: 'Yakınlaştır' }, { role: 'zoomOut', label: 'Uzaklaştır' }, { role: 'resetZoom', label: 'Gerçek boyut' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tam ekran' }] },
     ]))
+    try { log.start(app.getVersion()) } catch (e) { console.error('İşlem günlüğü:', e.message) }
     const c = bgConf(), atLogin = process.argv.includes(HIDDEN_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)
     // Klasör taşındıysa kayıtlı yol eskimiş olabilir
     if (c.login) setLogin(true)

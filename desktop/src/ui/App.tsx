@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, Boxes, Building2, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Gauge, Home, Leaf, Library, PanelLeft, Plug, Ship, UserCog, UserRound, X } from 'lucide-react'
+import { BarChart3, History, Boxes, Building2, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Gauge, Home, Leaf, Library, PanelLeft, Plug, Ship, UserCog, UserRound, X } from 'lucide-react'
 import { dismiss, go, native, replaceState, run, uid, update, useApp, useAuth, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { demoState, emptyState } from '../data/demo'
 import { Button, Num, Text } from './kit'
@@ -20,6 +20,7 @@ import { Org } from './pages/Org'
 import { UpdatePage } from './pages/Update'
 import { CloudPage } from './pages/Cloud'
 import { MailPage } from './pages/Mail'
+import { LogPage } from './pages/Log'
 import { Users } from './pages/Users'
 
 const I = 18
@@ -28,7 +29,7 @@ export const NAV: { group: string; admin?: boolean; items: { id: PageId; label: 
   { group: 'Ana veri', items: [{ id: 'anaveri', label: 'Ana veri kayıtları', icon: <Database size={I} /> }, { id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }] },
   { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
   { group: 'Ürün ve süreç', items: [{ id: 'akis', label: 'Enerji akışı', icon: <Gauge size={I} /> }, { id: 'urun', label: 'Ürün ayak izi', icon: <Boxes size={I} /> }] },
-  { group: 'Raporlar', items: [{ id: 'gri', label: 'GRI raporu', icon: <FileText size={I} /> }, { id: 'cbam', label: 'CBAM', icon: <Ship size={I} /> }] },
+  { group: 'Raporlar', items: [{ id: 'gri', label: 'GRI raporu', icon: <FileText size={I} /> }, { id: 'cbam', label: 'CBAM', icon: <Ship size={I} /> }, { id: 'gunluk', label: 'İşlem günlüğü', icon: <History size={I} /> }] },
   { group: 'Ayarlar', items: [{ id: 'kurulus', label: 'Kuruluş ayarları', icon: <Building2 size={I} /> }, { id: 'guncelleme', label: 'Güncelleme', icon: <Download size={I} /> }] },
   { group: 'Yönetim', admin: true, items: [{ id: 'kullanicilar', label: 'Kullanıcılar', icon: <UserCog size={I} /> }, { id: 'eposta', label: 'E-posta ayarları', icon: <Mail size={I} /> }, { id: 'hesapyeri', label: 'Hesapların yeri', icon: <Cloud size={I} /> }] },
 ]
@@ -47,7 +48,7 @@ function Shell() {
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   const page = {
     ana: <HomePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
-    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />, kullanicilar: admin ? <Users /> : <HomePage />, eposta: admin ? <MailPage /> : <HomePage />, hesapyeri: admin ? <CloudPage /> : <HomePage />,
+    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, gunluk: <LogPage />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />, kullanicilar: admin ? <Users /> : <HomePage />, eposta: admin ? <MailPage /> : <HomePage />, hesapyeri: admin ? <CloudPage /> : <HomePage />,
   }[route.page]
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>
     <header className="bar">
@@ -70,13 +71,13 @@ function Welcome() {
   const [name, setName] = useState(''), [site, setSite] = useState(''), [year, setYear] = useState<number | null>(new Date().getFullYear())
   const start = () => {
     const e = emptyState(), y = year ?? e.company.year
-    replaceState({ ...e, company: { ...e.company, name: name.trim(), year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: site.trim() || 'Merkez', city: '', country: 'Türkiye', share: 100 }] })
+    replaceState({ ...e, company: { ...e.company, name: name.trim(), year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: site.trim() || 'Merkez', city: '', country: 'Türkiye', share: 100 }] }, { all: ['Başlangıç', 'Yeni kuruluş'] })
   }
   return <div className="welcome"><div>
     <span className="logo"><Leaf size={24} aria-hidden />Yaprak</span>
     <h1>Şirketinizin karbon hesabını tutun.</h1>
     <p>Kurumsal ayak izi, ürün ayak izi ve CBAM aynı veriden hesaplanır. Veriler bu bilgisayarda kalır.</p>
-    <Button className="onDark" onClick={() => replaceState(demoState())}>Örnek şirketle gezin</Button>
+    <Button className="onDark" onClick={() => replaceState(demoState(), { all: ['Başlangıç', 'Örnek şirket'] })}>Örnek şirketle gezin</Button>
   </div>
     <form onSubmit={e => { e.preventDefault(); start() }}>
       <h2>Kendi kuruluşunuzla başlayın</h2>
@@ -90,6 +91,6 @@ function Welcome() {
 function Toasts() {
   const list = useToasts()
   return <div className="toasts" role="status">{list.map(t => <div key={t.id} className={t.kind}><span>{t.text}</span>
-    {t.undo && <button type="button" onClick={() => { replaceState(t.undo!); dismiss(t.id) }}>Geri al</button>}
+    {t.undo && <button type="button" onClick={() => { replaceState(t.undo!, { op: 'Geri alma', src: t.text }); dismiss(t.id) }}>Geri al</button>}
     <button type="button" aria-label="Bildirimi kapat" onClick={() => dismiss(t.id)}><X size={15} /></button></div>)}</div>
 }

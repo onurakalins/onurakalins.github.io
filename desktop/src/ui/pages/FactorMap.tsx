@@ -29,7 +29,7 @@ export function FactorMap({ start }: { start?: string }) {
   const hits = view === 'malzeme' ? s.activities.filter(a => a.period.startsWith(String(year)) && a.materialId && ready.some(p => p.target.materialId === a.materialId)).length : 0
   const auto1 = targets.filter(t => auto.has(t.key) && choice(t) === auto.get(t.key)), soft = auto1.filter(t => !auto.get(t.key)!.on).length
   const last = Math.max(0, Math.ceil(list.length / PAGE) - 1), pg = Math.min(page, last)
-  const save = () => { update(x => applyMapping(x, factors, ready, year, also, uid), `${nf(ready.length)} eşleme uygulandı`); setMine({}) }
+  const save = () => { update(x => applyMapping(x, factors, ready, year, also, uid), `${nf(ready.length)} eşleme uygulandı`, { src: 'Faktör eşleme' }); setMine({}) }
   const search = (t: MapTarget) => openPicker({ title: `${t.name}: faktör seç`, packId: pack, query: t.sub && t.lineId ? t.sub : t.name, scopes: t.scope ? [t.scope] : undefined, done: id => set(t, id === t.factorId ? null : { factorId: id, on: true }) })
   return <>
     <Segmented label="Ne eşlenecek" value={view} onChange={setView} options={[{ value: 'malzeme', label: 'Malzemeler' }, { value: 'urun', label: 'Ürün kalemleri' }, { value: 'faaliyet', label: `${year} faaliyetleri` }]} />

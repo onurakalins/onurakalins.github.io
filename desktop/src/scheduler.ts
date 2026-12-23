@@ -56,9 +56,10 @@ async function get(c: Connection, url: string): Promise<string> {
   return r.text
 }
 
-export function mark(id: string, auto: boolean, level: RunLevel, text: string, extra: Partial<Connection> = {}) {
+const auto = (c: Connection) => ({ src: c.name, auto: true })
+export function mark(id: string, scheduled: boolean, level: RunLevel, text: string, extra: Partial<Connection> = {}) {
   const at = new Date().toISOString()
-  update(x => ({ ...x, connections: x.connections.map(c => c.id === id ? { ...c, ...extra, lastRun: at, lastStatus: text, lastLevel: level, log: [{ at, auto, level, text }, ...(c.log ?? [])].slice(0, 20) } : c) }))
+  update(x => ({ ...x, connections: x.connections.map(c => c.id === id ? { ...c, ...extra, lastRun: at, lastStatus: text, lastLevel: level, log: [{ at, auto: scheduled, level, text }, ...(c.log ?? [])].slice(0, 20) } : c) }), undefined, scheduled ? { src: getState().connections.find(c => c.id === id)?.name, auto: true } : {})
 }
 
 export const needsYou = (cs: Connection[]) => cs.filter(c => c.paused || c.lastLevel === 'hata' || c.lastLevel === 'bekliyor').length
@@ -88,12 +89,12 @@ async function runAuto(c: Connection) {
     }
     if ('plan' in d) {
       const n = writes(d.plan).length, text = describeMaster(d.plan)
-      if (n) update(x => applyMaster(x, now.master!, d.plan, uid))
+      if (n) update(x => applyMaster(x, now.master!, d.plan, uid), undefined, auto(now))
       mark(c.id, true, 'ok', text, done)
       if (n) toast(`${now.name}: ${text}`)
       return
     }
-    if (d.items.length) update(x => applySync(x, d.items, now, now.mapping!.target, uid))
+    if (d.items.length) update(x => applySync(x, d.items, now, now.mapping!.target, uid), undefined, auto(now))
     mark(c.id, true, 'ok', describe(d.items), done)
     if (changes(d.items)) toast(`${now.name}: ${describe(d.items)}`)
   } catch (e) {

@@ -1,0 +1,40 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowRight, FileSpreadsheet, RefreshCw } from 'lucide-react'
+import { fold } from '../../engine/importer'
+import { exportSheets } from '../../excel'
+import { getState, native, nf, run, sealLog, type LogRow } from '../../store'
+import { Button, Empty, Notes, Page, Panel, Select, Text } from '../kit'
+
+const STEP = 100, SHOWN = 3
+const when = (t: string) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' })
+const day = (t: string) => new Date(t).toLocaleDateString('sv-SE')
+const Change = ({ c: [f, a, b] }: { c: LogRow['ch'][number] }) => <li><span className="muted">{f}:</span> {a && <span className={b ? 'was' : ''}>{a}</span>}{a && b && <ArrowRight size={13} aria-label="yeni değer" />}{b && <span>{b}</span>}{a && !b && <span className="muted"> (silindi)</span>}</li>
+
+export function LogPage() {
+  const [data, setData] = useState<{ rows: LogRow[]; problems: string[]; seal: string } | null>(null), [from, setFrom] = useState(''), [to, setTo] = useState(''), [who, setWho] = useState(''), [q, setQ] = useState(''), [max, setMax] = useState(STEP)
+  const load = useCallback(() => { if (native) run(sealLog().then(() => native!.logList()).then(r => setData({ ...r, rows: r.rows.reverse() }))) }, [])
+  useEffect(load, [load])
+  const users = useMemo(() => [...new Map((data?.rows ?? []).map(r => [r.u, r.u ? `${r.a} (${r.u})` : 'Program'])).entries()].map(([value, label]) => ({ value: value || '-', label })), [data])
+  const rows = useMemo(() => { const f = fold(q.trim()); return (data?.rows ?? []).filter(r => (!from || day(r.t) >= from) && (!to || day(r.t) <= to) && (!who || (r.u || '-') === who) && (!f || fold(`${r.op} ${r.kind} ${r.rec} ${r.src ?? ''}`).includes(f))) }, [data, from, to, who, q])
+  const filter = <T,>(set: (v: T) => void) => (v: T) => { set(v); setMax(STEP) }
+  const save = async () => {
+    const filters = [from && `Başlangıç ${from}`, to && `Bitiş ${to}`, who && `Kullanıcı ${users.find(u => u.value === who)?.label}`, q && `Kayıt "${q}"`].filter(Boolean).join(', ')
+    await exportSheets(`islem-gunlugu-${day(new Date().toISOString())}.xlsx`, [
+      { name: 'İşlem günlüğü', head: ['Sıra', 'Zaman', 'Kullanıcı adı', 'Ad soyad', 'İşlem', 'Kayıt türü', 'Kayıt', 'Alan', 'Eski', 'Yeni', 'Kaynak', 'Satır özeti'], rows: [...rows].reverse().flatMap(r => (r.ch.length ? r.ch : [['', '', ''] as const]).map(c => [r.n, when(r.t), r.u, r.a, r.op, r.kind, r.rec, c[0], c[1], c[2], r.src ?? '', r.h])) },
+      { name: 'Denetim', head: ['Bilgi', 'Değer'], rows: [['Kuruluş', getState().company.name], ['Oluşturma', when(new Date().toISOString())], ['Filtre', filters || 'Yok'], ['Bu dosyadaki satır', rows.length], ['Günlükteki satır', data!.rows.length], ['İlk kayıt', data!.rows.length ? when(data!.rows.at(-1)!.t) : ''], ['Denetim', data!.problems.length ? data!.problems.join(' ') : 'Değiştirilmiş ya da silinmiş satır bulunmadı'], ['Son satırın özeti', data!.seal]] },
+    ])
+    load()
+  }
+  return <Page title="İşlem günlüğü" sub="Bu bilgisayarda kimin, ne zaman, neyi değiştirdiğini gösterir. Satırlar programdan değiştirilemez ve silinemez." actions={native && <><Button icon={<RefreshCw size={15} />} onClick={load}>Yenile</Button><Button kind="primary" icon={<FileSpreadsheet size={16} />} disabled={!rows.length} onClick={() => run(save())}>Excel'e aktar</Button></>}>
+    {!native ? <Panel><p className="muted">Tarayıcı önizlemesindesiniz. İşlem günlüğü masaüstü programında tutulur.</p></Panel> : data && <>
+      {!!data.problems.length && <div role="alert"><Notes items={[{ level: 'hata', text: 'Günlük dosyası programın dışında değiştirilmiş.' }, ...data.problems.slice(0, 10).map(text => ({ level: 'hata' as const, text })), ...(data.problems.length > 10 ? [{ level: 'hata' as const, text: `${nf(data.problems.length - 10)} sorun daha var.` }] : [])]} /></div>}
+      <Panel>
+        <div className="form four"><Text label="Başlangıç" type="date" value={from} onChange={filter(setFrom)} /><Text label="Bitiş" type="date" value={to} onChange={filter(setTo)} /><Select label="Kullanıcı" value={who} onChange={filter(setWho)} options={users} empty="Hepsi" /><Text label="Kayıtta ara" value={q} onChange={filter(setQ)} placeholder="Tesis, faktör, dosya adı" /></div>
+        <p className="muted logsum">{nf(rows.length)} satır{rows.length !== data.rows.length && `, toplam ${nf(data.rows.length)}`}{!data.problems.length && <span className="state ok">Eksik ya da değiştirilmiş satır yok</span>}</p>
+        {!rows.length ? <Empty title="Bu filtreye uyan satır yok" /> : <table className="log"><thead><tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Kayıt</th><th>Eski → yeni</th></tr></thead><tbody>{rows.slice(0, max).map(r => <tr key={r.h}>
+          <td>{when(r.t)}</td><td>{r.a}{r.u && r.u !== r.a && <small>{r.u}</small>}</td><td>{r.op}{r.src && <small>{r.src}</small>}</td><td>{r.rec}{r.kind !== r.rec && <small>{r.kind}</small>}</td>
+          <td><ul>{r.ch.slice(0, SHOWN).map((c, i) => <Change key={i} c={c} />)}</ul>{r.ch.length > SHOWN && <details><summary>{nf(r.ch.length - SHOWN)} alan daha</summary><ul>{r.ch.slice(SHOWN).map((c, i) => <Change key={i} c={c} />)}</ul></details>}</td></tr>)}</tbody></table>}
+        {rows.length > max && <div className="actions"><Button onClick={() => setMax(max + STEP)}>{nf(Math.min(STEP, rows.length - max))} satır daha göster</Button></div>}
+      </Panel></>}
+  </Page>
+}

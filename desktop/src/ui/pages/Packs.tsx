@@ -54,7 +54,7 @@ function PackImport({ file, onClose }: { file: { name: string; sheets: SheetData
   const missing = [...need.map(f => f.label), ...(!meta.name.trim() ? ['Paket adı'] : []), ...(!source && !cols.source ? ['Kaynak'] : [])]
   const save = () => {
     const id = target || uid()
-    update(x => applyPack(x, { id, name: meta.name.trim(), source, year: meta.year, version: meta.version.trim(), file: file.name, at: new Date().toISOString() }, plan, uid, on), `${nf(n)} faktör alındı`)
+    update(x => applyPack(x, { id, name: meta.name.trim(), source, year: meta.year, version: meta.version.trim(), file: file.name, at: new Date().toISOString() }, plan, uid, on), `${nf(n)} faktör alındı`, { src: file.name })
     go('faktor', `esleme:${id}`)
   }
   const col = (k: PackField, v: string) => { const x = { ...cols }; if (v) x[k] = v; else delete x[k]; setCols(x) }

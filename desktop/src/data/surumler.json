@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-23",
+    "items": [
+      "Raporlar bölümüne İşlem günlüğü eklendi. Kimin, ne zaman, hangi kaydı değiştirdiği eski ve yeni değeriyle görünür.",
+      "Ekleme, değiştirme, silme, geri alma, Excel ve SAP aktarımları, faktör eşlemeleri, rapor çıktıları, yedekten açma ve program güncellemeleri yazılır. Parolalar yazılmaz.",
+      "Günlük tarihe, kullanıcıya ve kayda göre süzülür, doğrulayıcı için Excel'e aktarılır.",
+      "Günlük dosyası programın dışında değiştirilirse ya da satır silinirse program uyarır. Günlük bu sürümle başlar, önceki işlemler görünmez."
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-23",
     "items": [

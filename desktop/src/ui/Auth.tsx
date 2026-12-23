@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Leaf } from 'lucide-react'
-import { native, refreshAuth, run, setAuth, toast, useStore, type AuthState, type User } from '../store'
+import { native, refreshAuth, run, setAuth, toast, useStore, type AuthState, sealLog, type User } from '../store'
 import { Button, Modal, Notes, Segmented, Text } from './kit'
 
 /** Form gönderimi: çalışırken kilitler, hatayı formun üstünde gösterir. */
@@ -159,4 +159,4 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
   const p = usePassword(onDone)
   return <form className="stack" onSubmit={e => { e.preventDefault(); if (!p.off) p.send() }}>{p.fields('Şu anki şifre')}<div><button className="btn primary" disabled={p.off}>Şifreyi kaydet</button></div></form>
 }
-export async function signOut() { await native!.auth.logout(); await refreshAuth() }
+export async function signOut() { await sealLog(); await native!.auth.logout(); await refreshAuth() }

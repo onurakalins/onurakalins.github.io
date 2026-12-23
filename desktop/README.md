@@ -60,6 +60,14 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 - Şifre yenileme kodu yalnızca doğrulanmış adrese gider. Girişte kod sorma isteğe bağlıdır; posta gönderilemezse yönetici kurtarma koduyla girer.
 - `test/smtp.mjs` denemeler için dışarı posta göndermeyen küçük bir sunucudur.
 
+### İşlem günlüğü
+
+- `src/engine/gunluk.ts` iki veri durumunu karşılaştırıp okunur satırlar üretir. Ekranlar ayrıca bir şey yazmaz; yalnızca aktarımın kaynağını bildirir.
+- `electron/gunluk.cjs` satırları `gunluk.jsonl` dosyasına ekler. Her satır bir öncekinin SHA-256 özetini taşır, son satırın numarası ve özeti `gunluk-son.json` dosyasındadır.
+- Yazılan alan beş saniye ara verilince kesinleşir. O ana kadarki hali `gunluk-taslak.json` dosyasında durur.
+- 20 kayıttan fazlası birden eklenir ya da silinirse tek satırda toplamlarıyla yazılır. Değiştirilen kayıtlar her zaman tek tek yazılır.
+- Zincir gizli anahtar kullanmaz. Dosyaları bilen biri bütün zinciri baştan hesaplayabilir; buna karşı Excel çıktısındaki son satır özeti sonradan karşılaştırılabilir.
+
 ### Hesaplar Supabase'de
 
 İstenirse yalnızca hesaplar bir Supabase projesine taşınır, karbon verisi bilgisayarda kalır.

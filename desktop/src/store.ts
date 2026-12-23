@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { FACTORS } from './data/factors'
 import { emptyState } from './data/demo'
+import { diffState, replaced, type LogItem, type Why } from './engine/gunluk'
 import type { AppState, Factor, Scope } from './engine/types'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
@@ -31,7 +32,10 @@ interface AuthApi {
   remove(username: string): Promise<Account[]>
   newRecovery(): Promise<string>
 }
+export interface LogRow extends LogItem { n: number; u: string; a: string; h: string }
 interface Native {
+  logPut(p: { done: LogItem[]; draft: LogItem[] }): Promise<void>
+  logList(): Promise<{ rows: LogRow[]; problems: string[]; seal: string }>
   auth: AuthApi
   cloudInfo(): Promise<{ url: string | null }>
   cloudMove(url: string, code: string): Promise<number>
@@ -95,8 +99,29 @@ async function persist() {
   const text = JSON.stringify(state)
   try { if (native) await native.save(text); else localStorage.setItem(KEY, text) }
   catch (e) { toast(`Kaydedilemedi: ${(e as Error).message}`, 'hata') }
+  await putLog()
 }
-native?.onFlush(async () => { if (timer) { clearTimeout(timer); await persist() } })
+native?.onFlush(() => sealLog())
+
+/* ---------- İşlem günlüğü ---------- */
+// Yazılan metnin her harfi ayrı satır olmasın: beş saniye ara verilince ya da değişikliğin kaynağı değişince satır kesinleşir.
+// O ana kadarki hali taslak olarak diskte durur, program çökse de kaybolmaz.
+let base: AppState | null = null, why: Why = {}, changed = '', done: LogItem[] = [], idle: ReturnType<typeof setTimeout> | undefined
+function cut() {
+  clearTimeout(idle)
+  if (base && state && base !== state) done.push(...diffState(base, state, why, changed))
+  base = state
+}
+async function putLog() {
+  if (!native) { done = []; return }
+  const sent = done; done = []
+  try { await native.logPut({ done: sent, draft: base && state && base !== state ? diffState(base, state, why, changed) : [] }) }
+  catch (e) { done = [...sent, ...done]; toast(`İşlem günlüğüne yazılamadı: ${(e as Error).message}`, 'hata') }
+}
+/** Bekleyen kaydı ve günlük satırlarını hemen yazar. */
+export async function sealLog() { cut(); if (timer) { clearTimeout(timer); await persist() } else await putLog() }
+/** Karbon verisinin dışında kalan bir işlemi yazar; parola ve anahtarın kendisi verilmez. */
+export function note(op: string, kind: string, rec: string, ch: LogItem['ch'] = []) { cut(); done.push({ t: new Date().toISOString(), op, kind, rec, ch }); void putLog() }
 
 const migrate = (s: AppState): AppState => {
   const e = emptyState()
@@ -111,18 +136,27 @@ export async function load() {
     } else { const t = localStorage.getItem(KEY); state = t ? migrate(JSON.parse(t)) : null }
   } catch (e) { toast(`Veri açılamadı: ${(e as Error).message}`, 'hata') }
   if (native) { try { auth = await native.auth.state() } catch (e) { auth = { setup: false, user: null, last: '', mail: false, twoStep: false, error: (e as Error).message } } }
+  base = state
   loaded = true
   emit()
 }
-export function replaceState(s: AppState) { state = migrate(s); toasts = toasts.filter(t => !t.undo); emit(); void persist() }
+/** all verilirse tek tek farklar yerine verinin tamamının değiştiği yazılır */
+export function replaceState(s: AppState, w: Why & { all?: [op: string, rec: string] }) {
+  cut()
+  const prev = state; state = migrate(s); changed = new Date().toISOString()
+  if (w.all) { done.push(replaced(prev, state, ...w.all, changed)); base = state } else { why = w; cut(); why = {} }
+  toasts = toasts.filter(t => !t.undo); emit(); void persist()
+}
 /** Durumu değiştirir ve kaydı planlar. undoText verilirse geri alınabilir bildirim gösterir. */
-export function update(fn: (s: AppState) => AppState, undoText?: string) {
+export function update(fn: (s: AppState) => AppState, undoText?: string, w: Why = {}) {
+  if (w.src !== why.src || w.auto !== why.auto || w.op !== why.op) { cut(); why = w }
   const prev = state!
   state = fn(prev)
   // Eski bir geri alma, arada yapılan değişiklikleri de silerdi
   toasts = toasts.filter(t => !t.undo)
   if (timer) clearTimeout(timer)
   timer = setTimeout(persist, 400)
+  changed = new Date().toISOString(); clearTimeout(idle); idle = setTimeout(() => { cut(); void putLog() }, 5000)
   if (undoText) toast(undoText, 'ok', prev); else emit()
 }
 export const getState = () => state!
@@ -149,7 +183,7 @@ export const SEARCH = 'ara:'
 export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
+export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }
@@ -165,7 +199,7 @@ export function setAuth(a: AuthState) {
 /** Ana süreçteki güncel durumu alır; code yeni kurtarma kodudur */
 export const refreshAuth = async (code?: string) => setAuth({ ...await native!.auth.state(), code })
 export const useAuth = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => auth)
-native?.onLock(() => { if (auth?.user) setAuth({ ...auth, user: null, code: undefined, last: auth.user.username }) })
+native?.onLock(() => { void sealLog(); if (auth?.user) setAuth({ ...auth, user: null, code: undefined, last: auth.user.username }) })
 
 /* ---------- Biçim ---------- */
 export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })

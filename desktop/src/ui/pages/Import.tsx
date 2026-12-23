@@ -27,7 +27,7 @@ export function ImportPage() {
     if (m && sheet) update(x => ({ ...x, mappings: [{ id: uid(), name: file, columns: sheet.columns, mapping: m }, ...x.mappings.filter(o => !same(o.columns, sheet.columns))].slice(0, 30) }))
     setSheets([]); setM(null)
   }
-  const undoBatch = (id: string) => update(x => ({ ...x, activities: x.activities.filter(a => a.batchId !== id), readings: x.readings.filter(a => a.batchId !== id), batches: x.batches.filter(b => b.id !== id) }), 'Aktarım geri alındı')
+  const undoBatch = (id: string) => update(x => ({ ...x, activities: x.activities.filter(a => a.batchId !== id), readings: x.readings.filter(a => a.batchId !== id), batches: x.batches.filter(b => b.id !== id) }), 'Aktarım geri alındı', { src: 'Aktarımı silme' })
   const y = s.company.year, site = s.sites[0]?.code ?? '1000'
   return <Page title="Excel aktarımı" sub="Dosyanızın düzenini değiştirmeniz gerekmez. Sütunları bir kez eşlersiniz, aynı düzendeki dosyalar sonra kendiliğinden eşlenir."
     actions={sheet ? <Button onClick={() => { setSheets([]); setM(null) }}>Başka dosya seç</Button> : <Button onClick={() => run(exportTable('yaprak-sablon.xlsx', 'Faaliyet', ['Dönem', 'Enerji türü', 'Miktar', 'Birim', 'Tesis', 'Belge no'], [[`01.${y}`, 'Doğalgaz', 12500, 'Sm3', site, 'FTR-001'], [`01.${y}`, 'Elektrik', 250000, 'kWh', site, 'FTR-002'], [`01.${y}`, 'Motorin', 1800, 'L', site, '']]))}>Örnek şablon indir</Button>}>
