@@ -16,7 +16,7 @@ set ELECTRON_RUN_AS_NODE=1
 "%EXE%" "%~dp0deneme-sunucusu.cjs" %*
 goto end
 :missing
-echo Yaprak.exe bulunamadi. Bu iki dosyayi Yaprak.exe ile ayni klasore koyun.
+echo Yaprak.exe bulunamadi. Bu klasordeki butun dosyalari Yaprak.exe ile ayni klasore koyun.
 goto end
 :unzipped
 echo Bu dosya zip icinden acilmis. Once zip dosyasina sag tiklayip "Tumunu ayikla" deyin,

@@ -4,6 +4,7 @@
 // Çalıştırma: deneme-sunucusu.cmd, ağ için deneme-sunucusu-ag.cmd ya da: node deneme-sunucusu.cjs [ag] [port]
 const http = require('node:http')
 const os = require('node:os')
+const manyezit = require('./manyezit.cjs')
 
 const args = process.argv.slice(2), LAN = args.includes('ag'), HOST = LAN ? '0.0.0.0' : '127.0.0.1', port = args.find(a => /^\d+$/.test(a))
 const PORTS = port ? [Number(port)] : [50000, 48500, 18500] // Windows 50000'i başka programa ayırmış olabilir
@@ -82,7 +83,9 @@ const MASTER = {
 }
 
 const HOWTO = 'Yaprak\'ta Sistem bağlantıları > Bağlantı ekle ekranında önce "Ne gelecek?" alanını seçin.\nKayıt yolu boş, kimlik doğrulama Yok olsun.'
-const list = b => `ANA VERİ (her biri 10 kayıt). OData ve MII aynı kayıtları getirir, biri yeter.
+const aluminium = b => `ALÜMİNYUM ÖRNEĞİ
+
+ANA VERİ (her biri 10 kayıt). OData ve MII aynı kayıtları getirir, biri yeter.
 
   Tür: SAP OData servisi, Adres:
 ${Object.entries(MASTER).map(([k, m]) => `    ${m.title.padEnd(13)} ${b}${S4}ZANAVERI_SRV/${k}Set`).join('\n')}
@@ -134,9 +137,11 @@ const s4 = (r, type) => ({ Product: r.Matnr, ProductType: type, BaseUnit: r.Mein
 function answer(url) {
   const p = url.pathname, json = d => ({ type: 'application/json', body: JSON.stringify({ d }), rows: d.results.length }), all = rows => json({ __count: String(rows.length), results: rows })
   if (p === '/XMII/Illuminator') {
+    const other = manyezit.mii(url.searchParams.get('QueryTemplate') ?? ''); if (other) return rowset(other)
     const q = (url.searchParams.get('QueryTemplate') ?? '').split('/').at(-1).toLowerCase()
     return rowset(Object.values(MASTER).find(m => m.mii.toLowerCase() === q)?.rows ?? (Object.values(MONTHLY).find(x => x.mii.toLowerCase().endsWith(`/${q}`)) ?? MONTHLY.Okuma).rows())
   }
+  const other = manyezit.odata(p); if (other) return all(other)
   const own = Object.keys(MASTER).find(k => p.endsWith(`/ZANAVERI_SRV/${k}Set`))
   if (own) return all(MASTER[own].rows)
   if (p.endsWith('/A_Product')) { // iki sayfa: programın sayfaları birleştirdiği görülsün
@@ -163,7 +168,7 @@ const server = http.createServer((req, res) => {
   if (kind === 'Basic' && Buffer.from(value, 'base64').toString('utf8').split(':').slice(1).join(':') !== PASSWORD) return send(401, 'text/plain', 'Parola yanlış', 'parola yanlış')
   const a = answer(url)
   if (a) return send(200, a.type, a.body, `${a.rows} kayıt gönderildi`)
-  if (url.pathname === '/') return send(200, 'text/plain', `Deneme sunucusu çalışıyor. ${HOWTO}\n\n${list(base)}`, 'tarayıcıdan bakıldı')
+  if (url.pathname === '/') return send(200, 'text/plain', `Deneme sunucusu çalışıyor. ${HOWTO}\n\n${manyezit.list(base)}\n\n${aluminium(base)}`, 'tarayıcıdan bakıldı')
   send(404, 'text/plain', 'Adres bulunamadı', 'böyle bir adres yok')
 })
 
@@ -185,7 +190,9 @@ ${reach}
 ${HOWTO}
 Adresleri kopyalamak için tarayıcıda açın: ${b}
 
-${list(b)}
+${manyezit.list(b)}
+Alüminyum örneğinin adresleri de çalışıyor, tarayıcıdaki sayfanın altında yazar.
+
 Gelen istekler burada görünür:
 `)
 })

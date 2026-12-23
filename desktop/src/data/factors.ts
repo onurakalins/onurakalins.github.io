@@ -51,6 +51,7 @@ export const FACTORS: Factor[] = [
 
   proc('limestone', 'Kireç taşı kalsinasyonu (CaCO₃)', 0.43971, { aliases: ['kirec tasi', 'limestone'] }),
   proc('dolomite', 'Dolomit kalsinasyonu', 0.47732, { aliases: ['dolomit'] }),
+  proc('magnesite', 'Manyezit kalsinasyonu (MgCO₃)', 0.52197, { aliases: ['manyezit kalsinasyonu', 'magnesite calcination', 'mgco3'] }),
   proc('soda', 'Soda külü (Na₂CO₃)', 0.41492, { aliases: ['soda'] }),
   proc('eaf-electrode', 'Ark ocağı karbon elektrotu', 3.00, { aliases: ['elektrot', 'electrode'] }),
   proc('eaf-carbon', 'Ark ocağı karbon şarjı', 3.04, { aliases: ['karbon sarji'] }),

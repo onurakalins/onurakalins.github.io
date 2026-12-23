@@ -132,6 +132,7 @@ OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün
 - Windows paketi: dosyaları `Yaprak.exe` yanına koyup `deneme-sunucusu.cmd` dosyasını açın. Node.js gerekmez.
 - Geliştirme: `node deneme-sunucusu/deneme-sunucusu.cjs [ag] [port]`
 - Aylık veri 2026'nın on iki ayıdır: tüketim `ZENERJI_SRV/TuketimSet` ya da `Enerji/Sorgu/TuketimAylik`, sayaç okuması `OkumaSet` ya da `SayacAylik`, üretim `UretimSet` ya da `Uretim/Sorgu/UretimAylik`. MII'de `RowCount=5000` yazın.
+- `ZMANYEZIT_SRV` manyezit ve refrakter üreticisi örneğidir (`manyezit.cjs`): üç tesis, ana veri ve 2026'nın aylık tüketimi, okuması, üretimi. Miktarlar üretimden birim tüketimle hesaplanır, hepsi uydurmadır.
 - Ürün, malzeme, sayaç, ekipman ve tedarikçi için 10'ar kayıt `ZANAVERI_SRV/UrunSet` gibi OData, `AnaVeri/Urunler` gibi MII adreslerinden gelir. `A_Product` ve `A_Supplier` da yanıt verir. Tam liste pencerede ve tarayıcıda yazar. Kullanıcı adı ve parola seçilirse parola `deneme`, başka parola 401 döner.
 - 50000 portu doluysa 48500 ya da 18500 kullanılır, adres pencerede yazar.
 

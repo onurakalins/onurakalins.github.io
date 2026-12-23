@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.15.3",
+    "date": "2026-12-23",
+    "items": [
+      "Manyezit kalsinasyonu (MgCO₃) emisyon faktörü eklendi: 1 ton MgCO₃ için 0,52197 ton CO₂. Manyezit ve refrakter üreticilerinin proses emisyonu artık hesaplanır."
+    ]
+  },
+  {
     "version": "0.15.2",
     "date": "2026-12-23",
     "items": [

@@ -75,6 +75,10 @@ describe('faktörler', () => {
     const u = unitEmission(F.get('wood-t')!, 'AR6')
     expect(u.biogenic).toBeCloseTo(15.6 * 112); expect(u.co2e).toBeLessThan(50)
   })
+  it('manyezit kalsinasyonu Kapsam 1 proses emisyonudur, manyezit adlı malzeme ona eşlenmez', () => {
+    const f = F.get('magnesite')!; expect(f.scope).toBe(1); expect(unitEmission(f, 'AR6').co2e).toBeCloseTo(44.0095 / 84.3139 * 1000, 0)
+    expect(guessFactor('Manyezit kalsinasyonu', 't', FACTORS)).toBe('magnesite'); expect(guessFactor('Sinter manyezit', 't', FACTORS)).toBeNull(); expect(guessFactor('Dolomit kalsinasyonu', 't', FACTORS)).toBe('dolomite')
+  })
   it('kimlikler benzersiz, Kapsam 3 kategorili', () => {
     expect(F.size).toBe(FACTORS.length)
     for (const f of FACTORS) if (f.scope === 3) expect(f.s3cat).toBeGreaterThan(0)
