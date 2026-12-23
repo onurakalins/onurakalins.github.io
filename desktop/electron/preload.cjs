@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('yaprak', {
   saveFile: call('file:save'), pdf: call('pdf'),
   bgInfo: call('bg:info'), bgSet: call('bg:set'), bgStatus: call('bg:status'), notify: call('notify'),
   updateInfo: call('update:info'), updateCheck: call('update:check'), updateInstall: call('update:install'),
+  auth: Object.fromEntries(['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery'].map(n => [n, call(`auth:${n}`)])),
+  onLock: cb => { ipcRenderer.on('lock', () => cb()) },
   onUpdate: cb => { const f = (e, pct) => cb(pct); ipcRenderer.on('update', f); return () => ipcRenderer.off('update', f) },
   onGoto: cb => { ipcRenderer.on('goto', (e, page) => cb(page)) },
   onInbox: cb => { const f = () => cb(); ipcRenderer.on('inbox', f); return () => ipcRenderer.off('inbox', f) },

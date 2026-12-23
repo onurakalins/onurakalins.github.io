@@ -40,6 +40,15 @@ Kullanıcı menüden *Güncelleme* sayfasını açıp *Güncelle* düğmesine ba
 
 Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
 
+## Kullanıcılar
+
+İlk açılışta yönetici hesabı oluşturulur ve bir kez kurtarma kodu gösterilir. Yönetici, *Yönetim → Kullanıcılar* sayfasından kullanıcı açar. İki yetki vardır: *Yönetici* ve *Kullanıcı*. Kullanıcı, Yönetim dışındaki bütün sayfaları kullanır ve geçici şifresini ilk girişte değiştirir.
+
+- Hesaplar `kullanicilar.json` dosyasındadır (`electron/auth.cjs`). Şifreler scrypt özetiyle saklanır, geri okunamaz.
+- Beş yanlış denemeden sonra giriş, her denemede uzayarak en çok 15 dakika bekletilir.
+- Giriş yapılmadan yalnızca arka planda veri çekme çalışır. Pencere arka plana geçince oturum kapanır.
+- Hesaplar bilgisayara özeldir. Giriş programı korur, `veri.json` dosyasını şifrelemez: Windows hesabına erişen biri dosyayı okuyabilir ya da hesap dosyasını silebilir.
+
 ## Ana veri
 
 Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kayıtları* ekranındadır (`src/engine/master.ts`, `src/ui/pages/Master.tsx`). Emisyon faktörleri aynı menü grubundadır.

@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, Boxes, Building2, ClipboardList, Database, Download, FileSpreadsheet, FileText, Gauge, Home, Leaf, Library, PanelLeft, Plug, Ship, X } from 'lucide-react'
-import { dismiss, go, replaceState, uid, update, useApp, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
+import { BarChart3, Boxes, Building2, ClipboardList, Database, Download, LogOut, FileSpreadsheet, FileText, Gauge, Home, Leaf, Library, PanelLeft, Plug, Ship, UserCog, UserRound, X } from 'lucide-react'
+import { dismiss, go, native, replaceState, run, uid, update, useApp, useAuth, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { demoState, emptyState } from '../data/demo'
 import { Button, Num, Text } from './kit'
+import { AuthScreen, PasswordModal, signOut } from './Auth'
 import { FactorPicker } from './FactorPicker'
 import { HomePage } from './pages/Home'
 import { Dashboard } from './pages/Dashboard'
@@ -17,29 +18,31 @@ import { Factors } from './pages/Factors'
 import { Master } from './pages/Master'
 import { Org } from './pages/Org'
 import { UpdatePage } from './pages/Update'
+import { Users } from './pages/Users'
 
 const I = 18
-export const NAV: { group: string; items: { id: PageId; label: string; icon: ReactNode }[] }[] = [
+export const NAV: { group: string; admin?: boolean; items: { id: PageId; label: string; icon: ReactNode }[] }[] = [
   { group: '', items: [{ id: 'ana', label: 'Ana sayfa', icon: <Home size={I} /> }, { id: 'pano', label: 'Karbon panosu', icon: <BarChart3 size={I} /> }] },
   { group: 'Ana veri', items: [{ id: 'anaveri', label: 'Ana veri kayıtları', icon: <Database size={I} /> }, { id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }] },
   { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
   { group: 'Ürün ve süreç', items: [{ id: 'akis', label: 'Enerji akışı', icon: <Gauge size={I} /> }, { id: 'urun', label: 'Ürün ayak izi', icon: <Boxes size={I} /> }] },
   { group: 'Raporlar', items: [{ id: 'gri', label: 'GRI raporu', icon: <FileText size={I} /> }, { id: 'cbam', label: 'CBAM', icon: <Ship size={I} /> }] },
   { group: 'Ayarlar', items: [{ id: 'kurulus', label: 'Kuruluş ayarları', icon: <Building2 size={I} /> }, { id: 'guncelleme', label: 'Güncelleme', icon: <Download size={I} /> }] },
+  { group: 'Yönetim', admin: true, items: [{ id: 'kullanicilar', label: 'Kullanıcılar', icon: <UserCog size={I} /> }] },
 ]
 
 export function App() {
-  const loaded = useLoaded(), state = useStore()
-  return <>{!loaded ? null : state ? <Shell /> : <Welcome />}<Toasts /></>
+  const loaded = useLoaded(), state = useStore(), auth = useAuth()
+  return <>{!loaded ? null : native && auth && (!auth.user || auth.user.mustChange || auth.code) ? <AuthScreen key={auth.code ?? auth.user?.username ?? ''} auth={auth} /> : state ? <Shell /> : <Welcome />}<Toasts /></>
 }
 
 function Shell() {
-  const s = useApp(), route = useRoute()
+  const s = useApp(), route = useRoute(), user = useAuth()?.user, admin = user?.role === 'yonetici', [change, setChange] = useState(false)
   const [slim, setSlim] = useState(false)
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   const page = {
     ana: <HomePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
-    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />,
+    urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />, kullanicilar: admin ? <Users /> : <HomePage />,
   }[route.page]
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>
     <header className="bar">
@@ -48,11 +51,13 @@ function Shell() {
       <span className="co">{s.company.name || 'Adsız kuruluş'}</span>
       {s.demo && <span className="demo">Örnek veri</span>}
       <label className="year">Raporlama yılı<select value={s.company.year} onChange={e => update(x => ({ ...x, company: { ...x.company, year: +e.target.value } }))}>{years.map(y => <option key={y}>{y}</option>)}</select></label>
+      {user && <div className="me"><Button kind="ghost" title="Şifre değiştir" icon={<UserRound size={17} />} onClick={() => setChange(true)}>{user.name}</Button><Button kind="ghost" title="Çıkış yap" aria-label="Çıkış yap" icon={<LogOut size={17} />} onClick={() => run(signOut())} /></div>}
     </header>
-    <nav aria-label="Ana menü">{NAV.map(g => <div key={g.group}>{g.group && <h2>{g.group}</h2>}{g.items.map(i =>
+    <nav aria-label="Ana menü">{NAV.filter(g => !g.admin || admin).map(g => <div key={g.group}>{g.group && <h2>{g.group}</h2>}{g.items.map(i =>
       <button type="button" key={i.id} title={i.label} aria-current={route.page === i.id ? 'page' : undefined} onClick={() => go(i.id)}>{i.icon}<span>{i.label}</span></button>)}</div>)}</nav>
     <main>{page}</main>
     <FactorPicker />
+    {change && <PasswordModal onClose={() => setChange(false)} />}
   </div>
 }
 

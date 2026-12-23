@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-23",
+    "items": [
+      "Programa kullanıcı adı ve şifreyle girilir. İlk açılışta yönetici hesabı oluşturulur, verileriniz yerinde kalır.",
+      "Sol menüdeki Yönetim bölümünde yönetici kullanıcı açar, şifre sıfırlar, hesap kapatır ve siler.",
+      "Yeni kullanıcı ilk girişte kendi şifresini belirler. Yönetici şifresi unutulursa kurtarma kodu kullanılır.",
+      "Program arka plana geçince oturum kapanır, otomatik veri çekme sürer."
+    ]
+  },
+  {
     "version": "0.8.2",
     "date": "2026-12-23",
     "items": [

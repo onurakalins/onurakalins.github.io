@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
+const { createAuth } = require('./auth.cjs')
 
 // Saat ve tarih alanları Türkçe biçimde görünsün
 app.commandLine.appendSwitch('lang', 'tr')
@@ -127,8 +128,13 @@ async function startServer() {
 const inbox = () => { try { return fs.readdirSync(file('gelen')).filter(f => f.endsWith('.json')).map(f => readJson(file('gelen', f), null)).filter(Boolean).sort((a, b) => a.at.localeCompare(b.at)) } catch { return [] } }
 
 /* ---------- IPC ---------- */
+const auth = createAuth({ file: () => file('kullanicilar.json'), write: writeAtomic })
+const signedIn = () => { try { const u = auth.state().user; return !!u && !u.mustChange } catch { return false } }
+// Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
+const OPEN = new Set(['load', 'save', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
+  if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
   try { return { ok: true, value: await fn(...a) } } catch (err) { return { ok: false, error: explain(err) } }
 })
 const explain = err => {
@@ -140,6 +146,7 @@ const explain = err => {
   if (/EADDRINUSE/.test(s)) return `${PORT} numaralı port başka bir program tarafından kullanılıyor.`
   return s
 }
+for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery']) on(`auth:${n}`, auth[n])
 on('load', loadState)
 on('save', saveState)
 on('pull', pull)
@@ -300,6 +307,8 @@ function createWindow(hidden) {
       win.webContents.send('flush')
       syncTray(true)
       win.hide()
+      // Pencereyi tepsiden yeniden açan başka biri olabilir
+      auth.logout(); win.webContents.send('lock')
       const c = bgConf()
       if (!c.told) { notify('Program arka planda çalışmaya ve veri çekmeye devam ediyor. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.'); writeAtomic(file('arkaplan.json'), JSON.stringify({ ...c, told: true })) }
       return
@@ -321,7 +330,7 @@ else {
   app.on('before-quit', () => { quitting = true })
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      ...(process.platform === 'darwin' ? [{ role: 'appMenu', label: 'Yaprak' }] : [{ label: 'Dosya', submenu: [{ label: 'Veri klasörünü aç', click: () => shell.openPath(dir()) }, { type: 'separator' }, { role: 'quit', label: 'Çıkış' }] }]),
+      ...(process.platform === 'darwin' ? [{ role: 'appMenu', label: 'Yaprak' }] : [{ label: 'Dosya', submenu: [{ label: 'Veri klasörünü aç', click: () => { if (signedIn()) shell.openPath(dir()); else dialog.showMessageBox(win, { type: 'info', message: 'Veri klasörünü açmak için giriş yapmalısınız.' }) } }, { type: 'separator' }, { role: 'quit', label: 'Çıkış' }] }]),
       { label: 'Düzen', submenu: [{ role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü seç' }] },
       { label: 'Görünüm', submenu: [{ role: 'zoomIn', label: 'Yakınlaştır' }, { role: 'zoomOut', label: 'Uzaklaştır' }, { role: 'resetZoom', label: 'Gerçek boyut' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tam ekran' }] },
     ]))

@@ -7,7 +7,25 @@ export interface Inbox { id: string; connectionId: string; at: string; text: str
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 export interface NewVersion { version: string; size: number; url: string }
+export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean }
+export interface Account extends User { active: boolean; createdAt: string; lastLogin: string | null; me: boolean }
+/** code: yeni oluşturulan kurtarma kodu, yalnızca bir kez gösterilir */
+export interface AuthState { setup: boolean; user: User | null; last: string; code?: string; error?: string }
+interface AuthApi {
+  state(): Promise<AuthState>
+  setup(p: { username: string; name: string; password: string }): Promise<{ user: User; code: string }>
+  login(username: string, password: string): Promise<User>
+  logout(): Promise<void>
+  password(old: string, next: string): Promise<User>
+  recover(code: string, username: string, password: string): Promise<{ user: User; code: string }>
+  list(): Promise<Account[]>
+  save(p: { username: string; name: string; role: string; active: boolean; password: string; isNew: boolean }): Promise<Account[]>
+  remove(username: string): Promise<Account[]>
+  newRecovery(): Promise<string>
+}
 interface Native {
+  auth: AuthApi
+  onLock(cb: () => void): void
   load(): Promise<{ state: AppState | null; warning?: string }>
   save(text: string): Promise<void>
   pull(r: { id: string; url: string; auth: string; username?: string }): Promise<{ status: number; ok: boolean; text: string }>
@@ -77,6 +95,7 @@ export async function load() {
       if (r.warning) toast(r.warning, 'hata')
     } else { const t = localStorage.getItem(KEY); state = t ? migrate(JSON.parse(t)) : null }
   } catch (e) { toast(`Veri açılamadı: ${(e as Error).message}`, 'hata') }
+  if (native) { try { auth = await native.auth.state() } catch (e) { auth = { setup: false, user: null, last: '', error: (e as Error).message } } }
   loaded = true
   emit()
 }
@@ -115,11 +134,21 @@ export const SEARCH = 'ara:'
 export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme'
+export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }
 export const useRoute = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => route)
+
+/* ---------- Oturum: yalnızca masaüstü programında ---------- */
+let auth: AuthState | null = null
+export function setAuth(a: AuthState) {
+  // Sonraki kullanıcı öncekinin değişikliğini geri alamasın, onun açtığı sayfada başlamasın
+  if (a.user?.username !== auth?.user?.username) { toasts = []; picker = null; route = { page: 'ana' } }
+  auth = a; emit()
+}
+export const useAuth = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => auth)
+native?.onLock(() => { if (auth?.user) setAuth({ setup: false, user: null, last: auth.user.username }) })
 
 /* ---------- Biçim ---------- */
 export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })
