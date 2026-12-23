@@ -3,7 +3,7 @@ import { Copy, Plus, RefreshCw } from 'lucide-react'
 import { emptyMapping, guessFields, suggestValues, type RawRow } from '../../engine/importer'
 import { buildUrl, DEFAULT_SCHEDULE, hasToken, nextSlot } from '../../engine/sync'
 import type { Connection, Mapping, MasterKind, Schedule } from '../../engine/types'
-import { guessColumns, KINDS, MASTER, S4_PATH } from '../../engine/master'
+import { guessColumns, guessKind, KINDS, MASTER, S4_PATH } from '../../engine/master'
 import { AuthError, clearRetry, mark, noRows, pullText, rowsOf } from '../../scheduler'
 import { factorMap, getState, native, nf, note, run, toast, uid, update, useApp, type Background, type Inbox, type ServerInfo } from '../../store'
 import { Button, Empty, Modal, Notes, Page, Panel, Select, Text } from '../kit'
@@ -24,19 +24,20 @@ const mismatch = ({ conn, columns }: Staged): string | null => {
   const list = `Gelen sütunlar: ${columns.slice(0, 6).join(', ')}.`
   if (conn.master) return conn.masterCols || guessColumns(conn.master, columns)[MASTER[conn.master].code] ? null : `Gelen veri "${MASTER[conn.master].title}" ana verisine benzemiyor. ${list} Bağlantının adresini ya da "Ne gelecek?" seçimini kontrol edin.`
   const any = (['faaliyet', 'okuma', 'uretim'] as const).some(t => { const g = guessFields(columns, t); return g.period && g.quantity })
-  return conn.mapping || any ? null : `Gelen veride dönem ya da miktar sütunu tanınmadı. ${list} Ana veri çekiyorsanız bağlantıda "Ne gelecek?" alanını değiştirin.`
+  return conn.mapping || any ? null : `Gelen veride dönem ya da miktar sütunu tanınmadı. ${list}`
 }
 
 const blankConn = (master?: MasterKind): Connection => ({ id: '', name: master ? `SAP ${MASTER[master].title.toLocaleLowerCase('tr')}` : '', type: master ? 'odata' : 'mii', url: '', auth: 'basic', username: '', queryTemplate: '', params: '', master })
 
 export function Connections({ start }: { start?: string }) {
   const s = useApp()
-  const [edit, setEdit] = useState<Connection | null>(() => { const k = KINDS.find(k => start === `yeni:${k}`); return k ? blankConn(k) : null }), [busy, setBusy] = useState(''), [staged, setStaged] = useState<Staged | null>(null), [m, setM] = useState<Mapping | null>(null), [mm, setMm] = useState<MasterMap | null>(null)
+  const [edit, setEdit] = useState<Connection | null>(() => { const k = KINDS.find(k => start === `yeni:${k}`); return k ? blankConn(k) : null }), [busy, setBusy] = useState(''), [staged, setStaged] = useState<Staged | null>(null), [m, setM] = useState<Mapping | null>(null), [mm, setMm] = useState<MasterMap | null>(null), [pick, setPick] = useState<MasterKind | ''>('')
   const [server, setServer] = useState<ServerInfo | null>(null), [inbox, setInbox] = useState<Inbox[]>([]), [bg, setBg] = useState<Background | null>(null)
   const refresh = useCallback(() => { if (native) run(native.inboxList().then(setInbox)) }, [])
   useEffect(() => { if (!native) return; run(native.serverInfo().then(setServer)); run(native.bgInfo().then(setBg)); refresh(); return native.onInbox(refresh) }, [refresh])
 
   const stage = (conn: Connection, text: string, inboxId?: string) => {
+    setPick('')
     const rows = rowsOf(conn, text)
     if (!rows.length) throw new Error(noRows(conn, text))
     const columns = [...new Set(rows.slice(0, 200).flatMap(r => Object.keys(r)))], st = getState()
@@ -61,11 +62,19 @@ export function Connections({ start }: { start?: string }) {
     if (done.length) run(Promise.all(done.map(i => native!.inboxRemove(i.id))).then(refresh))
     setStaged(null)
   }
+  /** Bağlantı yanlış türde kaydedilmişse düzenleme ekranına dönmeden düzeltir */
+  const asMaster = (k: MasterKind) => {
+    if (!staged) return
+    update(x => ({ ...x, connections: x.connections.map(c => c.id === staged.conn.id ? { ...c, master: k } : c) }), `Bağlantı artık ${MASTER[k].title} getiriyor`)
+    setMm({ cols: guessColumns(k, staged.columns), fixed: {} }); setM(null); setPick(''); setStaged({ ...staged, conn: { ...staged.conn, master: k } })
+  }
   const odd = staged && mismatch(staged), warn = odd && <Notes items={[{ level: 'uyari', text: odd }]} />
   if (staged?.conn.master && mm) return <Page title={staged.conn.name} sub={`${MASTER[staged.conn.master].title}, ${nf(staged.rows.length)} satır geldi. Eşleme bu bağlantı için saklanır.`} actions={<Button onClick={() => setStaged(null)}>Vazgeç</Button>}>
     {warn}<MasterMapper kind={staged.conn.master} rows={staged.rows} columns={staged.columns} value={mm} onChange={setMm} conn={staged.conn} onDone={finish} /></Page>
+  const kind = staged && odd ? pick || guessKind(staged.columns, staged.conn.queryTemplate || staged.conn.url) || '' : ''
   if (staged && m) return <Page title={staged.conn.name} sub="Gelen veriyi eşleyin. Eşleme bu bağlantı için saklanır." actions={<Button onClick={() => setStaged(null)}>Vazgeç</Button>}>
-    {warn}<Mapper rows={staged.rows} columns={staged.columns} mapping={m} setMapping={setM} source="api" name={staged.conn.name} conn={staged.conn.type === 'webhook' ? undefined : staged.conn} onDone={finish} /></Page>
+    {warn}{odd && <Panel title="Bu bir ana veri mi?" sub="Tanım listeleri tüketim olarak aktarılamaz. Türünü seçince bağlantı da düzeltilir." actions={<Button kind="primary" disabled={!kind} onClick={() => kind && asMaster(kind)}>{kind ? `${MASTER[kind].title} olarak al` : 'Ana veri olarak al'}</Button>}><div className="form"><Select label="Ana veri türü" value={kind} onChange={v => setPick(v as MasterKind)} options={[{ value: '', label: 'Seçin' }, ...KINDS.map(k => ({ value: k, label: MASTER[k].title }))]} /></div></Panel>}
+    <Mapper rows={staged.rows} columns={staged.columns} mapping={m} setMapping={setM} source="api" name={staged.conn.name} conn={staged.conn.type === 'webhook' ? undefined : staged.conn} onDone={finish} /></Page>
 
   const copy = (t: string) => run(navigator.clipboard.writeText(t).then(() => toast('Kopyalandı')))
   return <Page title="Sistem bağlantıları" sub="SAP MII, S/4HANA ya da başka bir sistemden tüketim, sayaç, üretim ve ana veri alın."

@@ -187,6 +187,15 @@ export function guessColumns(k: MasterKind, columns: string[]): Record<string, s
   for (const t of tests) for (const f of MASTER[k].fields) if (!out[f.key]) { const h = cols.find(([c, x]) => !used.has(c) && t(f, x)); if (h) { out[f.key] = h[0]; used.add(h[0]) } }
   return out
 }
+const STEM: Record<MasterKind, RegExp> = { tesis: /tesis|plant/, urun: /urun|product/, malzeme: /malzeme|material/, sayac: /sayac|meter/, ekipman: /ekipman|workcenter|equipment/, tedarikci: /tedarikci|supplier|vendor/ }
+/** Gelen sütunlar hangi ana veriye benziyor? Önce adresin son parçasına, sonra dolan alan sayısına bakar. Eşitlikte tahmin etmez. */
+export function guessKind(columns: string[], address = ''): MasterKind | undefined {
+  const fit = KINDS.map(k => ({ k, g: guessColumns(k, columns) })).filter(({ k, g }) => g[MASTER[k].code] && g.name).map(({ k, g }) => ({ k, n: Object.keys(g).length }))
+  const last = fold(address.split('?')[0].split('/').filter(Boolean).at(-1) ?? ''), named = fit.filter(({ k }) => STEM[k].test(last))
+  if (named.length === 1) return named[0].k
+  const top = Math.max(...fit.map(x => x.n)), best = fit.filter(x => x.n === top)
+  return best.length === 1 ? best[0].k : undefined
+}
 export interface MasterRow { row: number; status: 'yeni' | 'guncel' | 'ayni' | 'hata' | 'atla'; code: string; name: string; message?: string; rec?: Rec; old?: Rec }
 export interface PlanOptions { fixed?: Record<string, string>; knownOnly?: boolean; dot?: boolean }
 /** SAP servisleri sayıyı noktalı yazar: "2.700" 2,7 demektir, Excel'deki gibi belirsiz sayılmaz. */

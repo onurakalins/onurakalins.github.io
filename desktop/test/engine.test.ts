@@ -6,7 +6,7 @@ import { demoState, emptyState } from '../src/data/demo'
 import { fullyMetered } from '../src/data/templates'
 import { computeRows, sumRows, unitEmission } from '../src/engine/calc'
 import { canConnect, computeFlow, flowByProduct } from '../src/engine/flow'
-import { applyMaster, decideMaster, describeMaster, flatten, guessColumns, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage } from '../src/engine/master'
+import { applyMaster, decideMaster, describeMaster, flatten, guessColumns, guessKind, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage } from '../src/engine/master'
 import { applyMapping, applyPack, guessPackColumns, mapTargets, packFactors, parseUnit, pickEffect, planPack, removePack, suggester, usedFactors, type PackOptions } from '../src/engine/pack'
 import { computePcf } from '../src/engine/product'
 import { applySync, buildUrl, changes, decideAuto, DEFAULT_SCHEDULE, isDue, lastSlot, nextSlot, planSync } from '../src/engine/sync'
@@ -473,5 +473,15 @@ describe('Excel sayı biçimi', () => {
   it('küsuratlı sütun iki basamak, faktör ve küçük değer yuvarlanmaz, tam sayı sütunu düz kalır', () => {
     expect(columnFormat('kg CO2e', [40887, 37745.4])).toBe('#,##0.00'); expect(columnFormat('Faktör değeri', [1.9397, 462])).toBe('#,##0.00####'); expect(columnFormat('Pay', [.0004, 1])).toBe('#,##0.00####')
     expect(columnFormat('Yıl', [2026, 2025])).toBeNull(); expect(columnFormat('Ad', ['a', null])).toBeNull()
+  })
+})
+
+describe('Ana veri türü tahmini', () => {
+  it('adresten ya da sütunlardan bulur, emin değilse boş bırakır', () => {
+    const c = ['Tag', 'Name', 'Werks', 'Enerji', 'Unit']
+    expect(guessKind(c, 'http://x/sap/ZMANYEZIT_SRV/SayacSet')).toBe('sayac'); expect(guessKind(c)).toBe('sayac'); expect(guessKind(c, 'Manyezit/Sayac')).toBe('sayac')
+    const m = ['Matnr', 'Maktx', 'Meins']
+    expect(guessKind(m)).toBeUndefined(); expect(guessKind(m, 'http://x/MalzemeSet?$top=5')).toBe('malzeme'); expect(guessKind(m, 'http://x/A_Product/')).toBe('urun')
+    expect(guessKind(['Lifnr', 'Name1', 'Land1'])).toBe('tedarikci'); expect(guessKind(['Donem', 'Miktar'])).toBeUndefined()
   })
 })
