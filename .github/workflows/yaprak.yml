@@ -71,7 +71,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v${{ needs.windows.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: kurulum
       - run: |

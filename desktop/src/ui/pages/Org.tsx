@@ -45,7 +45,7 @@ function Version() {
     {error && <Notes items={[{ level: 'hata', text: error }]} />}
     {!info.supported ? <p className="muted">Bu kopya kurulum dosyasıyla yüklenmediği için kendini güncelleyemez. Yaprak-Kurulum dosyasıyla bir kez kurarsanız sonraki sürümleri buradan alırsınız. Verileriniz aynı yerde kalır.</p>
       : step === 'indir' ? <><progress max={100} value={pct} aria-label="İndirme" /><p className="muted">{pct < 100 ? `İndiriliyor, %${pct}` : 'Kuruluyor. Program kapanıp yeniden açılacak.'}</p></>
-      : next ? <p>{next.version} sürümü hazır{next.size ? ` (${nf(next.size / 1e6)} MB)` : ''}. Program kapanır, güncellenir ve yeniden açılır. Verileriniz ve bağlantılarınız kalır. <a href={next.url} target="_blank" rel="noreferrer">Neler değişti?</a></p>
+      : next ? <p>{next.version} sürümü hazır{next.size ? ` (${nf(next.size / 1e6)} MB)` : ''}. Program kapanır, güncellenir ve yeniden açılır. Verileriniz ve bağlantılarınız kalır. <a className="linkish" href={next.url} target="_blank" rel="noreferrer">Neler değişti?</a></p>
       : <p className="muted">{next === null ? 'En güncel sürümü kullanıyorsunuz.' : 'Program yalnızca düğmeye bastığınızda github.com adresine bağlanır. Verileriniz gönderilmez.'}</p>}
   </Panel>
 }
