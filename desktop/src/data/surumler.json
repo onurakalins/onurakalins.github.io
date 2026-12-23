@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.16.2",
+    "date": "2026-12-23",
+    "items": [
+      "Sistem bağlantılarında çekilip aktarılmayan veri açıkça yazılır: \"Çekildi ama aktarılmadı\". Aktarınca kaç kaydın girdiği görünür."
+    ]
+  },
+  {
     "version": "0.16.1",
     "date": "2026-12-23",
     "items": [

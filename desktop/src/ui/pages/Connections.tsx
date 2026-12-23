@@ -10,6 +10,8 @@ import { Button, Empty, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { Mapper } from './Mapper'
 import { MasterMapper, type MasterMap } from './Master'
 
+/** Çekmek tek başına yetmez: kayıtlar önizlemedeki aktar düğmesiyle programa girer */
+const WAITING = 'Çekildi ama aktarılmadı'
 const TYPES: { value: Connection['type']; label: string }[] = [
   { value: 'mii', label: 'SAP MII (Illuminator sorgusu)' }, { value: 'odata', label: 'SAP OData servisi' }, { value: 'rest', label: 'REST API (JSON ya da XML)' }, { value: 'webhook', label: 'Dışarıdan gönderim (karşı sistem buraya yollar)' },
 ]
@@ -48,11 +50,12 @@ export function Connections({ start }: { start?: string }) {
     setBusy(c.id)
     try {
       stage(c, await pullText(c)); clearRetry(c.id)
-      mark(c.id, false, 'ok', 'Veri çekildi', { paused: undefined })
+      mark(c.id, false, 'ok', WAITING, { paused: undefined })
     } catch (e) { mark(c.id, false, 'hata', (e as Error).message, e instanceof AuthError && c.schedule ? { paused: (e as Error).message } : {}); throw e } finally { setBusy('') }
   }
-  const finish = () => {
-    if (staged) update(x => ({ ...x, connections: x.connections.map(c => c.id === staged.conn.id ? { ...c, ...(staged.conn.master ? { masterCols: mm!.cols, masterFixed: mm!.fixed, masterKnown: mm!.known } : { mapping: m! }), ...(c.lastLevel === 'bekliyor' ? { lastLevel: 'ok' as const, lastStatus: 'İncelendi' } : {}) } : c) }))
+  const finish = (n?: number) => {
+    const said = n == null ? {} : { lastLevel: 'ok' as const, lastStatus: n ? `${nf(n)} kayıt aktarıldı` : 'Yeni ya da değişen kayıt yok' }
+    if (staged) update(x => ({ ...x, connections: x.connections.map(c => c.id === staged.conn.id ? { ...c, ...(staged.conn.master ? { masterCols: mm!.cols, masterFixed: mm!.fixed, masterKnown: mm!.known } : { mapping: m! }), ...(c.lastLevel === 'bekliyor' ? { lastLevel: 'ok' as const, lastStatus: 'İncelendi' } : {}), ...said } : c) }))
     // Yeni çekilen veri işlendiyse aynı bağlantının bekleyen eski paketi de geçersizdir
     const done = staged ? inbox.filter(i => i.id === staged.inboxId || (staged.conn.type !== 'webhook' && i.connectionId === staged.conn.id)) : []
     if (done.length) run(Promise.all(done.map(i => native!.inboxRemove(i.id))).then(refresh))
@@ -74,7 +77,7 @@ export function Connections({ start }: { start?: string }) {
       <table><thead><tr><th>Bağlantı</th><th>Tür</th><th>Otomatik çekme</th><th>Son çalışma</th><th /></tr></thead><tbody>{s.connections.map(c => <tr key={c.id}>
         <td><button type="button" className="linkish" onClick={() => setEdit(c)}>{c.name}</button><small>{c.type === 'webhook' ? `/api/v1/ingest/${c.id}` : c.url.split('?')[0]}</small></td><td>{TYPES.find(t => t.value === c.type)!.label}<small>{c.master ? `Ana veri: ${MASTER[c.master].title}` : 'Tüketim, okuma, üretim'}</small></td>
         <td>{c.type === 'webhook' ? '—' : !c.schedule ? 'Kapalı' : c.paused ? <span className="state hata">Durduruldu</span> : <>{EVERY.find(e => e.value === c.schedule!.every)!.label}<small>Sıradaki: {when(nextSlot(c.schedule, new Date()))}</small></>}</td>
-        <td>{c.lastRun ? <>{when(c.lastRun)}<small className={c.lastLevel === 'hata' ? 'miss' : ''}>{c.lastStatus}</small></> : 'Henüz çalışmadı'}</td>
+        <td>{c.lastRun ? <>{when(c.lastRun)}<small className={c.lastLevel === 'hata' || c.lastStatus === WAITING ? 'miss' : ''}>{c.lastStatus}</small></> : 'Henüz çalışmadı'}</td>
         <td className="r">{c.type !== 'webhook' && <Button icon={<RefreshCw size={15} className={busy === c.id ? 'spin' : ''} />} disabled={!!busy} onClick={() => run(fetchNow(c))}>{busy === c.id ? 'Çekiliyor' : 'Veriyi çek'}</Button>}</td></tr>)}</tbody></table>}
 </Panel>
     {bg && <Panel title="Arka planda çalışma" sub={bg.background ? 'Otomatik çekme ya da veri alma ucu açıksa pencereyi kapatmak programı durdurmaz. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.' : 'Otomatik çekme yalnızca pencere açıkken çalışır. Kaçırılan çekme, programı açtığınızda bir kez yapılır.'}>
