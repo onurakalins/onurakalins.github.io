@@ -61,7 +61,7 @@ function createCloud({ url, read, write, fetch, now = Date.now, onEnd = () => {}
   }
   const pass = op => (...a) => call(op, ...a)
   return {
-    signedIn: () => !!user && !user.mustChange,
+    signedIn: () => !!user && !user.mustChange && !user.mustVerify,
     state: () => { const c = cache(); return { setup: false, user, last: c.last, mail: c.mail && !user?.offline, twoStep: c.twoStep, cloud: true } },
     async login(username, password) {
       token = null; user = null
@@ -77,9 +77,12 @@ function createCloud({ url, read, write, fetch, now = Date.now, onEnd = () => {}
     ...Object.fromEntries(['loginCode', 'forgot', 'emailStart', 'emailDone', 'twoStep', 'list', 'save', 'remove', 'newRecovery', 'mailGet', 'mailSave', 'mailClear'].map(n => [n, pass(n)])),
     setup: async () => { throw new Error('Yönetici hesabı zaten var.') },
     /** Yalnızca Supabase'e ulaşmadan yapılabilen yerel işlemler için; sunucu kendi yetkisini ayrıca denetler. */
-    assertAdmin() { if (!user || user.role !== 'yonetici' || user.mustChange) throw new Error('Bu işlem için yönetici olarak giriş yapmalısınız.') },
+    assertAdmin() { if (!user || user.role !== 'yonetici' || user.mustChange || user.mustVerify) throw new Error('Bu işlem için yönetici olarak giriş yapmalısınız.') },
     /** Başka bilgisayarda kapatılan hesap burada da kilitlensin. */
-    async refresh() { if (!token || !user) return; try { await call('state') } catch { return } if (!user) { token = null; onEnd() } },
+    async refresh() { if (!token || !user) return; const was = user.mustVerify; try { await call('state') } catch { return }
+      // Kod sorma başka bilgisayarda açıldıysa doğrulanmamış kullanıcı yeniden girip adresini doğrular
+      if (user?.mustVerify && !was) this.logout()
+      if (!user) { token = null; onEnd() } },
     probe: async base => { const r = await post(base, 'state', []); if (r.state?.setup !== false) throw new Error('Bu projede henüz Yaprak hesabı yok. Önce yönetici, hesapların bulunduğu bilgisayarda Yönetim bölümünden taşımalı.') },
     move: async (base, code, doc) => { const r = await post(base, 'kur', [code, doc]); if (r.error) throw new Error(r.error); return r.value },
   }

@@ -73,4 +73,13 @@ describe('kullanıcı hesapları', () => {
     a.logout(); await expect(a.loginCode('123456')).rejects.toThrow('Önce'); f.t.now += 61000; f.m.fail = 'Posta sunucusuna ulaşılamadı.'; await expect(a.login('admin', boss.password)).rejects.toThrow('ulaşılamadı'); expect(a.state().user).toBeNull()
     await a.recover(code, 'admin', 'yeni-sifre-1'); expect(a.state().user.username).toBe('admin')
   })
+  it('kod sorma açıkken adresini doğrulamayan kullanıcı giremez, kodu başka adrese yönlendiremez', async () => {
+    const f = fresh(), a = f.open(), { code } = await a.setup({ ...boss, email: 'ben@ornek.com' }); await a.emailStart('ben@ornek.com'); await a.emailDone(f.code()); await a.save({ ...worker, email: 'ayse@ornek.com' }); await a.save({ ...worker, username: 'can', role: 'yonetici' }); await a.twoStep(true); a.logout()
+    await a.login('ayse', 'gecici-123'); expect(a.state().user).toMatchObject({ mustChange: true, mustVerify: true }); expect(await a.password('gecici-123', 'benim-sifrem')).toMatchObject({ mustChange: false, mustVerify: true })
+    f.box.length = 0; await expect(a.emailStart('kotu@ornek.com', 'benim-sifrem')).rejects.toThrow('kayıtlı adrese'); expect(f.box).toHaveLength(0); await expect(a.emailDone('123456')).rejects.toThrow('süresi'); expect(a.state().user.mustVerify).toBe(true)
+    expect(await a.emailStart('ayse@ornek.com')).toBe('a***@ornek.com'); expect(await a.emailDone(f.code())).toMatchObject({ emailOk: true, mustVerify: false }); a.logout(); f.t.now += 61000; expect(await a.login('ayse', 'benim-sifrem')).toEqual({ sentTo: 'a***@ornek.com' }); a.logout()
+    // Adresi olmayan yönetici de doğrulamadan yönetim işlemi yapamaz
+    await a.login('can', 'gecici-123'); await a.password('gecici-123', 'can-sifresi'); expect(() => a.list()).toThrow('yönetici'); await expect(a.twoStep(false)).rejects.toThrow('yönetici'); await expect(a.emailStart('can@ornek.com', 'yanlis')).rejects.toThrow('şifre yanlış'); await a.emailStart('can@ornek.com', 'can-sifresi'); await a.emailDone(f.code()); expect(a.list()).toHaveLength(3); a.logout()
+    f.m.fail = 'Posta sunucusuna ulaşılamadı.'; expect((await a.recover(code, 'admin', 'yeni-sifre-1')).user.mustVerify).toBe(false); await expect(a.save({ username: 'admin', name: '', role: 'yonetici', active: true, password: '', isNew: false, email: 'baska@ornek.com' })).rejects.toThrow('Kendi adresinizi'); await a.twoStep(false); a.logout(); expect((await a.login('can', 'can-sifresi')).user!.mustVerify).toBe(false)
+  })
 })

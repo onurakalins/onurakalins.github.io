@@ -127,21 +127,21 @@ function Forced() {
   </Screen>
 }
 
-/** Girişten sonra, adresi henüz doğrulanmamış kullanıcıya bir kez sorulur. */
-export function VerifyScreen({ user, skip }: { user: User; skip: () => void }) {
+/** Girişten sonra, adresi henüz doğrulanmamış kullanıcıya bir kez sorulur. skip yoksa doğrulamadan geçilemez. */
+export function VerifyScreen({ user, skip }: { user: User; skip?: () => void }) {
   const e = useEmail(user)
-  return <Screen key={String(!!e.sentTo)} title="E-posta adresinizi doğrulayın." text="Şifrenizi unutursanız yenileme kodu bu adrese gider." onSubmit={e.send}>
+  return <Screen key={String(!!e.sentTo)} title="E-posta adresinizi doğrulayın." text={skip ? 'Şifrenizi unutursanız yenileme kodu bu adrese gider.' : 'Girişte kod sorma açık. Programa girmek için adresinizi bir kez doğrulayın, sonraki girişlerde kod bu adrese gider.'} onSubmit={e.send}>
     <h2>E-posta doğrulama</h2>{e.fields}
-    <div className="actions"><button className="btn primary" disabled={e.off}>{e.label}</button><Button onClick={skip}>Şimdi değil</Button></div>
+    <div className="actions"><button className="btn primary" disabled={e.off}>{e.label}</button>{skip ? <Button onClick={skip}>Şimdi değil</Button> : <Button onClick={() => void signOut()}>Çıkış yap</Button>}</div>
   </Screen>
 }
 function useEmail(user: User) {
   const { busy, submit, note } = useSubmit(), [email, setEmail] = useState(user.email), [pass, setPass] = useState(''), [sentTo, setSent] = useState(''), [code, setCode] = useState('')
-  const other = email.trim().toLowerCase() !== user.email, start = () => native!.auth.emailStart(email, pass)
+  const fixed = !!user.mustVerify && !!user.email, other = email.trim().toLowerCase() !== user.email, start = () => native!.auth.emailStart(email, pass)
   const send = () => submit(async () => { if (!sentTo) return setSent(await start()); await native!.auth.emailDone(code); toast('E-posta adresiniz doğrulandı'); await refreshAuth() })
   return { sentTo, send, off: busy || (sentTo ? !code.trim() : !email.trim() || other && !pass || !other && user.emailOk), label: sentTo ? 'Doğrula' : busy ? 'Gönderiliyor' : 'Kod gönder',
-    fields: <>{note}{sentTo ? <><p>Kodu {sentTo} adresine gönderdik.</p><CodeField value={code} onChange={setCode} /><div className="actions"><Resend send={start} /><Button onClick={() => { setSent(''); setCode('') }}>Adresi değiştir</Button></div></>
-      : <><Text label="E-posta" value={email} onChange={setEmail} hint={user.emailOk && !other ? 'Bu adres doğrulandı.' : undefined} />{other && <Text label="Şu anki şifre" type="password" value={pass} onChange={setPass} hint="Adres değişikliği için gerekir" />}</>}</> }
+    fields: <>{note}{sentTo ? <><p>Kodu {sentTo} adresine gönderdik.</p><CodeField value={code} onChange={setCode} /><div className="actions"><Resend send={start} />{!fixed && <Button onClick={() => { setSent(''); setCode('') }}>Adresi değiştir</Button>}</div></>
+      : <><Text label="E-posta" value={email} onChange={setEmail} disabled={fixed} hint={fixed ? 'Bu adresi yöneticiniz kaydetti. Yanlışsa yöneticinize başvurun.' : user.emailOk && !other ? 'Bu adres doğrulandı.' : undefined} />{other && <Text label="Şu anki şifre" type="password" value={pass} onChange={setPass} hint="Adres değişikliği için gerekir" />}</>}</> }
 }
 
 export function AccountModal({ user, mail, onClose }: { user: User; mail: boolean; onClose: () => void }) {

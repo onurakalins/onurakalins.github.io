@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.14.0",
+    "date": "2026-12-23",
+    "items": [
+      "Girişte kod sorma açıkken e-posta adresini doğrulamayan kullanıcı artık programa giremez. Önce adresine gelen kodu girer.",
+      "Yöneticinin kaydettiği adres bu ekranda değiştirilemez, kod yalnızca o adrese gider."
+    ]
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-23",
     "items": [

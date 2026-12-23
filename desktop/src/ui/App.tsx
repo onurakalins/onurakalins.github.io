@@ -39,7 +39,7 @@ export function App() {
   const user = auth?.user
   // Başkası girince yeniden sorulur
   if (!user && later) setLater('')
-  return <>{!loaded ? null : native && auth && (!auth.user || auth.user.mustChange || auth.code) ? <AuthScreen key={auth.code ?? auth.user?.username ?? ''} auth={auth} /> : auth?.mail && user?.email && !user.emailOk && later !== user.username ? <VerifyScreen user={user} skip={() => setLater(user.username)} /> : state ? <Shell /> : <Welcome />}<Toasts /></>
+  return <>{!loaded ? null : native && auth && (!auth.user || auth.user.mustChange || auth.code) ? <AuthScreen key={auth.code ?? auth.user?.username ?? ''} auth={auth} /> : user?.mustVerify ? <VerifyScreen user={user} /> : auth?.mail && user?.email && !user.emailOk && later !== user.username ? <VerifyScreen user={user} skip={() => setLater(user.username)} /> : state ? <Shell /> : <Welcome />}<Toasts /></>
 }
 
 function Shell() {

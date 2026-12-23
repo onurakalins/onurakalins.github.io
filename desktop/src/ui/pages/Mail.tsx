@@ -44,7 +44,7 @@ export function MailPage() {
     </div></Panel>
     {auth.mail && !me.emailOk && <Panel title="Kendi adresinizi doğrulayın" sub="Şifrenizi unutursanız kod bu adrese gelir."><EmailForm key={me.email} user={me} /></Panel>}
     {auth.mail && <Panel title="Girişte kod sorma"><div className="stack"><label className="check"><input type="checkbox" checked={auth.twoStep} disabled={!me.emailOk && !auth.twoStep} onChange={e => run(native!.auth.twoStep(e.target.checked).then(() => refreshAuth()))} />Her girişte şifreden sonra e-posta kodu iste</label>
-      <p className="muted">E-posta adresi doğrulanmamış kullanıcılar yalnızca şifreyle girer. İnternet kesilirse kod gönderilemez, o zaman yönetici yalnızca kurtarma koduyla girebilir.{!me.emailOk && ' Açmak için önce kendi adresinizi doğrulayın.'}</p></div></Panel>}
+      <p className="muted">Adresini doğrulamamış kullanıcı ilk girişte doğrulamadan programa giremez. Adresi yoksa o ekranda kendisi yazar. İnternet kesilirse kod gönderilemez, o zaman yönetici yalnızca kurtarma koduyla girebilir.{!me.emailOk && ' Açmak için önce kendi adresinizi doğrulayın.'}</p></div></Panel>}
     {off && <Modal title="E-posta gönderimini kapat" onClose={() => setOff(false)} footer={<><Button onClick={() => setOff(false)}>Vazgeç</Button><Button kind="danger" onClick={() => run(native!.mailClear().then(async () => { setOff(false); setSaved(null); setC({ ...PRESET.gmail, user: '', from: '' }); setKind('gmail'); await refreshAuth(); toast('E-posta gönderimi kapatıldı') }))}>Gönderimi kapat</Button></>}><p>Hesap bilgileri ve şifresi silinir. Şifre yenileme kodu gönderilemez, girişte kod sorma da kapanır.</p></Modal>}
   </Page>
 }

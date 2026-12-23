@@ -30,7 +30,9 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
   // Eşzamanlı istekler deneme sayacını atlatmasın
   const serial = fn => (...a) => { const r = queue.then(() => fn(...a)); queue = r.catch(() => {}); return r }
   const must = () => { const d = read(); if (!d) throw new Error('Henüz kullanıcı yok.'); return d }
-  const pub = u => ({ username: u.username, name: u.name, role: u.role, mustChange: !!u.mustChange, email: u.email ?? '', emailOk: !!u.emailOk })
+  /** Girişte kod sorma açıkken adresini doğrulamayan kullanıcı, doğrulayana kadar programa giremez. Kurtarma koduyla giren yönetici, posta çalışmıyorsa dışarıda kalmasın diye ayrıdır. */
+  const mustVerify = (u, d) => !!d.twoStep && !u.emailOk && mail.ready() && !(session.recovered && session.current === u.username)
+  const pub = (u, d) => ({ username: u.username, name: u.name, role: u.role, mustChange: !!u.mustChange, mustVerify: mustVerify(u, d), email: u.email ?? '', emailOk: !!u.emailOk })
   const find = (d, id) => { const n = norm(id); return d.users.find(u => u.username === n || n && u.email === n) }
   const free = (d, email, u) => { if (email && d.users.some(x => x !== u && x.email === email)) throw new Error('Bu e-posta adresi başka bir hesapta kayıtlı.') }
   /** Aynı adrese bir dakika içinde ikinci kod gitmez; ilk kod geçerli kalır. */
@@ -60,21 +62,21 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
   const admins = d => d.users.filter(u => u.role === 'yonetici' && u.active)
   function admin() {
     const d = must(), me = session.current && d.users.find(u => u.username === session.current)
-    if (!me?.active || me.role !== 'yonetici' || me.mustChange) throw new Error('Bu işlem için yönetici olarak giriş yapmalısınız.')
+    if (!me?.active || me.role !== 'yonetici' || me.mustChange || mustVerify(me, d)) throw new Error('Bu işlem için yönetici olarak giriş yapmalısınız.')
     return d
   }
-  const enter = (d, u) => { clear(u); u.lastLogin = new Date(now()).toISOString(); d.last = u.username; store(d); session.current = u.username; return { user: pub(u) } }
-  const list = d => d.users.map(u => ({ ...pub(u), active: u.active, createdAt: u.createdAt, lastLogin: u.lastLogin ?? null, me: u.username === session.current }))
+  const enter = (d, u) => { clear(u); u.lastLogin = new Date(now()).toISOString(); d.last = u.username; store(d); session.current = u.username; session.recovered = false; return { user: pub(u, d) } }
+  const list = d => d.users.map(u => ({ ...pub(u, d), active: u.active, createdAt: u.createdAt, lastLogin: u.lastLogin ?? null, me: u.username === session.current }))
 
   return {
-    state() { const d = read(), u = d?.users.find(x => x.username === session.current); return { setup: !d, user: u ? pub(u) : null, last: d?.last ?? '', mail: mail.ready(), twoStep: !!d?.twoStep } },
+    state() { const d = read(), u = d?.users.find(x => x.username === session.current); return { setup: !d, user: u ? pub(u, d) : null, last: d?.last ?? '', mail: mail.ready(), twoStep: !!d?.twoStep } },
     setup: serial(async ({ username, name, password, email }) => {
       if (read()) throw new Error('Yönetici hesabı zaten var.')
       const u = norm(username); checkUser(u); checkPass(password, u)
       const address = cleanEmail(email), code = newCode(), at = new Date(now()).toISOString()
       store({ users: [{ username: u, name: String(name ?? '').trim() || u, role: 'yonetici', active: true, email: address, hash: await hash(password), createdAt: at, lastLogin: at }], recovery: { hash: await hash(plainCode(code)) }, last: u })
       session.current = u
-      return { user: pub(read().users[0]), code }
+      const d = read(); return { user: pub(d.users[0], d), code }
     }),
     login: serial(async (username, password) => {
       const d = must(), u = find(d, username)
@@ -107,6 +109,8 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       const d = must(), u = d.users.find(x => x.username === session.current && x.active), to = cleanEmail(email)
       if (!u) throw new Error('Önce giriş yapın.')
       if (!to) throw new Error('E-posta adresinizi yazın.')
+      // Şifreyi ele geçiren biri kodu kendi adresine yönlendiremesin
+      if (mustVerify(u, d) && u.email && to !== u.email) throw new Error('Kod yalnızca hesabınızda kayıtlı adrese gider. Adres yanlışsa yöneticinize başvurun.')
       free(d, to, u)
       if (to !== u.email) { guard(u); if (!await verify(password ?? '', u.hash)) { fail(u); store(d); throw new Error('Şu anki şifre yanlış.') } }
       await issue('adres', u, to, 'E-posta adresinizi doğrulama')
@@ -117,7 +121,7 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       if (!u) throw new Error('Önce giriş yapın.')
       const to = redeem('adres', u.username, code)
       free(d, to, u); u.email = to; u.emailOk = true; store(d)
-      return pub(u)
+      return pub(u, d)
     }),
     twoStep: serial(async on => {
       const d = admin()
@@ -125,7 +129,7 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       d.twoStep = !!on; store(d)
     }),
     assertAdmin: () => { admin() },
-    logout() { session.current = null; session.pending = null },
+    logout() { session.current = null; session.pending = null; session.recovered = false },
     password: serial(async (oldPass, newPass) => {
       const d = must(), u = d.users.find(x => x.username === session.current && x.active)
       if (!u) throw new Error('Önce giriş yapın.')
@@ -134,7 +138,7 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       checkPass(newPass, u.username)
       if (oldPass === newPass) throw new Error('Yeni şifre eskisinden farklı olmalı.')
       u.hash = await hash(newPass); delete u.mustChange; clear(u); store(d)
-      return pub(u)
+      return pub(u, d)
     }),
     /** Şifresini unutan yönetici için. Kod bir kez geçer, yenisi verilir. */
     recover: serial(async (code, username, newPass) => {
@@ -143,8 +147,8 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       if (!await verify(plainCode(code), d.recovery.hash) || !u || u.role !== 'yonetici') { fail(d.recovery); store(d); throw new Error('Kurtarma kodu ya da yönetici kullanıcı adı yanlış.') }
       checkPass(newPass, u.username)
       const next = newCode()
-      u.hash = await hash(newPass); u.active = true; delete u.mustChange; clear(u); u.lastLogin = new Date(now()).toISOString(); d.recovery = { hash: await hash(plainCode(next)) }; d.last = u.username; store(d); session.current = u.username
-      return { user: pub(u), code: next }
+      u.hash = await hash(newPass); u.active = true; delete u.mustChange; clear(u); u.lastLogin = new Date(now()).toISOString(); d.recovery = { hash: await hash(plainCode(next)) }; d.last = u.username; store(d); session.current = u.username; session.recovered = true
+      return { user: pub(u, d), code: next }
     }),
     list: () => list(admin()),
     /** password doluysa şifre sıfırlanır; kullanıcı ilk girişte kendi şifresini belirler. */
@@ -155,6 +159,7 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
       if (isNew || password) checkPass(password, key)
       if (!isNew && key === session.current && password) throw new Error('Kendi şifrenizi sağ üstteki adınıza tıklayarak değiştirin.')
       const address = email === undefined ? old?.email ?? '' : cleanEmail(email); free(d, address, old)
+      if (key === session.current && address !== (old.email ?? '') && d.twoStep && mail.ready()) throw new Error('Girişte kod sorma açık. Kendi adresinizi sağ üstteki adınıza tıklayıp E-posta bölümünden değiştirin, yeni adres kodla doğrulanır.')
       const u = old ?? { username: key, createdAt: new Date(now()).toISOString() }
       const last = old && admins(d).length === 1 && admins(d)[0] === old
       if (last && (role !== 'yonetici' || !active)) throw new Error('Son yöneticinin yetkisi alınamaz ve hesabı kapatılamaz.')

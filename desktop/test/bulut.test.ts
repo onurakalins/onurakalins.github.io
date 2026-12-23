@@ -19,13 +19,13 @@ const q = (t: string, p?: unknown[]) => db.tx(f => f(t, p)) as Promise<any[]>, c
 const setupCode = async () => { const c = (await q('select yaprak.kurulum_kodu() as k'))[0].k; await q("update yaprak.ayar set kurulum_bitis = $1::text::timestamptz", [new Date(now + 864e5).toISOString()]); return c }
 let server: (r: Request) => Promise<Response>, pw: Record<string, string>
 const pc = () => { let file: any = null, ended = 0; const c = createCloud({ url: () => 'http://127.0.0.1', read: () => file ?? {}, write: (x: any) => { file = structuredClone(x) }, now: () => now, onEnd: () => { ended++ }, fetch: async (u: string, o: any) => { if (down) throw new TypeError('fetch failed'); return server(new Request(u, { method: o.method, headers: o.headers, body: o.body })) } }); return Object.assign(c, { file: () => file, ended: () => ended }) }
-const doc = async () => ({ users: [{ username: 'admin', name: 'Yönetici', role: 'yonetici', active: true, email: 'ben@ornek.com', emailOk: true, hash: pw.admin }, { username: 'ayse', name: 'Ayşe', role: 'kullanici', active: true, hash: pw.ayse }], recovery: { hash: pw.rec }, twoStep: true })
+const doc = async () => ({ users: [{ username: 'admin', name: 'Yönetici', role: 'yonetici', active: true, email: 'ben@ornek.com', emailOk: true, createdAt: '2026-12-01T08:00:00.000Z', hash: pw.admin }, { username: 'ayse', name: 'Ayşe', role: 'kullanici', active: true, createdAt: '2026-12-02T08:00:00.000Z', hash: pw.ayse }], recovery: { hash: pw.rec }, twoStep: true })
 const moved = async () => { await pc().move('http://127.0.0.1', await setupCode(), await doc()); const a = pc(); await a.login('admin', 'cok-gizli-1'); return a }
 
 beforeAll(async () => {
   if (process.env.PG_URL) { const { default: postgres } = await import('postgres'), sql = postgres(process.env.PG_URL, { prepare: false, max: 4, onnotice: () => {} }); db = { tx: fn => sql.begin(t => fn((a, b = []) => t.unsafe(a, b as any))) as any, end: () => sql.end(), exec: t => sql.unsafe(t) } }
   else { const p = new PGlite(); db = { tx: fn => p.transaction(t => fn(async (a, b) => (await t.query(a, b as any)).rows as any)) as any, end: () => p.close(), exec: t => p.exec(t) } }
-  await db.exec(VAULT); await db.exec(readFileSync(new URL('../supabase/migrations/20261223110000_yaprak_hesaplar.sql', import.meta.url), 'utf8'))
+  await db.exec(VAULT); for (const f of ['20261223110000_yaprak_hesaplar', '20261223130000_yaprak_kurtarma_oturumu']) await db.exec(readFileSync(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
   pw = { admin: await hash('cok-gizli-1'), ayse: await hash('ayse-sifre-1'), rec: await hash('AAAABBBBCCCCDDDDEEEE') }
 }, 60000)
 afterAll(() => db.end())
@@ -55,6 +55,13 @@ describe('Supabase hesapları', () => {
   })
   it('oturum 12 saatte biter, çıkış anahtarı siler', async () => { const a = await moved(); now += 13 * 36e5; await expect(a.list()).rejects.toThrow('yönetici'); const b = pc(); await b.login('admin', 'cok-gizli-1'); expect(await q('select * from yaprak.oturumlar')).toHaveLength(1); b.logout(); await expect.poll(async () => (await q('select * from yaprak.oturumlar')).length).toBe(0) })
   it('yanlış denemeler bütün bilgisayarlarda birlikte sayılır', async () => { const a = await moved(); a.logout(); const r = await Promise.allSettled(Array.from({ length: 8 }, () => pc().login('admin', 'yanlis-sifre'))); expect(r.filter(x => x.status === 'rejected' && /Çok fazla/.test(String(x.reason)))).toHaveLength(3); await expect(pc().login('admin', 'cok-gizli-1')).rejects.toThrow('Çok fazla') })
+  it('kod sorma açılınca doğrulanmamış açık oturum düşer, kullanıcı doğrulamadan giremez', async () => {
+    const a = await moved(), b = pc(); await b.login('ayse', 'ayse-sifre-1'); expect(b.signedIn()).toBe(true); await a.mailSave({ ...gmail, password: 'x' }); await a.twoStep(true)
+    await b.refresh(); expect(b.state().user).toBeNull(); expect(b.ended()).toBe(1); await b.login('ayse', 'ayse-sifre-1'); expect(b.state().user).toMatchObject({ mustVerify: true }); expect(b.signedIn()).toBe(false); await b.refresh(); expect(b.state().user).toMatchObject({ mustVerify: true }); expect(b.ended()).toBe(1)
+    // Adresi doğrulanmamış yönetici posta çalışmazken kurtarma koduyla girer; sonraki istekte de içeridedir
+    await a.save({ username: 'can', name: 'Can', role: 'yonetici', active: true, password: 'gecici-123', isNew: true, email: '' }); m.fail = 'Posta gitmedi.'; const c = pc(); await c.recover('aaaa-bbbb-cccc-dddd-eeee', 'can', 'kurtuldu-1'); expect(c.signedIn()).toBe(true); await c.refresh(); expect(await c.list()).toHaveLength(3); c.logout(); await c.login('can', 'kurtuldu-1'); expect(c.signedIn()).toBe(false); m.fail = ''
+    await b.emailStart('ayse@ornek.com', 'ayse-sifre-1'); await b.emailDone(code()); expect(b.signedIn()).toBe(true); expect(b.file().offline).toEqual({})
+  })
   it('posta ayarı sunucuda gizli durur; kodla giriş ve şifre yenileme çalışır', async () => {
     const a = await moved(); await expect(a.mailSave({ ...gmail, port: 587, security: 'starttls', password: 'x' })).rejects.toThrow('587'); m.fail = 'Gmail kabul etmedi.'; await expect(a.mailSave({ ...gmail, password: 'ab cd' })).rejects.toThrow('kabul etmedi'); expect(await a.mailGet()).toBeNull(); m.fail = ''
     await a.mailSave({ ...gmail, password: 'ab cd' }); expect(box.at(-1)!.pass).toBe('abcd'); await a.mailSave({ ...gmail, password: '' }); expect(box.at(-1)!.pass).toBe('abcd'); expect(await q('select * from vault.secrets')).toHaveLength(1); expect(JSON.stringify(await a.mailGet())).not.toContain('abcd'); expect(JSON.stringify(await q('select posta from yaprak.ayar'))).not.toContain('abcd'); expect(a.state().mail).toBe(true)

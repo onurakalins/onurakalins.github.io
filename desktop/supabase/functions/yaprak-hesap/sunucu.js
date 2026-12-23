@@ -23,7 +23,7 @@ export function createServer({ tx, sendMail = smtp, now = Date.now, log = consol
     const codes = new Map((await q('select * from yaprak.kodlar')).map(r => [r.anahtar, { code: r.kod, to: r.adres, at: ms(r.zaman), tries: r.yanlis }])), sends = new Map()
     for (const r of await q('select * from yaprak.gonderimler order by zaman')) sends.set(r.kullanici, [...(sends.get(r.kullanici) ?? []), ms(r.zaman)])
     const [s] = token ? await q('select * from yaprak.oturumlar where ozet = $1', [sha(token)]) : []
-    return { a, doc, mem: { codes, sends }, session: { current: s?.kullanici ?? null, pending: s?.bekleyen ?? null } }
+    return { a, doc, mem: { codes, sends }, session: { current: s?.kullanici ?? null, pending: s?.bekleyen ?? null, recovered: !!s?.kurtarma } }
   }
   const flat = c => new Map((c.doc?.users ?? []).map(u => [u.username, JSON.stringify(u)]))
   const snapshot = c => ({ users: flat(c), hashes: new Map((c.doc?.users ?? []).map(u => [u.username, u.hash])), top: JSON.stringify([c.doc?.recovery, c.doc?.twoStep]), codes: new Map([...c.mem.codes].map(([k, v]) => [k, JSON.stringify(v)])), sends: new Map([...c.mem.sends].map(([k, v]) => [k, v.length])), session: { ...c.session } })
@@ -45,12 +45,12 @@ export function createServer({ tx, sendMail = smtp, now = Date.now, log = consol
     for (const [k, v] of c.mem.codes) if (old.codes.get(k) !== JSON.stringify(v)) await q(`insert into yaprak.kodlar values ($1, $2, $3, ${TS(4)}, $5) on conflict (anahtar) do update set kod = excluded.kod, adres = excluded.adres, zaman = excluded.zaman, yanlis = excluded.yanlis`, [k, v.code, v.to, iso(v.at), v.tries])
     for (const [k, v] of c.mem.sends) if ((old.sends.get(k) ?? 0) < v.length) await q(`insert into yaprak.gonderimler values ($1, ${TS(2)})`, [k, iso(v.at(-1))])
     const s = c.session
-    if (s.current === old.session.current && s.pending === old.session.pending) return undefined
+    if (s.current === old.session.current && s.pending === old.session.pending && !!s.recovered === old.session.recovered) return undefined
     // Yetki değişince anahtar da değişir; eskisi geçersiz olur
     if (token) await q('delete from yaprak.oturumlar where ozet = $1', [sha(token)])
     if (!s.current && !s.pending) return null
     const next = crypto.randomBytes(32).toString('base64url')
-    await q(`insert into yaprak.oturumlar values ($1, $2, $3, ${TS(4)})`, [sha(next), s.current, s.current ? null : s.pending, iso(at + (s.current ? SESSION : WAITING))])
+    await q(`insert into yaprak.oturumlar (ozet, kullanici, bekleyen, bitis, kurtarma) values ($1, $2, $3, ${TS(4)}, $5)`, [sha(next), s.current, s.current ? null : s.pending, iso(at + (s.current ? SESSION : WAITING)), !!s.recovered])
     return next
   }
   /** Kurala takılan işlem hata verir ama yanlış deneme sayacı yine kaydedilir. */

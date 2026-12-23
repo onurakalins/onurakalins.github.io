@@ -8,7 +8,7 @@ export interface Inbox { id: string; connectionId: string; at: string; text: str
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 export interface NewVersion { version: string; size: number; url: string }
-export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; email: string; emailOk: boolean; offline?: boolean }
+export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; mustVerify?: boolean; email: string; emailOk: boolean; offline?: boolean }
 export interface Account extends User { active: boolean; createdAt: string; lastLogin: string | null; me: boolean }
 /** code: yeni oluşturulan kurtarma kodu, yalnızca bir kez gösterilir */
 export interface AuthState { setup: boolean; user: User | null; last: string; mail: boolean; twoStep: boolean; cloud?: boolean; code?: string; error?: string }

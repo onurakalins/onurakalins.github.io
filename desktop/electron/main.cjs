@@ -152,9 +152,9 @@ const log = createLog({ path: n => file(n), write: writeAtomic })
 /** Günlüğe yazılamaması dosya kaydetmeyi ya da programın açılmasını engellemesin. */
 const record = (who, op, kind, rec, ch = []) => { try { log.put({ done: [{ t: new Date().toISOString(), op, kind, rec, ch }], draft: [] }, who) } catch (e) { console.error('İşlem günlüğü:', e.message) } }
 const accounts = createAccountLog({ record, user: currentUser })
-const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange } catch { return false } }
+const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
-const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone', 'cloud:connect'])
+const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
   if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
