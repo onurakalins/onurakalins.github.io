@@ -61,7 +61,7 @@ await p.click('nav button[title="İşlem günlüğü"]'); await p.waitForSelecto
 
 // E-posta doğrulama: yerel posta sunucusu, dışarı bir şey gitmez
 const smtp = await smtpServer({ pass: 'posta-sifre' }), field = (l, v) => p.getByLabel(l, { exact: true }).fill(v)
-await p.click('nav button[title="E-posta ayarları"]'); await p.getByLabel('Hesap türü').selectOption('diger'); await field('Sunucu adı', '127.0.0.1'); await field('Bağlantı noktası', String(smtp.port)); await p.getByLabel('Güvenlik').selectOption('yok')
+await p.click('nav button[title="E-posta ayarları"]'); await btn(p, 'Kod gönderimini ayarla').click(); await p.getByLabel('Hesap türü').selectOption('diger'); await field('Sunucu adı', '127.0.0.1'); await field('Bağlantı noktası', String(smtp.port)); await p.getByLabel('Güvenlik').selectOption('yok')
 await field('Gönderen adresi', 'yaprak@ornek.com'); await field('Hesap (sunucu istemiyorsa boş bırakın)', 'yaprak'); await field('Şifre', 'posta-sifre'); await field('Deneme postasının gideceği adres', 'ben@ornek.com'); await btn(p, 'Deneme postası gönder ve kaydet').click()
 await p.waitForSelector('h2 >> text=Kendi adresinizi'); await field('E-posta', 'ben@ornek.com'); await field('Şu anki şifre', 'deneme-sifre-1'); await btn(p, 'Kod gönder').click(); await p.getByLabel('E-postadaki kod').waitFor(); await field('E-postadaki kod', smtp.code()); await p.getByRole('button', { name: 'Doğrula', exact: true }).click(); await p.getByLabel('Her girişte').check(); await p.screenshot({ path: `${shots}/6-eposta.png` })
 assert.ok(!fs.readFileSync(path.join(data, 'gizli.json'), 'utf8').includes('posta-sifre')); await app.close(); kill(); await wait(1000)

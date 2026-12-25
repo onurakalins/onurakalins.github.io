@@ -104,7 +104,7 @@ function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
     <div className="actions"><button className="btn primary" disabled={busy || !code || !username || !p1 || !p2}>Şifreyi yenile</button><Button onClick={() => go('adres')}>Geri</Button></div>
   </Screen>
   if (!mail) return <Screen key="kapali" title="Kod gönderilemiyor." text="Programda kodları gönderecek posta hesabı henüz tanımlanmamış.">
-    <h2>Şifremi unuttum</h2><p>Yöneticiniz Kullanıcılar sayfasından size geçici şifre verebilir. Yönetim bölümündeki E-posta ayarları sayfası doldurulunca bu ekran e-posta adresinizi sorar.</p>
+    <h2>Şifremi unuttum</h2><p>Yöneticiniz Kullanıcılar sayfasından size geçici şifre verebilir. Yönetim bölümündeki E-posta ayarları sayfasından kod gönderimi açılınca bu ekran e-posta adresinizi sorar.</p>
     <div><Button onClick={back}>Girişe dön</Button></div>{link('Yöneticiyim, kurtarma kodum var', () => go('kurtarma'))}
   </Screen>
   if (step === 'adres') return <Screen key={step} title="Şifrenizi yenileyin." text="Hesabınızda kayıtlı e-posta adresini yazın, oraya 6 haneli bir kod gönderelim."
@@ -158,7 +158,7 @@ export function AccountModal({ user, mail, onClose }: { user: User; mail: boolea
   const [tab, setTab] = useState<'sifre' | 'eposta'>('sifre')
   return <Modal title="Hesabım" onClose={onClose}><div className="stack">
     <Segmented label="Bölüm" value={tab} onChange={setTab} options={[{ value: 'sifre', label: 'Şifre' }, { value: 'eposta', label: 'E-posta' }]} />
-    {tab === 'sifre' ? <PasswordForm onDone={onClose} /> : mail ? <EmailForm key={user.email + user.emailOk} user={user} /> : <p className="muted">{user.role === 'yonetici' ? 'Adresinizi doğrulamak için önce Yönetim bölümündeki E-posta ayarları sayfasını doldurun.' : 'E-posta gönderimi henüz ayarlanmamış. Yöneticinize başvurun.'}</p>}
+    {tab === 'sifre' ? <PasswordForm onDone={onClose} /> : mail ? <EmailForm key={user.email + user.emailOk} user={user} /> : <p className="muted">{user.role === 'yonetici' ? 'Adresinizi doğrulamak için önce Yönetim bölümündeki E-posta ayarları sayfasından kod gönderimini açın.' : 'E-posta gönderimi henüz ayarlanmamış. Yöneticinize başvurun.'}</p>}
   </div></Modal>
 }
 export function EmailForm({ user }: { user: User }) {

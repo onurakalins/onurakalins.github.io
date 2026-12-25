@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Send } from 'lucide-react'
-import { native, refreshAuth, run, toast, useAuth, type MailConfig } from '../../store'
+import { native, refreshAuth, run, toast, useAuth, type Account, type MailConfig } from '../../store'
 import { Button, Modal, Notes, Num, Page, Panel, Select, Text } from '../kit'
 import { EmailForm } from '../Auth'
 
@@ -13,6 +13,38 @@ const PRESET: Record<Kind, { label: string; hint: string } & Pick<MailConfig, 'h
 const kindOf = (h: string): Kind => (Object.keys(PRESET) as Kind[]).find(k => PRESET[k].host === h) ?? 'diger'
 
 export function MailPage() {
+  const [sender, setSender] = useState(false)
+  return sender ? <Sender onBack={() => setSender(false)} /> : <Addresses onSender={() => setSender(true)} />
+}
+
+/** Hangi kullanıcının hangi adrese bağlı olduğu. Gönderim açıkken yönetici kendi adresini şifre ve kodla değiştirir. */
+function Addresses({ onSender }: { onSender: () => void }) {
+  const auth = useAuth()!, me = auth.user!
+  const [list, setList] = useState<Account[]>([]), [text, setText] = useState<Record<string, string>>({}), [bad, setBad] = useState<{ user: string; text: string } | null>(null), [busy, setBusy] = useState(false), [own, setOwn] = useState(false)
+  const read = () => run(native!.auth.list().then(setList))
+  useEffect(() => { read(); setOwn(false) }, [me.email, me.emailOk])
+  const save = async (u: Account) => {
+    setBusy(true); setBad(null)
+    try {
+      const email = (text[u.username] ?? u.email).trim().toLowerCase()
+      setList(await native!.auth.save({ username: u.username, name: u.name, role: u.role, active: u.active, password: '', isNew: false, email }))
+      setText(({ [u.username]: _, ...rest }) => rest); await refreshAuth(); toast(email ? `${u.username} kullanıcısı ${email} adresine bağlandı` : `${u.username} kullanıcısının adresi kaldırıldı`)
+    } catch (e) { setBad({ user: u.username, text: (e as Error).message }) } finally { setBusy(false) }
+  }
+  return <Page title="E-posta ayarları" sub="Her kullanıcı adını bir e-posta adresine bağlayın. Kullanıcı programa bu adresle de girebilir, şifre yenileme kodu da bu adrese gider.">
+    <Panel title="Kullanıcıların e-posta adresleri" sub="Bir adres yalnızca bir kullanıcıya bağlanır. Yeni kullanıcı, Kullanıcılar sayfasından açılır."><table className="adresler"><thead><tr><th>Kullanıcı adı</th><th>Ad soyad</th><th>E-posta adresi</th><th>Durum</th><th /></tr></thead><tbody>{list.map(u => {
+      const v = text[u.username] ?? u.email, code = u.me && auth.mail, err = bad?.user === u.username ? bad.text : ''
+      return <tr key={u.username}><td><b>{u.username}</b>{u.me && ' (siz)'}</td><td>{u.name}</td>
+        <td>{code ? u.email || <span className="muted">Yok</span> : <form id={`adres-${u.username}`} onSubmit={e => { e.preventDefault(); if (!busy && v.trim() !== u.email) void save(u) }}><input type="text" inputMode="email" autoComplete="off" spellCheck={false} aria-label={`${u.username} e-posta adresi`} aria-invalid={!!err} placeholder="ad.soyad@sirketiniz.com" value={v} onChange={e => { setText({ ...text, [u.username]: e.target.value }); setBad(null) }} />{err && <small className="miss" role="alert">{err}</small>}</form>}</td>
+        <td>{u.email ? <span className={`state ${u.emailOk ? 'ok' : 'uyari'}`}>{u.emailOk ? 'Doğrulandı' : 'Doğrulanmadı'}</span> : <span className="muted">Adres yok</span>}</td>
+        <td className="r">{code ? <Button onClick={() => setOwn(true)}>{u.email && !u.emailOk ? 'Doğrula' : 'Değiştir'}</Button> : <Button disabled={busy || v.trim() === u.email} aria-label={`${u.username} adresini kaydet`} onClick={() => void save(u)}>Kaydet</Button>}</td></tr>
+    })}</tbody></table></Panel>
+    <p className="muted">{auth.mail ? 'Kod gönderimi açık.' : 'Kod gönderimi kapalı: adresler kaydedilir, ama doğrulama ve şifre yenileme kodu gitmez.'} <button type="button" className="linkish" onClick={onSender}>Kod gönderimini ayarla</button></p>
+    {own && <Modal title="E-posta adresiniz" onClose={() => setOwn(false)} footer={<Button onClick={() => setOwn(false)}>Kapat</Button>}><EmailForm key={me.email + me.emailOk} user={me} /></Modal>}
+  </Page>
+}
+
+function Sender({ onBack }: { onBack: () => void }) {
   const auth = useAuth()!, me = auth.user!
   const [c, setC] = useState<MailConfig>({ ...PRESET.gmail, user: '', from: '' }), [kind, setKind] = useState<Kind>('gmail'), [saved, setSaved] = useState<MailConfig & { hasPassword: boolean } | null>(null), [password, setPass] = useState(''), [testTo, setTest] = useState(me.email), [busy, setBusy] = useState(false), [error, setError] = useState(''), [off, setOff] = useState(false)
   const read = async () => { const s = await native!.mailGet(); setSaved(s); if (s) { const { hasPassword: _, ...x } = s; setC(x); setKind(kindOf(s.host)) } }
@@ -27,7 +59,7 @@ export function MailPage() {
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   const same = saved && saved.host === c.host && saved.user === c.user && saved.security === c.security
-  return <Page title="E-posta ayarları" sub={`Doğrulama kodları burada tanıttığınız posta hesabından gönderilir.${auth.cloud ? " Ayar ve şifresi Supabase'de şifreli saklanır." : ""}`}>
+  return <Page title="Kod gönderimi" actions={<Button onClick={onBack}>E-posta adreslerine dön</Button>} sub={`Doğrulama kodları burada tanıttığınız posta hesabından gönderilir.${auth.cloud ? " Ayar ve şifresi Supabase'de şifreli saklanır." : ""}`}>
     <Panel title="Gönderen hesap" sub={auth.mail ? `Etkin: ${saved?.from ?? ''}` : 'Henüz ayarlanmadı'} actions={saved && <Button kind="danger" onClick={() => setOff(true)}>Gönderimi kapat</Button>}><div className="stack">
       {error && <div role="alert"><Notes items={[{ level: 'hata', text: error }]} /></div>}
       <div className="form"><Select label="Hesap türü" value={kind} onChange={v => pick(v as Kind)} options={Object.entries(PRESET).filter(([k]) => !auth.cloud || k !== 'm365').map(([value, p]) => ({ value, label: p.label }))} />
