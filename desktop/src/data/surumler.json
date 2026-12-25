@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.18.1",
+    "date": "2026-12-25",
+    "items": [
+      "Şifremi unuttum her zaman e-posta adresini sorar. Kod gidince açılan pencerede kod ve yeni şifre birlikte girilir."
+    ]
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-25",
     "items": [

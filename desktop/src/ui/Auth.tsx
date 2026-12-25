@@ -91,36 +91,41 @@ function Login({ last, forgot }: { last: string; forgot: () => void }) {
   </Screen>
 }
 
-/** Adres, kod, yeni şifre: her adım bir öncekinin doğrulanmasını bekler. */
+/** Önce adres sorulur; kod gidince açılan pencerede kod ve yeni şifre birlikte girilir. */
 function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
-  const { busy, submit, setError, note } = useSubmit(), [step, setStep] = useState<'adres' | 'kod' | 'sifre' | 'kurtarma'>('adres'), [email, setEmail] = useState(''), [code, setCode] = useState(''), [username, setUser] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
-  const go = (s: typeof step) => { setError(''); setCode(''); setStep(s) }, link = (label: string, onClick: () => void) => <button type="button" className="linkish" onClick={onClick}>{label}</button>
-  const fresh = <><Text label="Yeni şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" /><Text label="Yeni şifre (tekrar)" type="password" value={p2} onChange={setP2} /></>
-  if (step === 'kurtarma') return <Screen key={step} title="Kurtarma koduyla yenileyin." text="Kurtarma kodu, yönetici hesabı açılırken bir kez gösterilen koddur. E-postaya ulaşılamadığında kullanılır."
+  const { busy, submit, setError, note } = useSubmit(), [recovery, setRecovery] = useState(false), [sent, setSent] = useState(false), [email, setEmail] = useState('')
+  if (recovery) return <Recovery back={() => setRecovery(false)} />
+  return <Screen key="adres" title="Şifrenizi yenileyin." text="Hesabınızda kayıtlı e-posta adresini yazın, oraya 6 haneli bir kod gönderelim."
+    onSubmit={() => submit(async () => {
+      if (!/^[^\s@]+@[^\s@]+$/.test(email.trim())) throw new Error('Geçerli bir e-posta adresi yazın.')
+      if (!mail) throw new Error('Kod gönderilemedi: programda kodları gönderecek posta hesabı tanımlı değil. Yönetici bunu E-posta ayarları sayfasındaki "Kod gönderimini ayarla" bağlantısından bir kez tanımlar.')
+      await native!.auth.forgot(email); setSent(true)
+    })}>
+    <h2>Şifremi unuttum</h2>{note}<Text label="E-posta adresi" value={email} onChange={setEmail} />
+    <div className="actions"><button className="btn primary" disabled={busy || !email.trim()}>{busy ? 'Gönderiliyor' : 'Kod gönder'}</button><Button onClick={back}>Girişe dön</Button></div>
+    <button type="button" className="linkish" onClick={() => { setError(''); setRecovery(true) }}>E-postama ulaşamıyorum</button>
+    {sent && <NewPassword email={email.trim()} onClose={() => setSent(false)} />}
+  </Screen>
+}
+function NewPassword({ email, onClose }: { email: string; onClose: () => void }) {
+  const { busy, submit, note } = useSubmit(), [code, setCode] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState(''), box = useRef<HTMLDivElement>(null), off = busy || !code.trim() || !p1 || !p2
+  useEffect(() => { box.current!.querySelector('input')?.focus() }, [])
+  // Kod önce denenir: yanlış kodda hesap hakkında başka bir bilgi görünmez
+  const save = () => submit(async () => { same(p1, p2); await native!.auth.forgotCheck(email, code); await native!.auth.forgotDone(email, code, p1); await refreshAuth(); toast('Şifreniz yenilendi') })
+  return <Modal title="Yeni şifre belirleyin" onClose={onClose} footer={<><Resend send={() => native!.auth.forgot(email)} /><span className="grow" /><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={off} onClick={save}>{busy ? 'Kaydediliyor' : 'Şifreyi kaydet'}</Button></>}>
+    <div ref={box} className="stack" onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { e.preventDefault(); if (!off) void save() } }}>{note}<p>{email} bir hesapta kayıtlıysa kod gönderildi. Kodu ve yeni şifrenizi yazın.</p>
+      <CodeField value={code} onChange={setCode} /><Text label="Yeni şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" /><Text label="Yeni şifre (tekrar)" type="password" value={p2} onChange={setP2} /></div></Modal>
+}
+function Recovery({ back }: { back: () => void }) {
+  const { busy, submit, note } = useSubmit(), [code, setCode] = useState(''), [username, setUser] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState('')
+  return <Screen key="kurtarma" title="Kurtarma koduyla yenileyin." text="Kurtarma kodu, yönetici hesabı açılırken bir kez gösterilen koddur. E-postaya ulaşılamadığında kullanılır."
     onSubmit={() => submit(async () => { same(p1, p2); const r = await native!.auth.recover(code, username, p1); await refreshAuth(r.code) })}>
     <h2>Yönetici şifresini yenileme</h2>{note}
     <Text label="Kurtarma kodu" value={code} onChange={setCode} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" />
-    <Text label="Yönetici kullanıcı adı" value={username} onChange={setUser} />{fresh}
-    <div className="actions"><button className="btn primary" disabled={busy || !code || !username || !p1 || !p2}>Şifreyi yenile</button><Button onClick={() => go('adres')}>Geri</Button></div>
-  </Screen>
-  if (!mail) return <Screen key="kapali" title="Kod gönderilemiyor." text="Programda kodları gönderecek posta hesabı henüz tanımlanmamış.">
-    <h2>Şifremi unuttum</h2><p>Yöneticiniz Kullanıcılar sayfasından size geçici şifre verebilir. Yönetim bölümündeki E-posta ayarları sayfasından kod gönderimi açılınca bu ekran e-posta adresinizi sorar.</p>
-    <div><Button onClick={back}>Girişe dön</Button></div>{link('Yöneticiyim, kurtarma kodum var', () => go('kurtarma'))}
-  </Screen>
-  if (step === 'adres') return <Screen key={step} title="Şifrenizi yenileyin." text="Hesabınızda kayıtlı e-posta adresini yazın, oraya 6 haneli bir kod gönderelim."
-    onSubmit={() => submit(async () => { if (!/^[^\s@]+@[^\s@]+$/.test(email.trim())) throw new Error('Geçerli bir e-posta adresi yazın.'); await native!.auth.forgot(email); go('kod') })}>
-    <h2>Şifremi unuttum</h2>{note}<Text label="E-posta adresi" value={email} onChange={setEmail} />
-    <div className="actions"><button className="btn primary" disabled={busy || !email.trim()}>{busy ? 'Gönderiliyor' : 'Kod gönder'}</button><Button onClick={back}>Girişe dön</Button></div>{link('E-postama ulaşamıyorum', () => go('kurtarma'))}
-  </Screen>
-  if (step === 'kod') return <Screen key={step} title="Kodu girin." text={`${email.trim()} bir hesapta kayıtlıysa kod gönderildi. Gelmezse adresi kontrol edin ya da yöneticinizden geçici şifre isteyin.`}
-    onSubmit={() => submit(async () => { await native!.auth.forgotCheck(email, code); setStep('sifre') })}>
-    <h2>Doğrulama kodu</h2>{note}<CodeField value={code} onChange={setCode} />
-    <div className="actions"><button className="btn primary" disabled={busy || !code.trim()}>Devam et</button><Resend send={() => native!.auth.forgot(email)} /></div>{link('Adresi değiştir', () => go('adres'))}
-  </Screen>
-  return <Screen key={step} title="Yeni şifrenizi belirleyin." text="Kod doğrulandı. Şifreyi kaydedince programa girersiniz."
-    onSubmit={() => submit(async () => { same(p1, p2); await native!.auth.forgotDone(email, code, p1); await refreshAuth() })}>
-    <h2>Yeni şifre</h2>{note}{fresh}
-    <div className="actions"><button className="btn primary" disabled={busy || !p1 || !p2}>Şifreyi kaydet</button><Button onClick={() => go('adres')}>Yeni kod iste</Button></div>
+    <Text label="Yönetici kullanıcı adı" value={username} onChange={setUser} />
+    <Text label="Yeni şifre" type="password" value={p1} onChange={setP1} hint="En az 8 karakter" /><Text label="Yeni şifre (tekrar)" type="password" value={p2} onChange={setP2} />
+    <div className="actions"><button className="btn primary" disabled={busy || !code || !username || !p1 || !p2}>Şifreyi yenile</button><Button onClick={back}>Geri</Button></div>
+    <p className="muted">Yönetici değilseniz yöneticiniz Kullanıcılar sayfasından size geçici şifre verebilir.</p>
   </Screen>
 }
 
