@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.18.2",
+    "date": "2026-12-25",
+    "items": [
+      "Aktarma önizlemesi artık dosyadaki bütün satırları gösterir. Liste kendi içinde kayar, hatalı satırlar en üstte durur.",
+      "Üretim miktarı önizlemesinde ay ve ürünün yıl toplamı görünür.",
+      "Birim sütunu olan üretim dosyası artık kendiliğinden Üretim miktarı olarak tanınır."
+    ]
+  },
+  {
     "version": "0.18.1",
     "date": "2026-12-25",
     "items": [

@@ -13,7 +13,7 @@ import { applySync, buildUrl, changes, decideAuto, DEFAULT_SCHEDULE, isDue, last
 import type { AppState, Connection, Schedule } from '../src/engine/types'
 import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
-import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
+import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, guessTarget, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
 import { checkMeters, guessMeters, meterYears } from '../src/engine/okuma'
 import { columnFormat } from '../src/engine/bicim'
 import { convert, rebase } from '../src/engine/units'
@@ -155,6 +155,23 @@ describe('içe aktarma', () => {
   })
   it('faktör tahmini birimi dikkate alır', () => expect(guessFactor('LPG', 'L', FACTORS)).not.toBe('lpg-kg'))
   it('JSON satırları', () => { expect(rowsFromJson({ d: { results: [{ a: 1 }] } })).toEqual([{ a: 1 }]); expect(rowsFromJson({ d: { results: [{ a: 1 }] } }, 'd.results')).toHaveLength(1) })
+})
+
+describe('üretim dosyası', () => {
+  const s0 = emptyState(), s = { ...s0, sites: [{ id: 'a', code: '1010', name: 'A', city: '', country: 'TR', share: 100 }], products: [{ id: 'p', sku: 'PRF-6060', name: 'Profil', unit: 't', massKg: 1000, siteId: 'a', production: {}, lines: [] }] } as unknown as AppState
+  const rows = [['2026-01', 2440], ['2026-02', 2360]].map(([d, q]) => ({ Dönem: d, 'Ürün kodu': 'PRF-6060', 'Ürün adı': 'Profil', 'Üretim miktarı': q, Birim: 't' })), cols = Object.keys(rows[0])
+  it('birim sütunu olsa da kayıtlı ürün kodundan tanınır', () => {
+    expect(guessTarget(cols, rows, s)).toBe('uretim')
+    expect(guessTarget(['Tarih', 'Malzeme', 'Miktar', 'Birim'], [{ Tarih: '2026-01', Malzeme: 'Doğalgaz', Miktar: 1, Birim: 'm3' }], s)).toBe('faaliyet')
+    expect(guessTarget(['Dönem', 'Sayaç etiketi', 'Okuma'], [], s)).toBe('okuma')
+  })
+  it('önizlemede ay kalır, aktarımda yıl toplanır', () => {
+    const m0 = { ...emptyMapping('uretim'), fields: guessFields(cols, 'uretim') }, m = { ...m0, values: suggestValues(rows, m0, s, FACTORS) }
+    const p = parseRows(rows, m, s, F)
+    expect(p.map(x => x.production?.period)).toEqual(['2026-01', '2026-02'])
+    expect(applyParsed(s, p, 'x', 'excel', 'uretim', () => 'i').products[0].production['2026']).toBe(4800)
+    expect(parseRows([{ ...rows[0], Dönem: '2026' }], m, s, F)[0].production).toEqual({ productId: 'p', year: '2026', qty: 2440 })
+  })
 })
 
 describe('İngilizce CBAM raporu', () => {

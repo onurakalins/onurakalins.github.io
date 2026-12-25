@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FileSpreadsheet, Upload } from 'lucide-react'
-import { emptyMapping, guessFields, suggestValues } from '../../engine/importer'
+import { emptyMapping, guessFields, guessTarget, suggestValues } from '../../engine/importer'
 import type { Mapping } from '../../engine/types'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { factorMap, getState, nf, run, toast, uid, update, useApp } from '../../store'
@@ -16,8 +16,7 @@ export function ImportPage() {
     setAt(i)
     const st = getState(), saved = st.mappings.find(x => same(x.columns, sh[i].columns))
     if (saved) { setM(saved.mapping); toast(`"${saved.name}" eşlemesi uygulandı`); return }
-    const score = TARGETS.map(t => ({ t: t.value, f: guessFields(sh[i].columns, t.value) }))
-    const target = score.find(x => x.f.tag)?.t ?? score.find(x => x.t === 'uretim' && x.f.product && !guessFields(sh[i].columns, 'faaliyet').unit)?.t ?? 'faaliyet'
+    const target = guessTarget(sh[i].columns, sh[i].rows, st)
     const base = { ...emptyMapping(target), fields: guessFields(sh[i].columns, target) }
     setM({ ...base, values: suggestValues(sh[i].rows, base, st, [...factorMap(st).values()]) })
   }

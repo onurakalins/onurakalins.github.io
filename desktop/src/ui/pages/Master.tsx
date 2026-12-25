@@ -7,7 +7,7 @@ import { rowLimitHit } from '../../engine/sync'
 import type { Connection } from '../../engine/types'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { choose, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
-import { Button, Empty, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
+import { Button, Empty, LongTable, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
 import { useFactorOptions } from './Activities'
 import { NameMeters } from './Readings'
 
@@ -101,7 +101,6 @@ export function MasterMapper({ kind, rows, columns, value: m, onChange, onDone, 
     <Panel title="Önizleme" sub={need.length ? 'Kod ve ad sütunlarını seçin' : `${nf(c('yeni'))} yeni, ${nf(c('guncel'))} güncellenecek, ${nf(c('ayni'))} aynı, ${c('atla') ? `${nf(c('atla'))} atlanacak, ` : ''}${nf(c('hata'))} hatalı`}
       actions={<Button kind="primary" disabled={!!need.length || !conn && !n} onClick={() => { if (n) update(x => applyMaster(x, kind, plan, uid), `${nf(n)} kayıt aktarıldı`, { src: conn?.name ?? src }); onDone(n) }}>{n ? `${nf(n)} kaydı aktar` : conn ? 'Eşlemeyi kaydet' : 'Aktar'}</Button>}>
       <Notes items={[...(limit ? [{ level: 'uyari' as const, text: `Yanıt ${nf(limit)} satırlık sınıra dayandı, eksik olabilir. Bağlantının parametrelerine daha büyük bir RowCount ekleyin.` }] : []), ...reasons.map(([t, r]) => ({ level: 'hata' as const, text: `${t} (satır ${r.slice(0, 5).join(', ')}${r.length > 5 ? ` ve ${nf(r.length - 5)} satır daha` : ''})` })), ...(bare ? [{ level: 'uyari' as const, text: `${nf(bare)} yeni malzemenin emisyon faktörü yok. Aktardıktan sonra listeden seçin.` }] : [])]} />
-      {!!plan.length && <table><thead><tr><th>Satır</th><th>Durum</th><th>Kod</th><th>Ad</th><th>Açıklama</th></tr></thead><tbody>{[...plan].sort((a, b) => order[a.status] - order[b.status] || a.row - b.row).slice(0, 20).map(p => <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status === 'hata' ? 'hata' : p.status === 'atla' ? 'tekrar' : 'ok'}`}>{{ yeni: 'Yeni', guncel: 'Güncellenecek', ayni: 'Aynı', hata: 'Hatalı', atla: 'Atlanacak' }[p.status]}</span></td><td>{p.code}</td><td>{p.name}</td><td>{diff(p)}</td></tr>)}</tbody></table>}
-      {plan.length > 20 && <p className="muted">ve {nf(plan.length - 20)} satır daha</p>}</Panel>
+      {!!plan.length && <LongTable label="Önizleme" rows={[...plan].sort((a, b) => order[a.status] - order[b.status] || a.row - b.row)} head={<><th>Satır</th><th>Durum</th><th>Kod</th><th>Ad</th><th>Açıklama</th></>} row={p => <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status === 'hata' ? 'hata' : p.status === 'atla' ? 'tekrar' : 'ok'}`}>{{ yeni: 'Yeni', guncel: 'Güncellenecek', ayni: 'Aynı', hata: 'Hatalı', atla: 'Atlanacak' }[p.status]}</span></td><td>{p.code}</td><td>{p.name}</td><td>{diff(p)}</td></tr>} />}</Panel>
   </>
 }

@@ -151,7 +151,8 @@ export interface Parsed {
   dup?: boolean
   activity?: Omit<Activity, 'id' | 'batchId' | 'source'>
   reading?: Omit<MeterReading, 'id' | 'batchId' | 'source'>
-  production?: { productId: string; year: string; qty: number }
+  /** period: dosyada ay varsa; yalnızca yıl yazıyorsa boş */
+  production?: { productId: string; year: string; period?: string; qty: number }
 }
 
 const actKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'quantity' | 'ref'>) =>
@@ -189,7 +190,7 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
       const productId = m.values.product[v] ?? (m.fields.product ? '' : v)
       if (productId === SKIP) return { row, status: 'tekrar', message: `${v}: aktarma` }
       if (!state.products.some(p => p.id === productId)) return bad(`Ürün eşlenmedi: "${v}"`)
-      return { row, status: 'ok', production: { productId, year: period.slice(0, 4), qty } }
+      return { row, status: 'ok', production: { productId, year: period.slice(0, 4), qty, ...(parsePeriod(get(r, 'period')) && { period }) } }
     }
     const fv = String(get(r, 'factor') ?? '').trim()
     const picked = m.fields.factor ? m.values.factor[fv] : fv
@@ -237,6 +238,15 @@ export function applyParsed(state: AppState, parsed: Parsed[], name: string, sou
     next.products = state.products.map(p => sums[p.id] ? { ...p, production: { ...p.production, ...sums[p.id] } } : p)
   }
   return next
+}
+
+/** Dosyanın veri türü: sayaç etiketi varsa okuma; ürün sütununda kayıtlı ürün kodları varsa ya da birim sütunu yoksa üretim. */
+export function guessTarget(columns: string[], rows: RawRow[], state: Pick<AppState, 'products'>): ImportTarget {
+  if (guessFields(columns, 'okuma').tag) return 'okuma'
+  const col = guessFields(columns, 'uretim').product
+  if (!col) return 'faaliyet'
+  const skus = new Set(state.products.map(p => fold(p.sku))), vals = distinct(rows, col)
+  return !guessFields(columns, 'faaliyet').unit || vals.filter(v => skus.has(fold(v))).length * 2 > vals.length ? 'uretim' : 'faaliyet'
 }
 
 /* ---------- API yanıtı ayrıştırma ---------- */
