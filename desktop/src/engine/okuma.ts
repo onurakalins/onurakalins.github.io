@@ -1,6 +1,41 @@
-import { guessFactor } from './importer'
-import type { AppState, Factor } from './types'
+import { fold, guessFactor } from './importer'
+import type { AppState, Asset, Factor } from './types'
 import { convert } from './units'
+
+const MEDIA: [RegExp, string][] = [[/^(elk|elek|elektrik|elec|el|kwh)$/, 'Elektrik'], [/^(gaz|gas|dg|dgaz|dogalgaz|ng)$/, 'Doğal gaz'], [/^(ptk|petrokok|petcoke)$/, 'Petrokok'], [/^(kmr|komur|coal)$/, 'Kömür'], [/^(mot|mzt|motorin|dizel|diesel)$/, 'Motorin'], [/^lpg$/, 'LPG'], [/^(su|water|wtr)$/, 'Su'], [/^(bhr|buhar|steam|stm)$/, 'Buhar'], [/^(hava|air|bhv)$/, 'Basınçlı hava'], [/^(knt|kantar|scale)$/, 'Hammadde besleme']]
+const parts = (t: string) => fold(t).split(/[^a-z0-9]+/).filter(Boolean)
+const plainName = (a: Asset) => a.name.replace(/\s*\(.*?\)\s*$/, '')
+
+export interface MeterGuess { tag: string; name: string; siteId: string; medium: string; unit: string }
+/**
+ * Okuması olup ana veride olmayan sayaçlara ad, tesis, enerji ve birim önerir.
+ * KTH-GAZ-F1: KTH ile başlayan ekipmanların tesisi, GAZ doğal gaz, F1 ise KTH-DF1 ekipmanı.
+ * Birim yalnızca toplamı aynı tesisin faaliyet kaydına yakın çıkıyorsa önerilir, yoksa boş bırakılır.
+ */
+export function guessMeters(s: Pick<AppState, 'readings' | 'meters' | 'assets' | 'sites' | 'activities'>, factors: Map<string, Factor>): MeterGuess[] {
+  const known = new Set(s.meters.map(m => m.tag)), tags = [...new Set(s.readings.map(r => r.tag))].filter(t => !known.has(t))
+  const out = tags.map(tag => {
+    const p = parts(tag), medium = MEDIA.find(([re]) => p.some(x => re.test(x)))?.[1] ?? '', rest = p.filter(x => !MEDIA.some(([re]) => re.test(x)))
+    const near = p.length > 1 ? s.assets.filter(a => parts(a.code)[0] === p[0]) : [], ids = [...new Set(near.map(a => a.siteId))]
+    const siteId = s.sites.find(x => x.code && p.includes(fold(x.code)))?.id ?? (ids.length === 1 ? ids[0] : s.sites.length === 1 ? s.sites[0].id : '')
+    const last = rest.length > 1 ? rest.at(-1)! : '', code = (a: Asset) => parts(a.code).at(-1)!, pool = near.filter(a => !siteId || a.siteId === siteId)
+    const hit = last ? [(a: Asset) => code(a) === last, (a: Asset) => code(a).endsWith(last), (a: Asset) => code(a).startsWith(last)].map(t => pool.filter(t)).find(x => x.length) ?? [] : []
+    const what = medium === 'Hammadde besleme' ? 'kantarı' : medium.toLocaleLowerCase('tr').replace('lpg', 'LPG')
+    const name = hit.length && hit.length < 4 ? `${hit.map(plainName).join(' ve ')} ${what}`.trim() : medium ? `${medium}${last ? ` (${last.toUpperCase()})` : ''}` : tag
+    return { tag, name, siteId, medium, unit: medium === 'Hammadde besleme' ? 't' : '' }
+  })
+  const groups = new Map<string, MeterGuess[]>()
+  for (const g of out) if (g.siteId && g.medium && !g.unit) groups.set(`${g.siteId}|${g.medium}`, [...groups.get(`${g.siteId}|${g.medium}`) ?? [], g])
+  for (const list of groups.values()) {
+    const { siteId, medium } = list[0], acts = s.activities.filter(a => a.siteId === siteId), id = guessFactor(medium, null, [...new Set(acts.map(a => a.factorId))].flatMap(x => factors.get(x) ?? [])), f = id ? factors.get(id) : undefined
+    if (!f) continue
+    const mine = new Set(list.map(g => g.tag)), bill = acts.filter(a => a.factorId === f.id), read = s.readings.filter(r => mine.has(r.tag)), months = new Set(bill.map(a => a.period).filter(x => read.some(r => r.period === x)))
+    const billed = bill.reduce((t, a) => months.has(a.period) ? t + a.quantity : t, 0), measured = read.reduce((t, r) => months.has(r.period) ? t + r.value : t, 0)
+    const best = [...new Set([f.unit, 'kWh', 'MWh', 'GJ', 'm³', 'bin m³', 'kg', 't', 'L'])].map(u => ({ u, r: (convert(measured, u, f.unit) ?? 0) / (billed || Infinity) })).filter(x => x.r > .5 && x.r < 1.2).sort((a, b) => Math.abs(1 - a.r) - Math.abs(1 - b.r))[0]
+    if (best) for (const g of list) g.unit = best.u
+  }
+  return out
+}
 
 export interface MeterYear { tag: string; name: string; siteId: string; medium: string; unit: string; known: boolean; months: (number | null)[]; total: number }
 /** Yılın okumaları: sayaç başına on iki ay. Ana veride olmayan etiket de listelenir, birimi boş kalır. */

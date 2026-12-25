@@ -9,12 +9,13 @@ import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { choose, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
 import { useFactorOptions } from './Activities'
+import { NameMeters } from './Readings'
 
 const unitOptions = UNITS.map(x => ({ value: x, label: x }))
 
 export function Master({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind]
-  const [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
+  const [naming, setNaming] = useState(false), [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
   const all = records(s, kind), list = all.filter(r => !q || fold(d.fields.map(f => cellOut(s, factors, f, r)).join(' ')).includes(fold(q)))
   const cols = d.fields.filter(f => !f.detail && !f.virtual), out = d.fields.filter(f => !f.virtual), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
   const blank = (): Rec => ({ ...structuredClone(d.blank), id: '', ...('siteId' in d.blank && { siteId: s.sites[0]?.id ?? '' }) })
@@ -24,7 +25,7 @@ export function Master({ id }: { id?: string }) {
 
   return <Page title="Ana veri kayıtları" sub="Hesapların, akışların ve aktarımların ortak kullandığı kayıtlar. Burada yaptığınız değişiklik kullanıldığı her yere yansır.">
     <Segmented label="Ana veri türü" value={kind} onChange={k => { setQ(''); go('anaveri', k) }} options={KINDS.map(k => ({ value: k, label: `${MASTER[k].title} ${nf(records(s, k).length)}` }))} />
-    {!!stray.length && <Panel title={`${nf(stray.length)} sayaç ana veride yok`} sub="Okumalarda ya da enerji akışlarında geçiyor." actions={!!sure.length && <Button kind="primary" onClick={() => update(x => sure.reduce((a, r) => saveRecord(a, 'sayac', strip(r)), x), `${nf(sure.length)} sayaç eklendi`)}>{sure.length === stray.length ? 'Hepsini ekle' : `Akıştaki ${nf(sure.length)} sayacı ekle`}</Button>}>
+    {!!stray.length && <Panel title={`${nf(stray.length)} sayaç ana veride yok`} sub="Okumalarda ya da enerji akışlarında geçiyor." actions={<>{sure.length < stray.length && <Button kind="primary" onClick={() => setNaming(true)}>Önerilen adlarla ekle</Button>}{!!sure.length && <Button onClick={() => update(x => sure.reduce((a, r) => saveRecord(a, 'sayac', strip(r)), x), `${nf(sure.length)} sayaç eklendi`)}>{sure.length === stray.length ? 'Hepsini ekle' : `Akıştaki ${nf(sure.length)} sayacı ekle`}</Button>}</>}>
       <div className="actions">{stray.slice(0, 30).map(r => <Button key={String(r.tag)} icon={<Plus size={14} />} onClick={() => setEdit({ ...r, sure: undefined })}>{String(r.tag)}</Button>)}</div></Panel>}
     <Panel title={d.title} sub={d.sub} actions={<>
       {all.length > 8 && <input aria-label={`${d.title} içinde ara`} placeholder="Ara" value={q} onChange={e => setQ(e.target.value)} />}
@@ -40,6 +41,7 @@ export function Master({ id }: { id?: string }) {
       {list.length > 500 && <p className="muted">İlk 500 kayıt gösteriliyor, kalan {nf(list.length - 500)} kaydı aramayla bulun.</p>}
     </Panel>
     {edit && <RecordForm kind={kind} value={edit} onClose={() => setEdit(null)} />}
+    {naming && <NameMeters onClose={() => setNaming(false)} />}
   </Page>
 }
 const strip = ({ sure: _, ...r }: Rec): Rec => ({ ...r, id: uid() }) as Rec

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.18.0",
+    "date": "2026-12-25",
+    "items": [
+      "Sayaç okumalarında sayaçlar anlaşılır adla görünür: KTH-GAZ-F1 yerine Döner fırın 1 doğal gaz.",
+      "Ana veride olmayan sayaçlara program ad, tesis ve birim önerir, hepsi tek seferde kaydedilir.",
+      "Okuma tablosuna Tesis ve Ölçülen sütunları, filtre, arama ve başlığa tıklayarak sıralama eklendi."
+    ]
+  },
+  {
     "version": "0.17.0",
     "date": "2026-12-25",
     "items": [

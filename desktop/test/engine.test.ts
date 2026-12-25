@@ -14,7 +14,7 @@ import type { AppState, Connection, Schedule } from '../src/engine/types'
 import { cbamSheets, TEXT, untranslated } from '../src/engine/cbamText'
 import { cbamFactor, computeCbam, markup, sectorOf } from '../src/engine/cbam'
 import { applyParsed, detectDecimal, emptyMapping, guessFactor, guessFields, parseNumber, parsePeriod, parseRows, rowsFromJson, suggestValues } from '../src/engine/importer'
-import { checkMeters, meterYears } from '../src/engine/okuma'
+import { checkMeters, guessMeters, meterYears } from '../src/engine/okuma'
 import { columnFormat } from '../src/engine/bicim'
 import { convert, rebase } from '../src/engine/units'
 import type { Flow, FlowNode } from '../src/engine/types'
@@ -483,5 +483,21 @@ describe('Ana veri türü tahmini', () => {
     const m = ['Matnr', 'Maktx', 'Meins']
     expect(guessKind(m)).toBeUndefined(); expect(guessKind(m, 'http://x/MalzemeSet?$top=5')).toBe('malzeme'); expect(guessKind(m, 'http://x/A_Product/')).toBe('urun')
     expect(guessKind(['Lifnr', 'Name1', 'Land1'])).toBe('tedarikci'); expect(guessKind(['Donem', 'Miktar'])).toBeUndefined()
+  })
+})
+
+describe('Sayaç adı önerisi', () => {
+  const site = (id: string, code: string) => ({ id, code, name: id, city: '', country: '', share: 100 }), asset = (code: string, name: string, siteId: string) => ({ id: code, code, name, siteId, kind: 'hat' as const })
+  const read = (tag: string, value: number) => ({ id: tag, tag, period: '2026-01', value }), act = (siteId: string, factorId: string, quantity: number) => ({ id: siteId + factorId, siteId, period: '2026-01', factorId, quantity, source: 'api' as const })
+  const s = { ...emptyState(), sites: [site('a', '2100'), site('b', '2200')], assets: [asset('KTH-DF1', 'Döner fırın 1 (sinter)', 'a'), asset('KTH-DF2', 'Döner fırın 2 (sinter)', 'a'), asset('TVS-KF', 'Kalsinasyon fırını', 'b')], activities: [act('a', 'ng-m3', 1000), act('a', 'el-dist', 50)],
+    meters: [], readings: [read('KTH-GAZ-F1', 990), read('KTH-ELK-DF', 48000), read('TVS-ELK-KF', 7), read('TVS-ELK-FR', 7), read('XYZ', 1)] } as unknown as AppState
+  const g = new Map(guessMeters(s, new Map(FACTORS.map(f => [f.id, f]))).map(x => [x.tag, x]))
+  it('adı ekipmandan, tesisi önekten, birimi faturadan bulur', () => {
+    expect(g.get('KTH-GAZ-F1')).toMatchObject({ name: 'Döner fırın 1 doğal gaz', siteId: 'a', medium: 'Doğal gaz', unit: 'm³' })
+    expect(g.get('KTH-ELK-DF')).toMatchObject({ name: 'Döner fırın 1 ve Döner fırın 2 elektrik', unit: 'kWh' })
+  })
+  it('emin olmadığını boş bırakır', () => {
+    expect(g.get('TVS-ELK-KF')).toMatchObject({ name: 'Kalsinasyon fırını elektrik', siteId: 'b', unit: '' }); expect(g.get('TVS-ELK-FR')!.name).toBe('Elektrik (FR)')
+    expect(g.get('XYZ')).toMatchObject({ name: 'XYZ', siteId: '', medium: '', unit: '' }); expect(guessMeters({ ...s, meters: [{ id: '1', tag: 'XYZ', name: 'x', siteId: 'a', unit: 't' }] }, new Map())).toHaveLength(4)
   })
 })
