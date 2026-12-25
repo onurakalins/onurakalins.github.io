@@ -47,8 +47,10 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
   const count = (x: SyncStatus) => items.filter(i => i.status === x).length
   const importNow = () => {
     if (sync) { if (n) update(x => applySync(x, items, conn, m.target, uid), `${nf(n)} kayıt aktarıldı`, { src: name }); return onDone?.(n) }
+    // Dosya aktarımında eşleme önce kaydedilir: sonraki bir kayıt "Geri al" bildirimini kapatırdı
+    if (!conn) onDone?.(ok)
     update(x => applyParsed(x, parsed, name, source, m.target, uid), `${nf(ok)} satır aktarıldı`, { src: name })
-    onDone?.(ok)
+    if (conn) onDone?.(ok)
   }
   return <>
     <Panel title="Sütunları eşleyin" sub={`${nf(rows.length)} satır, ${columns.length} sütun bulundu`} actions={<Segmented label="Veri türü" value={m.target} onChange={setTarget} options={TARGETS} />}>
