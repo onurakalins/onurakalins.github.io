@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-26",
+    "items": [
+      "Faaliyet verileri artık GHG Protokolü'nün yapısıyla açılır: Kapsam 1'de sabit yanma, hareketli yanma, proses ve kaçak emisyonlar, Kapsam 3'te yukarı ve aşağı akıştaki 15 kategori.",
+      "Kapsam 2'de konum bazlı ve piyasa bazlı sonuç yan yana durur, farkın nereden geldiği yazar.",
+      "Kategoriye basınca kaynaklar, kaynağa basınca kayıtlar açılır. Kaydı olmayan kategoriler de görünür, oradan kayıt eklenir.",
+      "Kayıt listesi kategoriye göre süzülür. Excel çıktısına kapsam özeti sayfası eklendi.",
+      "Kendi eklediğiniz Kapsam 1 faktöründe emisyon türü seçilir. Alüminyum elektrolizinin CF₄ ve C₂F₆ gazları proses emisyonu sayılır."
+    ]
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-26",
     "items": [

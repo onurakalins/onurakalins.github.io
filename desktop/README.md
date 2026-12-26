@@ -99,6 +99,7 @@ Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kay�
 *Emisyon faktörleri* ekranı üç bölümdür: Faktörler, Paketler, Eşleme (`src/engine/pack.ts`, `src/ui/pages/Packs.tsx`, `src/ui/pages/FactorMap.tsx`).
 
 - **Paket yükleme:** `.xlsx` ve `.csv`. Faktör sayfası ve sütunlar tanınır, tanınmayan elle seçilir. DESNZ/DEFRA düz dosyası ayarsız okunur: gaz kırılımı satırları ve boş değerler atlanır, `kWh (Net CV)` gibi birimler ayrıştırılır. İstenmeyen gruplar çıkarılabilir.
+- **Kapsam 1 türü** (sabit yanma, hareketli yanma, proses, kaçak) grup adından okunur, bulunamazsa hesap türünden (`src/engine/kapsam.ts`). Faaliyet verileri ekranı bu türler ve 15 Kapsam 3 kategorisiyle açılır.
 - **Kapsam 3 kategorisi** sütunu yoksa grup adından tahmin edilir, bulunamayanlar için varsayılan yazılır ve sayısı gösterilir.
 - **Sürüm:** Aynı paketi güncellemek faktör kodunu eşler, değeri geçmiş hesaplarda da değiştirir. Yeni yıl için yeni paket açılır; önceki yılın kayıtları eski pakette kalır.
 - **Eşleme:** Malzeme, ürün kalemi ve seçili yılın faaliyetleri pakete bağlanır. Öneri sırası: önceki paketteki aynı kod, malzeme koduyla aynı faktör kodu, aynı ad, benzer ad. Benzer ad öneri olarak gelir, işaretli gelmez.

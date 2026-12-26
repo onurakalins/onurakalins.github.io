@@ -4,12 +4,14 @@ import { computeRows, unitEmission } from '../../engine/calc'
 import { MAT, materialRate } from '../../engine/master'
 import { isBought, resolvePurchase } from '../../engine/tedarikci'
 import { rebase } from '../../engine/units'
-import { exportTable } from '../../excel'
+import { byCategory, CATEGORIES, categoryOf } from '../../engine/kapsam'
+import { exportSheets } from '../../excel'
 import { usedFactors } from '../../engine/pack'
 import type { Activity, AppState, Factor } from '../../engine/types'
-import { choose, exact, nf, periodLabel, picked, rate, run, SEARCH, tons, uid, update, useApp, useFactors } from '../../store'
+import { choose, exact, go, nf, periodLabel, picked, rate, run, SEARCH, toast, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, ScopeTag, Segmented, Select, sourceLabel, Text } from '../kit'
 import { Readings } from './Readings'
+import { Scopes } from './Scopes'
 
 const PAGE = 100
 const SRC = { elle: 'Elle', excel: 'Excel', api: 'Bağlantı' }
@@ -35,47 +37,50 @@ function pickable(s: AppState) {
   return s.materials.filter(m => m.factorId || used.has(m.id))
 }
 
-type View = 'tuketim' | 'okuma'
+type View = 'kapsam' | 'tuketim' | 'okuma'
+const CAT = new Map(CATEGORIES.map(c => [c.key, c.name]))
 export function Activities() {
-  const [view, setView] = useState<View>('tuketim')
-  const tabs = <Segmented<View> label="Görünüm" value={view} onChange={setView} options={[{ value: 'tuketim', label: 'Tüketimler' }, { value: 'okuma', label: 'Sayaç okumaları' }]} />
-  return view === 'okuma' ? <ReadingsPage tabs={tabs} /> : <ActivityList tabs={tabs} />
+  const [view, setView] = useState<View>('kapsam')
+  const tabs = <Segmented<View> label="Görünüm" value={view} onChange={setView} options={[{ value: 'kapsam', label: 'Kapsamlara göre' }, { value: 'tuketim', label: 'Kayıtlar' }, { value: 'okuma', label: 'Sayaç okumaları' }]} />
+  return view === 'okuma' ? <ReadingsPage tabs={tabs} /> : <ActivityList tabs={tabs} tree={view === 'kapsam'} onRecords={() => setView('tuketim')} />
 }
 function ReadingsPage({ tabs }: { tabs: ReactNode }) {
   const year = useApp().company.year
   return <Page db={['sayac_okumalari', 'sayaclar']} wide title="Faaliyet verileri" sub={`${year} yılı sayaç okumaları`}>{tabs}<Readings /></Page>
 }
 
-function ActivityList({ tabs }: { tabs: ReactNode }) {
+function ActivityList({ tabs, tree, onRecords }: { tabs: ReactNode; tree: boolean; onRecords: () => void }) {
   const s = useApp(), factors = useFactors(), year = s.company.year
-  const [q, setQ] = useState(''), [scope, setScope] = useState(''), [site, setSite] = useState(''), [page, setPage] = useState(0)
+  const [q, setQ] = useState(''), [scope, setScope] = useState(''), [only, setOnly] = useState(''), [site, setSite] = useState(''), [page, setPage] = useState(0)
   const [edit, setEdit] = useState<Activity | null>(null)
   const matName = (r: { activity: Activity }) => s.materials.find(m => m.id === r.activity.materialId)?.name ?? '', partnerName = (r: { activity: Activity }) => s.partners.find(x => x.id === r.activity.partnerId)?.name ?? ''
-  const rows = useMemo(() => computeRows(s, factors, { year, siteId: site || undefined })
-    .filter(r => (!scope || r.scope === +scope) && (!q || `${r.factor.name} ${matName(r)} ${partnerName(r)} ${r.activity.ref ?? ''} ${r.activity.note ?? ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))))
-    .sort((a, b) => b.activity.period.localeCompare(a.activity.period) || a.scope - b.scope), [s, factors, year, site, scope, q])
+  const all = useMemo(() => computeRows(s, factors, { year, siteId: site || undefined }), [s, factors, year, site])
+  const rows = useMemo(() => tree ? all : all.filter(r => (!scope || (scope.length === 1 ? r.scope === +scope : categoryOf(r.factor) === scope)) && (!only || r.factor.id === only) && (!q || `${r.factor.name} ${matName(r)} ${partnerName(r)} ${r.activity.ref ?? ''} ${r.activity.note ?? ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))))
+    .sort((a, b) => b.activity.period.localeCompare(a.activity.period) || a.scope - b.scope), [all, tree, scope, only, q])
   const siteName = (id: string) => s.sites.find(x => x.id === id)?.name ?? '—'
   const fresh = (): Activity => ({ id: '', siteId: s.sites[0]?.id ?? '', period: `${year}-01`, factorId: 'ng-m3', quantity: 0, source: 'elle' })
   const last = Math.max(0, Math.ceil(rows.length / PAGE) - 1), p = Math.min(page, last)
 
-  return <Page db={['faaliyetler']} title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${tons(rows.reduce((a, r) => a + r.kg, 0))} t CO₂e`} actions={<>
-    <Button onClick={() => run(exportTable(`faaliyet-${year}.xlsx`, 'Faaliyet verisi', ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Pazara dayalı kg CO2e', 'Belge no', 'Not', 'Giriş', 'Malzeme', 'Tedarikçi', 'Faktörün kaynağı'],
-      rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, r.factor.s3cat ?? '', r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source], matName(r), partnerName(r), sourceLabel(r.factor)])))} disabled={!rows.length}>Excel'e aktar</Button>
+  return <Page db={['faaliyetler']} title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${exact(rows.reduce((a, r) => a + r.kg, 0) / 1000)} t CO₂e`} actions={<>
+    <Button onClick={() => run(exportSheets(`faaliyet-${year}.xlsx`, [
+      { name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 't CO2e', 'Piyasa bazlı t CO2e'], rows: byCategory(rows).flatMap(c => { const h = [c.category.scope, c.category.side ?? '', c.category.name]; return c.count ? c.lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.kg / 1000, l.marketKg / 1000]) : tree ? [[...h, 'Kayıt yok', 0]] : [] }) },
+      { name: 'Faaliyet verisi', head: ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Piyasa bazlı kg CO2e', 'Belge no', 'Not', 'Giriş', 'Malzeme', 'Tedarikçi', 'Faktörün kaynağı'], rows: rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, CAT.get(categoryOf(r.factor))!, r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source], matName(r), partnerName(r), sourceLabel(r.factor)]) }]))} disabled={!rows.length}>Excel'e aktar</Button>
     <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(fresh())} disabled={!s.sites.length}>Kayıt ekle</Button></>}>
     {tabs}
     <div className="filters">
-      <label>Ara<input value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder="Kaynak, belge no, not" /></label>
-      <label>Kapsam<select value={scope} onChange={e => { setScope(e.target.value); setPage(0) }}><option value="">Hepsi</option><option value="1">Kapsam 1</option><option value="2">Kapsam 2</option><option value="3">Kapsam 3</option></select></label>
+      {!tree && <label>Ara<input value={q} onChange={e => { setQ(e.target.value); setPage(0) }} placeholder="Kaynak, belge no, not" /></label>}
+      {!tree && <label>Kapsam ve kategori<select value={scope} onChange={e => { setScope(e.target.value); setOnly(''); setPage(0) }}><option value="">Hepsi</option>{[1, 2, 3].map(k => <optgroup key={k} label={`Kapsam ${k}`}><option value={k}>Kapsam {k}, tamamı</option>{CATEGORIES.filter(c => c.scope === k).map(c => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>)}</select></label>}
+      {!tree && only && <label>Kaynak<select value={only} onChange={e => { setOnly(e.target.value); setPage(0) }}><option value={only}>{factors.get(only)?.name}</option><option value="">Hepsi</option></select></label>}
       <label>Tesis<select value={site} onChange={e => { setSite(e.target.value); setPage(0) }}><option value="">Hepsi</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
     </div>
-    <Panel>{!rows.length ? <Empty title="Kayıt bulunamadı">{q || scope || site ? 'Filtreleri değiştirin.' : 'Kayıt ekleyin ya da Excel ile toplu aktarın.'}</Empty> : <>
+    {tree ? <Scopes rows={rows} onAdd={factorId => { if (s.sites.length) return setEdit({ ...fresh(), factorId }); toast('Önce bir tesis ekleyin'); go('anaveri') }} onOpen={(c, f) => { setScope(c); setOnly(f ?? ''); setQ(''); setPage(0); onRecords() }} /> : <Panel>{!rows.length ? <Empty title="Kayıt bulunamadı">{q || scope || only || site ? 'Filtreleri değiştirin.' : 'Kayıt ekleyin ya da Excel ile toplu aktarın.'}</Empty> : <>
       <table className="hover"><thead><tr><th>Dönem</th><th>Kaynak</th><th>Kapsam</th><th>Tesis</th><th className="r">Miktar</th><th>Birim</th><th className="r">t CO₂e</th><th>Giriş</th><th /></tr></thead>
         <tbody>{rows.slice(p * PAGE, (p + 1) * PAGE).map(r => <tr key={r.activity.id}>
           <td>{periodLabel(r.activity.period)}</td><td><button type="button" className="linkish" onClick={() => setEdit(r.activity)}>{r.factor.name}</button>{r.factor.supplier ? <small>Tedarikçi verisi: {sourceLabel(r.factor)}</small> : r.activity.materialId && <small>{[matName(r), partnerName(r)].filter(Boolean).join(', ')}{s.customFactors.some(f => f.supplier) && r.scope === 3 && ' (ortalama değer)'}</small>}{r.activity.note && <small>{r.activity.note}</small>}</td>
-          <td><ScopeTag scope={r.scope} /></td><td>{siteName(r.activity.siteId)}</td><td className="r">{exact(r.activity.quantity)}</td><td>{r.factor.unit}</td><td className="r">{exact(r.kg / 1000)}</td><td>{SRC[r.activity.source]}</td>
+          <td><ScopeTag scope={r.scope} /><small>{CAT.get(categoryOf(r.factor))}</small></td><td>{siteName(r.activity.siteId)}</td><td className="r">{exact(r.activity.quantity)}</td><td>{r.factor.unit}</td><td className="r">{exact(r.kg / 1000)}</td><td>{SRC[r.activity.source]}</td>
           <td className="r"><Button kind="ghost" aria-label={`${r.factor.name} ${periodLabel(r.activity.period)} kaydını sil`} icon={<Trash2 size={15} />} onClick={() => update(x => ({ ...x, activities: x.activities.filter(a => a.id !== r.activity.id) }), 'Kayıt silindi')} /></td></tr>)}</tbody></table>
       {last > 0 && <div className="pager"><Button disabled={!p} onClick={() => setPage(p - 1)}>Önceki</Button><span>{p + 1} / {last + 1}</span><Button disabled={p === last} onClick={() => setPage(p + 1)}>Sonraki</Button></div>}</>}
-    </Panel>
+    </Panel>}
     {edit && <ActivityForm value={edit} onClose={() => setEdit(null)} />}
   </Page>
 }
@@ -104,7 +109,7 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
       <Select label="Tesis" value={a.siteId} onChange={siteId => set({ siteId })} options={s.sites.map(x => ({ value: x.id, label: x.name }))} />
       <Num label="Miktar" value={a.quantity} unit={f?.unit} onChange={v => set({ quantity: v ?? 0 })} />
       <Text label="Belge no" value={a.ref ?? ''} onChange={ref => set({ ref })} />
-      {f?.scope === 2 && <Num label="Pazara dayalı faktör" span={2} nullable value={a.marketFactor} unit={`kg CO₂e / ${f.unit}`} onChange={marketFactor => set({ marketFactor })} hint="Tedarikçi sözleşmesi ya da YEK-G / I-REC varsa girin; yenilenebilir belgede 0. Boşsa şebeke faktörü kullanılır." />}
+      {f?.scope === 2 && <Num label="Piyasa bazlı faktör" span={2} nullable value={a.marketFactor} unit={`kg CO₂e / ${f.unit}`} onChange={marketFactor => set({ marketFactor })} hint="Tedarikçi sözleşmesi ya da YEK-G / I-REC varsa girin; yenilenebilir belgede 0. Boşsa şebeke faktörü kullanılır." />}
       <Text label="Not" span={2} value={a.note ?? ''} onChange={note => set({ note })} />
     </div>
     {u && f && <p className="calc">{exact(a.quantity)} {f.unit} × {rate(u.co2e)} kg CO₂e/{f.unit} = <b>{exact(a.quantity * u.co2e / 1000)} t CO₂e</b><small>{sourceLabel(f)}</small></p>}

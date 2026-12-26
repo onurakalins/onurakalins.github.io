@@ -88,7 +88,7 @@ describe('faktörler', () => {
 })
 
 describe('kurumsal toplam', () => {
-  it('konuma ve pazara dayalı Kapsam 2 ayrılır, toplam kapsamların toplamıdır', () => {
+  it('konuma ve piyasa bazlı Kapsam 2 ayrılır, toplam kapsamların toplamıdır', () => {
     const s = demoState(), t = sumRows(computeRows(s, F, { year: 2026 }))
     expect(t.s2m).toBeLessThan(t.s2); expect(t.total).toBeCloseTo(t.s1 + t.s2 + t.s3)
     expect(Object.values(t.gases1).reduce((a, b) => a! + b!, 0)).toBeCloseTo(t.s1)

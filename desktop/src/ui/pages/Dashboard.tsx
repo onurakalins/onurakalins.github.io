@@ -67,7 +67,7 @@ export function Dashboard() {
   return <Page db={['faaliyetler', 'emisyon_faktorleri']} title="Karbon panosu" sub={`${year} yılı, ${s.company.gwp} küresel ısınma potansiyelleri`}>
     <div className="filters">
       <label>Tesis<select value={site} onChange={e => setSite(e.target.value)}><option value="">Tüm tesisler</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-      <Segmented label="Kapsam 2 yöntemi" value={s2} onChange={setS2} options={[{ value: 'konum', label: 'Kapsam 2: konuma dayalı' }, { value: 'pazar', label: 'Pazara dayalı' }]} />
+      <Segmented label="Kapsam 2 yöntemi" value={s2} onChange={setS2} options={[{ value: 'konum', label: 'Kapsam 2: konum bazlı' }, { value: 'pazar', label: 'Piyasa bazlı' }]} />
       <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'grafik', label: 'Grafik' }, { value: 'tablo', label: 'Tablo' }]} />
     </div>
     {!rows.length ? <Empty title={`${year} için veri yok`} action={<Button kind="primary" onClick={() => go('aktarim')}>Excel ile veri aktar</Button>}>Faaliyet verisi eklediğinizde kapsamlar burada hesaplanır.</Empty> : <>

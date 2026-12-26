@@ -106,7 +106,7 @@ export interface Activity {
   source: DataSource
   ref?: string
   note?: string
-  /** Pazara dayalı elektrik faktörü (kg CO2e/birim); boşsa şebeke faktörü */
+  /** Piyasa bazlı elektrik faktörü (kg CO2e/birim); boşsa şebeke faktörü */
   marketFactor?: number | null
   batchId?: string
   /** Kaydı getiren bağlantı; yalnızca o bağlantı günceller */

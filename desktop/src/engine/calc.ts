@@ -51,9 +51,9 @@ export interface Row {
   activity: Activity
   factor: Factor
   scope: Scope
-  /** Konsolidasyon payı uygulanmış kg CO2e (Kapsam 2: konuma dayalı) */
+  /** Konsolidasyon payı uygulanmış kg CO2e (Kapsam 2: konum bazlı) */
   kg: number
-  /** Kapsam 2 için pazara dayalı; diğerlerinde kg ile aynı */
+  /** Kapsam 2 için piyasa bazlı; diğerlerinde kg ile aynı */
   marketKg: number
   biogenicKg: number
   gj: number
@@ -62,7 +62,7 @@ export interface Row {
 
 export interface Totals {
   s1: number; s2: number; s2m: number; s3: number
-  /** konuma dayalı toplam */
+  /** konum bazlı toplam */
   total: number
   totalMarket: number
   biogenic: number; gj: number
@@ -125,8 +125,8 @@ export function sumRows(rows: Row[]): Totals {
 
 export const S3_CATEGORIES: Record<number, string> = {
   1: 'Satın alınan mal ve hizmetler', 2: 'Sermaye malları', 3: 'Yakıt ve enerji ile ilgili faaliyetler',
-  4: 'Yukarı yönlü taşıma ve dağıtım', 5: 'Faaliyetlerde oluşan atıklar', 6: 'İş seyahatleri',
-  7: 'Çalışanların işe gidiş gelişi', 8: 'Yukarı yönlü kiralanan varlıklar', 9: 'Aşağı yönlü taşıma ve dağıtım',
+  4: 'Yukarı akış taşıma ve dağıtım', 5: 'Faaliyetlerde oluşan atıklar', 6: 'İş seyahatleri',
+  7: 'Çalışanların işe gidiş gelişi', 8: 'Yukarı akış kiralanan varlıklar', 9: 'Aşağı akış taşıma ve dağıtım',
   10: 'Satılan ürünlerin işlenmesi', 11: 'Satılan ürünlerin kullanımı', 12: 'Satılan ürünlerin ömür sonu',
-  13: 'Aşağı yönlü kiralanan varlıklar', 14: 'Franchise', 15: 'Yatırımlar',
+  13: 'Aşağı akış kiralanan varlıklar', 14: 'Franchise', 15: 'Yatırımlar',
 }

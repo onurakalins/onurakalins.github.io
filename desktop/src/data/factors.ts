@@ -47,7 +47,7 @@ export const FACTORS: Factor[] = [
   gas('r407c', 'R-407C kaçağı', { 'HFC-32': 0.23, 'HFC-125': 0.25, 'HFC-134a': 0.52 }, { aliases: ['r407c', 'r-407c'] }),
   gas('sf6', 'SF₆ kaçağı (şalt ekipmanı)', { SF6: 1 }, { aliases: ['sf6'] }),
   gas('co2-gas', 'CO₂ (kaynak gazı, yangın tüpü)', { CO2: 1 }, { aliases: ['co2', 'karbondioksit'] }),
-  gas('cf4', 'CF₄ (anot etkisi)', { CF4: 1 }), gas('c2f6', 'C₂F₆ (anot etkisi)', { C2F6: 1 }),
+  gas('cf4', 'CF₄ (anot etkisi)', { CF4: 1 }, { group: 'Proses' }), gas('c2f6', 'C₂F₆ (anot etkisi)', { C2F6: 1 }, { group: 'Proses' }),
 
   proc('limestone', 'Kireç taşı kalsinasyonu (CaCO₃)', 0.43971, { aliases: ['kirec tasi', 'limestone'] }),
   proc('dolomite', 'Dolomit kalsinasyonu', 0.47732, { aliases: ['dolomit'] }),
@@ -75,9 +75,9 @@ export const FACTORS: Factor[] = [
   s3('m-concrete', 1, 'Satın alınan malzeme', 'Beton', 't', 118.80307, { aliases: ['beton'] }),
   s3('water', 1, 'Su', 'Şebeke suyu temini', 'm³', 0.1913, { aliases: ['su', 'water', 'sebeke suyu'] }),
 
-  s3('wtt-ng', 3, 'Yakıt ve enerji (yukarı yönlü)', 'Doğal gaz üretim ve iletimi', 'm³', 0.3366),
-  s3('wtt-diesel', 3, 'Yakıt ve enerji (yukarı yönlü)', 'Motorin üretim ve dağıtımı', 'L', 0.61101),
-  s3('wtt-petrol', 3, 'Yakıt ve enerji (yukarı yönlü)', 'Benzin üretim ve dağıtımı', 'L', 0.58094),
+  s3('wtt-ng', 3, 'Yakıt ve enerji (yukarı akış)', 'Doğal gaz üretim ve iletimi', 'm³', 0.3366),
+  s3('wtt-diesel', 3, 'Yakıt ve enerji (yukarı akış)', 'Motorin üretim ve dağıtımı', 'L', 0.61101),
+  s3('wtt-petrol', 3, 'Yakıt ve enerji (yukarı akış)', 'Benzin üretim ve dağıtımı', 'L', 0.58094),
 
   s3('f-hgv-up', 4, 'Taşıma', 'Kara yolu, tır/kamyon ortalaması (gelen)', 't.km', 0.10356, { aliases: ['tir', 'kamyon', 'kara yolu', 'truck', 'road'] }),
   s3('f-sea-up', 4, 'Taşıma', 'Deniz yolu, konteyner (gelen)', 't.km', 0.01612, { aliases: ['deniz yolu', 'gemi', 'sea'] }),

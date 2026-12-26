@@ -22,7 +22,7 @@ export const markup = (sector: CbamSector, y: number) => sector === 'gubre' ? .0
 
 /**
  * CBAM hesabı kurumsal hesaptan ayrılır: yanmadan kaynaklanan CH4 ve N2O sayılmaz, KIP değerleri AB setidir (AR5),
- * satın alınan ısı doğrudan emisyona girer, yalnızca elektrik dolaylıdır, yukarı yönlü Kapsam 3 kalemleri dışarıdadır.
+ * satın alınan ısı doğrudan emisyona girer, yalnızca elektrik dolaylıdır, yukarı akış Kapsam 3 kalemleri dışarıdadır.
  */
 export function cbamFactors(factors: Map<string, Factor>, gridKgPerMWh: number | null): Map<string, Factor> {
   const m = new Map<string, Factor>()
