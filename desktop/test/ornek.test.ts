@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import veri from '../deneme-sunucusu/ornek.json'
 import { FACTORS } from '../src/data/factors'
-import { addFlow, addRecipes, approved, expected, finishedSample, isSample, MASTER_IDS, MONTH_IDS, pointTo, REPLIES, results, sampleBody, sampleForm, sampleRows, startSample, takeRows } from '../src/data/ornek'
+import { addFlow, addRecipes, approved, expected, finishedSample, isSample, MASTER_IDS, missingFreight, MONTH_IDS, pointTo, REPLIES, results, sampleBody, sampleForm, sampleRows, startSample, takeRows } from '../src/data/ornek'
 import { computeCbam } from '../src/engine/cbam'
 import { computeFlow, flowByProduct } from '../src/engine/flow'
 import { computePcf } from '../src/engine/product'
@@ -35,6 +35,10 @@ describe('örnek şirket', () => {
     expect(new Set(s.activities.map(a => a.period)).size).toBe(12); expect(s.activities.some(a => a.partial)).toBe(false)
     expect(s.products.map(p => p.production['2026'])).toEqual([5900, 1200])
     const again = takeRows(s, F, MONTH_IDS[0], sampleRows(MONTH_IDS[0]), uid); expect(again.state.activities).toHaveLength(217); expect(again.text).toBe('Yeni veri yok'); expect(takeRows(s, F, 'ornek-sevkiyat', sampleRows('ornek-sevkiyat'), uid).text).toBe('Yeni sevkiyat yok')
+  })
+  it('taşımadan önceki sürümde açılmış örnekte eksik güzergâh ve nakliyeciler bulunur', () => {
+    const s = pulled(), old = { ...s, routes: [], carriers: [], shipments: [] }; expect(missingFreight(s)).toEqual([]); expect(() => takeRows(old, F, 'ornek-sevkiyat', sampleRows('ornek-sevkiyat'), uid)).toThrow('Güzergâh ana veride yok')
+    let x: typeof s = old; for (const id of [...missingFreight(x), 'ornek-sevkiyat']) x = takeRows(x, F, id, sampleRows(id), uid).state; expect([x.routes.length, x.carriers.length, x.shipments.length]).toEqual([19, 4, 641]); expect(missingFreight({ ...s, routes: s.routes.slice(0, 3) })).toEqual(['ornek-guzergah'])
   })
   it('toplamlar elle yapılan hesapla tutar', () => {
     const s = finishedSample('http://127.0.0.1:1'), f = new Map([...F, ...s.customFactors.map(x => [x.id, x] as const)]), r = Object.fromEntries(results(s, f).map(x => [x.key, x.value]))

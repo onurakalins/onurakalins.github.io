@@ -131,7 +131,8 @@ export interface Toast { id: number; text: string; kind: 'ok' | 'hata'; undo?: A
 let toasts: Toast[] = [], toastId = 0
 export function toast(text: string, kind: Toast['kind'] = 'ok', undo?: AppState) {
   const t = { id: ++toastId, text, kind, undo }
-  toasts = [...toasts.slice(-2), t]
+  // Aynı hata yeniden olunca eskisinin yerini alır
+  toasts = [...toasts.filter(x => kind !== 'hata' || x.kind !== 'hata' || x.text !== text).slice(-2), t]
   emit()
   setTimeout(() => dismiss(t.id), undo || kind === 'hata' ? 9000 : 4000)
 }

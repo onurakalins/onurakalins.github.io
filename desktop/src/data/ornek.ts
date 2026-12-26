@@ -42,6 +42,8 @@ export function startSample(base: string): AppState {
 const link = (x: typeof SETS[number], base: string): Connection => ({ id: idOf(x.set), name: x.name, type: 'odata', url: `${base}${PATH}${x.set}Set`, auth: 'none', master: x.master, ...(x.ships && { ships: true }) })
 /** Önceki sürümde açılmış örneğe sonradan eklenen bağlantılar */
 export const withLinks = (s: AppState, base: string): AppState => { const add = SETS.filter(x => !s.connections.some(c => c.id === idOf(x.set))); return add.length ? { ...s, connections: [...s.connections, ...add.map(x => link(x, base))] } : s }
+/** Sevkiyatların kullandığı, ana veride henüz olmayan güzergâh ve nakliyecileri getirecek bağlantılar. Eski sürümde açılmış örnekte boş değildir */
+export const missingFreight = (s: AppState): string[] => (['Guzergah', 'Nakliyeci'] as const).filter(k => { const have = new Set((k === 'Guzergah' ? s.routes : s.carriers).map(x => x.code)); return veri.ana[k].some(x => !have.has('Route' in x ? x.Route : x.Tdlnr)) }).map(idOf)
 /** Deneme sunucusu başka bir portta açıldıysa bağlantılar oraya döner */
 export const pointTo = (s: AppState, base: string): AppState => s.connections.every(c => !c.id.startsWith(PRE) || c.url.startsWith(base)) ? s
   : { ...s, connections: s.connections.map(c => c.id.startsWith(PRE) ? { ...c, url: base + c.url.replace(/^https?:\/\/[^/]+/, '') } : c) }

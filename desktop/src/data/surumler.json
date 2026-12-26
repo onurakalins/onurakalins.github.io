@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.31.1",
+    "date": "2026-12-26",
+    "items": [
+      "Örnek süreç: önceki sürümde açılmış örnek şirkette 12 ayı çek düğmesi \"Güzergâh ana veride yok\" hatası veriyordu. Artık eksik güzergâh ve nakliyecileri kendisi getirir.",
+      "Aynı hata iletisi üst üste birikmez."
+    ]
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-26",
     "items": [
