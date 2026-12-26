@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-26",
+    "items": [
+      "Ürün ayak izi artık gerçek sevkiyatları kullanır. Gelen malzemenin taşıması beşikten kapıya, müşteriye giden ürünün taşıması beşikten mezara değerine girer.",
+      "Sevkiyatı olmayan yılda ya da malzemede reçetedeki mesafe geçerli kalır. İkisi birlikte sayılmaz, hangisinin kullanıldığı ürün sayfasında yazar.",
+      "Ürün değerleriniz değişebilir. Şirketin Kapsam 1, 2 ve 3 toplamları ile CBAM değeri değişmez; GRI raporunda yalnızca ürün tablosu yenilenir."
+    ]
+  },
+  {
     "version": "0.31.1",
     "date": "2026-12-26",
     "items": [

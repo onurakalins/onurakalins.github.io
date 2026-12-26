@@ -53,8 +53,9 @@ export interface LegResult {
 }
 export interface ShipmentResult { legs: LegResult[]; tkm: number; category: Cat; kg: number; ownKg: number; full: number | null; error?: string }
 
-export function freightCalculator(s: AppState, factors: Map<string, Factor>) {
-  const routes = new Map(s.routes.map(r => [r.id, r])), vehicles = new Map(vehiclesOf(s).map(v => [v.id, v])), shares = new Map(s.sites.map(x => [x.id, siteShare(s, x.id)]))
+/** whole: ortaklık payı uygulanmaz. Ürün ayak izi taşımanın tamamını ister */
+export function freightCalculator(s: AppState, factors: Map<string, Factor>, whole = false) {
+  const routes = new Map(s.routes.map(r => [r.id, r])), vehicles = new Map(vehiclesOf(s).map(v => [v.id, v])), shares = new Map(s.sites.map(x => [x.id, whole ? 1 : siteShare(s, x.id)]))
   const co2 = (f: Factor) => unitEmission(f, s.company.gwp).co2e
   const legOf = (x: Shipment, leg: Leg, share: number, cat: Cat): LegResult => {
     const route = routes.get(leg.routeId), vehicle = vehicles.get(leg.vehicleId), km = leg.km ?? route?.km ?? 0, tkm = x.tons * km, base = { leg, route, vehicle, km, tkm }

@@ -12,7 +12,7 @@ import { isBlank } from '../../data/ornek'
 import { SampleOffer } from './Sample'
 import { OpenCompany, useCompanies } from './Database'
 import { Refresh } from '../Refresh'
-import { go, loadForms, monthName, nf, num, pct, tons, update, useApp, useFactors, useForms, type PageId } from '../../store'
+import { exact, go, loadForms, monthName, nf, num, pct, tons, update, useApp, useFactors, useForms, type PageId } from '../../store'
 import { YearRings } from '../charts'
 import { Panel, SCOPE_COLOR } from '../kit'
 
@@ -75,7 +75,7 @@ export function HomePage() {
       <Tile page="akis" title="Enerji akışı" sub={flow ? flow.name : 'Üretim hattını sürükle bırak ile kurun'} wide value={flow ? tons(fr!.allocated) : nf(0)} unit={flow ? `t CO₂e, ${flow.nodes.filter(n => n.kind === 'sayac').length} sayaçla dağıtıldı` : 'akış tanımlı'}>
         <svg viewBox="0 0 300 70" className="miniflow" aria-hidden><path d="M20 35H70C95 35 90 14 115 14H270M70 35C95 35 90 56 115 56H190C205 56 200 42 215 42H270M190 56C205 56 200 64 215 64H270" /><circle cx="20" cy="35" r="9" /><circle cx="130" cy="14" r="6" /><circle cx="130" cy="56" r="6" /><rect x="262" y="7" width="14" height="14" rx="3" /><rect x="262" y="35" width="14" height="14" rx="3" /><rect x="262" y="57" width="14" height="14" rx="3" /></svg>
       </Tile>
-      <Tile page="urun" title="Ürün ayak izi" sub={product ? product.name : 'Beşikten kapıya ve mezara'} value={pcf ? num(pcf.gate) : '0'} unit={product ? `kg CO₂e / ${product.unit}, beşikten kapıya` : 'ürün'} />
+      <Tile page="urun" title="Ürün ayak izi" sub={product ? product.name : 'Beşikten kapıya ve mezara'} value={pcf ? exact(pcf.gate) : '0'} unit={product ? `kg CO₂e / ${product.unit}, beşikten kapıya` : 'ürün'} />
       <Tile page="cbam" title="CBAM" sub={cbam.length ? cbam[0].productName : 'AB ihracatı için gömülü emisyon'} value={cbam.length ? num(cbam[0].seeRelevant) : '0'} unit={cbam.length ? 't CO₂e / t ürün' : 'ürün'} />
     </div>
     <h2>Taşıma</h2>

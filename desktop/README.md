@@ -135,6 +135,8 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 ### Taşıma özeti
 
 - `freightSummary` (`src/engine/tasimaOzet.ts`) sevkiyatları aya, güzergâha, nakliyeciye, taşıma yoluna ve hesabın dayanağına göre toplar. Dökümlerin her biri Kapsam 3'ün 4. ve 9. kategorilerindeki sevkiyat toplamına eşittir, test bunu denetler.
+- Ürün ayak izinde taşıma gerçek sevkiyatlardan gelir (`src/engine/tasimaUrun.ts`). Gelen yük malzemesinin ton başına değeriyle reçeteye, giden yük ürünün kendi sevkiyatlarının ton başına değeriyle dağıtıma yazılır. Kendi araçlar dahildir, ortaklık payı uygulanmaz.
+- Sevkiyat olan aşamada reçetedeki taşıma satırları sayılmaz. Malzemelerin yalnızca bir kısmının sevkiyatı varsa reçete, kalan ağırlık payı kadar sayılır. Tedarikçinin değeri nakliyeyi içeriyorsa o yük sıfır yazılır.
 - Kendi araçlar toplamda yoktur; kutu işaretlenirse yalnızca dökümlere girer.
 - Güzergâh, nakliyeci ve araç tipleri ana veridir ama menüde Taşıma bölümünde durur (`FREIGHT_KINDS`).
 

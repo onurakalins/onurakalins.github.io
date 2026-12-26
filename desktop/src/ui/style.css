@@ -112,6 +112,7 @@ dialog { margin: auto; border: 0; border-radius: 16px; padding: 0; width: min(62
 /* Ürün ve CBAM */
 .pcf { display: grid; grid-template-columns: 3fr 2fr; gap: 18px; } .big { font-size: 2.5rem; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin: 14px 0 18px; } .big small { font: 400 1rem "Source Sans 3 Variable"; letter-spacing: 0; color: var(--muted); }
 .stage { padding: 14px 0; border-bottom: 1px solid var(--line); } .stage:last-child { border: 0; padding-bottom: 0; } .stage:first-of-type { padding-top: 0; } .stage h3 { display: flex; justify-content: space-between; margin-bottom: 8px; } .stage h3 span { font: 600 .875rem "Source Sans 3 Variable"; color: var(--muted); } .stage .btn { margin-left: -10px; }
+.haul + .muted { margin: 10px 0; } .haul { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 9px 12px; margin-bottom: 7px; border-radius: 8px; background: var(--tint); } .haul small { display: block; color: var(--muted); } .haul b { font-variant-numeric: tabular-nums; white-space: nowrap; } .line-edit.unused input, .line-edit.unused select, .line-edit.unused b { color: var(--muted); }
 .line-edit { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(110px, 170px) minmax(0, 1.5fr) 110px 34px; gap: 10px; align-items: center; margin-bottom: 7px; } .line-edit b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cbamgood { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; } .cbamgood .big { margin-top: 0; } .cbamgood .sum { margin-top: 18px; }
 
