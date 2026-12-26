@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { emptyState } from '../../data/demo'
+import { emptyState } from '../../data/bos'
 import type { AppState, Company } from '../../engine/types'
 import { getState, go, native, replaceState, run, saveFile, toast, uid, update, useApp } from '../../store'
 import { Button, Modal, Num, Page, Panel, Select, Text } from '../kit'
+import { SampleOffer } from './Sample'
 
 export function Org() {
-  const s = useApp(), c = s.company, [reset, setReset] = useState(false)
+  const s = useApp(), c = s.company, [reset, setReset] = useState(false), [tryIt, setTry] = useState(false)
   const set = (p: Partial<Company>) => update(x => ({ ...x, company: { ...x.company, ...p } }))
   const restore = async (f?: File) => {
     if (!f) return
@@ -26,7 +27,9 @@ export function Org() {
     <Panel title="Yedek ve sıfırlama" sub={native ? 'Veriler bu bilgisayarda saklanır. Program her gün ilk kayıtta yedek alır ve son 14 yedeği tutar.' : 'Tarayıcı önizlemesi. Veriler bu tarayıcıda saklanır.'}><div className="actions">
       <Button onClick={() => run(saveFile(`yaprak-yedek-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(s, null, 1)))}>Yedeği kaydet</Button>
       <label className="btn plain">Yedekten aç<input type="file" accept=".json" hidden onChange={e => { run(restore(e.target.files?.[0])); e.target.value = '' }} /></label>
+      {!s.demo && <Button onClick={() => setTry(true)}>Örnek şirketi aç</Button>}
       <Button kind="danger" onClick={() => setReset(true)}>{s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'}</Button></div></Panel>
+    {tryIt && <Modal title="Örnek şirketi aç" onClose={() => setTry(false)} footer={<Button onClick={() => setTry(false)}>Vazgeç</Button>}><p>Şu anki verinin yerine kurgusal örnek şirket gelir. Kendi verinize dönmek için önce "Yedeği kaydet" ile yedek alın.</p><SampleOffer /></Modal>}
     {reset && <Modal title={s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'} onClose={() => setReset(false)} footer={<><Button onClick={() => setReset(false)}>Vazgeç</Button><Button kind="danger" onClick={() => { const e = emptyState(), y = c.year; replaceState({ ...e, company: { ...e.company, name: s.demo ? 'Kuruluşum' : c.name, year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: 'Merkez', city: '', country: 'Türkiye', share: 100 }] }, { all: ['Veri silme', s.demo ? 'Örnek veriyi temizle' : 'Tüm veriyi sil'] }); setReset(false) }}>{s.demo ? 'Temizle ve başla' : 'Kalıcı olarak sil'}</Button></>}>
       <p>{s.demo ? 'Örnek şirketin tüm verisi silinir ve boş bir kuruluşla başlarsınız.' : 'Tüm faaliyet verisi, ürünler, akışlar ve bağlantılar silinir. Önce yedek almanızı öneririz.'}</p></Modal>}
   </Page>

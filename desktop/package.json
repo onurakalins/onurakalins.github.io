@@ -1,7 +1,7 @@
 {
   "name": "yaprak-karbon",
   "productName": "Yaprak",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "description": "Kurumsal karbon ayak izi, ürün karbon ayak izi ve CBAM hesaplama programı",
   "author": "Onur Akalın",
@@ -55,6 +55,8 @@
     "files": [
       "dist/**",
       "electron/**",
+      "deneme-sunucusu/*.cjs",
+      "deneme-sunucusu/*.json",
       "build/icon.png"
     ],
     "asar": true,

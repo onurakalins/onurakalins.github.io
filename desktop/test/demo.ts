@@ -1,12 +1,29 @@
-import type { Activity, AppState, MeterReading } from '../engine/types'
-import { extrusionFlow } from './templates'
+// Testlerin sabit örnek verisi. Programdaki örnek şirket src/data/ornek.ts dosyasındadır.
+import { emptyState } from '../src/data/bos'
+import type { Activity, AppState, Flow, MeterReading } from '../src/engine/types'
 
-export const emptyState = (): AppState => ({
-  schema: 1, demo: false,
-  company: { name: '', sector: '', address: '', country: 'Türkiye', contact: '', consolidation: 'operasyonel', gwp: 'AR6', year: 2026, baseYear: 2025, baseline: null, baseYearReason: '', target: null, revenueMTRY: 0, employees: 0 },
-  sites: [], materials: [], meters: [], assets: [], partners: [], customFactors: [], packs: [], factorOverrides: {}, activities: [], products: [], flows: [], readings: [],
-  cbam: { operator: '', regNo: '', installationSiteId: '', registryId: '', verifier: '', certPrice: 0, gridFactor: null, goods: [] },
-  connections: [], mappings: [], batches: [], gri: { edition: '2025', notes: {} },
+export { emptyState }
+const e = (from: string, to: string) => ({ id: `${from}>${to}`, from, to })
+export const extrusionFlow = (year: number, siteId: string): Flow => ({
+  id: 'flow-ekstruzyon', name: 'Ekstrüzyon hattı enerji akışı', siteId, year,
+  nodes: [
+    { id: 'n-gaz', kind: 'kaynak', name: 'Doğal gaz', icon: 'gaz', x: 0, y: 60, factorId: 'ng-m3', qtyMode: 'faaliyet' },
+    { id: 'n-el', kind: 'kaynak', name: 'Elektrik', icon: 'elektrik', x: 0, y: 440, factorId: 'el-dist', qtyMode: 'faaliyet' },
+    { id: 'n-g1', kind: 'sayac', name: 'Biyet fırını gaz', tag: 'NG-FRN-01', x: 220, y: 0, readingMode: 'okuma', unit: 'm³' },
+    { id: 'n-g2', kind: 'sayac', name: 'Yaşlandırma gaz', tag: 'NG-YSL-01', x: 220, y: 150, readingMode: 'okuma', unit: 'm³' },
+    { id: 'n-e1', kind: 'sayac', name: 'Pres elektrik', tag: 'EL-PRS-01', x: 220, y: 330, readingMode: 'okuma', unit: 'MWh' },
+    { id: 'n-e2', kind: 'sayac', name: 'Kompresör elektrik', tag: 'EL-KMP-01', x: 220, y: 480, readingMode: 'okuma', unit: 'MWh' },
+    { id: 'n-e3', kind: 'sayac', name: 'Paketleme elektrik', tag: 'EL-PKT-01', x: 220, y: 630, readingMode: 'okuma', unit: 'MWh' },
+    { id: 'n-komp', assetId: 'e-komp', kind: 'altyapi', name: 'Basınçlı hava', icon: 'hava', x: 440, y: 480, unit: 'm³' },
+    { id: 'n-h1', kind: 'sayac', name: 'Hava, pres', tag: 'HV-PRS-01', x: 660, y: 400, reading: 620000, unit: 'm³' },
+    { id: 'n-h2', kind: 'sayac', name: 'Hava, paketleme', tag: 'HV-PKT-01', x: 660, y: 550, reading: 180000, unit: 'm³' },
+    { id: 'n-firin', assetId: 'e-firin', kind: 'hat', name: 'Biyet ısıtma', icon: 'firin', x: 890, y: 0, productIds: ['p-profil', 'p-boru'] },
+    { id: 'n-pres', assetId: 'e-pres', kind: 'hat', name: 'Ekstrüzyon presi', icon: 'pres', x: 890, y: 290, productIds: ['p-profil', 'p-boru'] },
+    { id: 'n-yas', assetId: 'e-yas', kind: 'hat', name: 'Yaşlandırma', icon: 'firin', x: 890, y: 150, productIds: ['p-profil'] },
+    { id: 'n-paket', assetId: 'e-paket', kind: 'hat', name: 'Kesim ve paketleme', icon: 'paket', x: 890, y: 600, productIds: ['p-profil', 'p-boru'] },
+  ],
+  edges: [e('n-gaz', 'n-g1'), e('n-gaz', 'n-g2'), e('n-el', 'n-e1'), e('n-el', 'n-e2'), e('n-el', 'n-e3'), e('n-g1', 'n-firin'), e('n-g2', 'n-yas'), e('n-e1', 'n-pres'),
+    e('n-e2', 'n-komp'), e('n-komp', 'n-h1'), e('n-komp', 'n-h2'), e('n-h1', 'n-pres'), e('n-h2', 'n-paket'), e('n-e3', 'n-paket')],
 })
 
 /** Kurgusal şirket. Rakamlar programı denemek içindir, gerçek bir kuruluşa ait değildir. */

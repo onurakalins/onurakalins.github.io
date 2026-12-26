@@ -8,9 +8,11 @@ import { KINDS, records } from '../../engine/master'
 import { computePcf } from '../../engine/product'
 import { expiring, purchaseShare, sentState } from '../../engine/tedarikci'
 import { currentPeriod } from '../../engine/sync'
+import { isBlank } from '../../data/ornek'
+import { SampleOffer } from './Sample'
 import { go, loadForms, monthName, nf, num, pct, tons, update, useApp, useFactors, useForms, type PageId } from '../../store'
 import { YearRings } from '../charts'
-import { SCOPE_COLOR } from '../kit'
+import { Panel, SCOPE_COLOR } from '../kit'
 
 function Tile({ page, id, title, sub, value, unit, children, wide }: { page: PageId; id?: string; title: string; sub: string; value?: string; unit?: string; children?: ReactNode; wide?: boolean }) {
   return <button type="button" className={`tile ${wide ? 'w2' : ''}`} onClick={() => go(page, id)}>
@@ -60,6 +62,7 @@ export function HomePage() {
         {other && <button type="button" className="linkish" onClick={() => update(x => ({ ...x, company: { ...x.company, year: other } }))}>{other} yılının halkasını göster</button>}</figure>
     </section>
 
+    {isBlank(s) && <Panel title="Önce bir örnekle deneyin" sub="Kurgusal bir alüminyum üreticisinin ana verileri ve on iki aylık verisiyle süreci baştan sona yürütün. Bütün rakamlar uydurmadır."><SampleOffer /></Panel>}
     <h2>Ürün ve süreç</h2>
     <div className="tiles">
       <Tile page="akis" title="Enerji akışı" sub={flow ? flow.name : 'Üretim hattını sürükle bırak ile kurun'} wide value={flow ? tons(fr!.allocated) : nf(0)} unit={flow ? `t CO₂e, ${flow.nodes.filter(n => n.kind === 'sayac').length} sayaçla dağıtıldı` : 'akış tanımlı'}>

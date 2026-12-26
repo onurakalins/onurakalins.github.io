@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { FACTORS } from '../src/data/factors'
-import { emptyState } from '../src/data/demo'
+import { emptyState } from './demo'
 import { checkDraft, cleanAnswer, readAnswer, sentState, webForm, type SentForm, type WebForm } from '../src/engine/tedarikci'
 import type { AppState, Factor } from '../src/engine/types'
 // @ts-expect-error düz JavaScript modülü

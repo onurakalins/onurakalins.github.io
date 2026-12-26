@@ -38,7 +38,7 @@ Kullanıcı menüden *Güncelleme* sayfasını açıp *Güncelle* düğmesine ba
 
 ## Veriler
 
-Her şey kullanıcının bilgisayarında kalır. Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
+Asıl veri kullanıcının bilgisayarındadır; okunabilir bir kopyası istenirse kendi Supabase projesine yazılır (aşağıda *Karbon verisi Supabase'de*). Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
 
 ## Kullanıcılar
 
@@ -71,7 +71,7 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 
 ### Hesaplar Supabase'de
 
-İstenirse yalnızca hesaplar bir Supabase projesine taşınır, karbon verisi bilgisayarda kalır.
+İstenirse hesaplar bir Supabase projesine taşınır. Karbon verisinin kopyası bundan bağımsızdır.
 
 1. `supabase/migrations` içindeki SQL uygulanır ve `supabase/functions/yaprak-hesap` işlevi JWT denetimi kapalı olarak yüklenir (`verify_jwt: false`, kimliği işlev kendisi denetler).
 2. SQL Editor'de `select yaprak.kurulum_kodu();` çalıştırılır. Kod 24 saat geçerlidir ve hesap yokken bir kez kullanılır.
@@ -124,6 +124,20 @@ OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.
 - **SAP MII, OData, REST:** Program adresten XML veya JSON çeker, elle ya da takvimle.
 - **Gönderim:** Dış sistem `http://<bilgisayar>:47820/api/v1/ingest/<bağlantı kimliği>` adresine `Authorization: Bearer <anahtar>` başlığıyla POST yapar. Kapalı gelir, *Sistem bağlantıları* ekranından açılır. Gelen veri onaylanana kadar gelen kutusunda bekler.
+
+### Örnek şirket
+Program boşken *Ana sayfa* (ilk kurulumda karşılama ekranı) örnek şirketi önerir. Kurgusal Örnek Alüminyum A.Ş.'nin 2026 verisi `deneme-sunucusu/ornek.json` dosyasındadır; `electron/ornek.cjs` bunu programın içinde, yalnızca `127.0.0.1` üzerinden SAP OData gibi sunar.
+
+- *Örnek süreç* sayfası sırayla yürütür: ana veri, on iki ay, tedarikçi formu ve API, onay, enerji akışı, reçete ve CBAM, beklenen sonuçla karşılaştırma. İnternetsiz de tamamlanır.
+- Adımlar gerçek aktarım ve onay kodunu kullanır (`src/data/ornek.ts`). `test/ornek.test.ts` toplamları ayrı bir hesapla denetler.
+
+### Karbon verisi Supabase'de
+*Yönetim → Veritabanı* sayfası veriyi projenin `public` şemasındaki 16 ilişkili tabloya yazar. Yönetici açana kadar hiçbir şey gönderilmez. İnternet formunun bağlantısını kullanır; `supabase/migrations` uygulanır, `supabase/functions/yaprak-veri` işlevi `verify_jwt: false` ile yüklenir.
+
+- Kopya tek yönlüdür ve değişiklikten yaklaşık 15 saniye sonra güncellenir. Yalnızca değişen satırlar yazılır, hata olursa tablolar önceki hâlinde kalır.
+- Satır güvenliği açık, Data API yetkileri kapalıdır: tabloları yalnızca projeye girebilenler ve doğrudan veritabanı bağlantısı olanlar okur.
+- `yillik_emisyonlar` ve `aylik_emisyonlar` hazır özetlerdir. GRI açıklamaları, CBAM ayarları, bağlantı tanımları, şifreler ve tedarikçi e-postaları yazılmaz.
+- Sütunları `src/engine/veritabani.ts` belirler; tabloyla birlikte değiştirilmelidir.
 
 ### SAP olmadan deneme
 

@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import veri from '../deneme-sunucusu/ornek.json'
+import { FACTORS } from '../src/data/factors'
+import { addFlow, addRecipes, approved, expected, finishedSample, isSample, MASTER_IDS, MONTH_IDS, pointTo, REPLIES, results, sampleBody, sampleForm, sampleRows, startSample, takeRows } from '../src/data/ornek'
+import { computeCbam } from '../src/engine/cbam'
+import { computeFlow, flowByProduct } from '../src/engine/flow'
+import { computePcf } from '../src/engine/product'
+import type { Factor } from '../src/engine/types'
+// @ts-expect-error düz JavaScript modülü
+import { answer } from '../deneme-sunucusu/deneme-sunucusu.cjs'
+// @ts-expect-error düz JavaScript modülü
+import { readBody } from '../supabase/functions/yaprak-tedarikci/sunucu.js'
+
+const F = new Map<string, Factor>(FACTORS.map(f => [f.id, f])), sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+const row = (site: string, k: string) => sum(veri.tuketim.find(x => x.Tesis === site && x.Kaynak === k)!.Aylar), both = (k: string) => row('1010', k) + row('1020', k)
+let n = 0; const uid = () => `u${++n}`
+const pulled = () => { let s = startSample('http://127.0.0.1:1'); for (const id of [...MASTER_IDS, ...MONTH_IDS]) s = takeRows(s, F, id, sampleRows(id), uid).state; return s }
+
+describe('örnek şirket', () => {
+  it('veri kendi içinde tutarlı: alım = üretim × reçete, her dizi 12 ay, sayaçların toplamı faturadır', () => {
+    for (const x of [...veri.tuketim, ...veri.okuma, ...veri.uretim]) expect(x.Aylar).toHaveLength(12)
+    const R = veri.recete as Record<string, Record<string, number>>
+    for (const code of Object.keys(R['PRF-6063'])) veri.tuketim.find(x => x.Kaynak === code)!.Aylar.forEach((v, m) => expect(v).toBeCloseTo(sum(veri.uretim.map(u => u.Aylar[m] * R[u.Urun][code])), 1))
+    for (const [k, tags] of [['Doğal gaz', ['GBZ-GAZ-01', 'GBZ-GAZ-02', 'GBZ-GAZ-03']], ['Elektrik', ['GBZ-ELK-01', 'GBZ-ELK-02', 'GBZ-ELK-03', 'GBZ-ELK-04']]] as const) expect(sum(veri.okuma.filter(x => (tags as readonly string[]).includes(x.Tag)).flatMap(x => x.Aylar))).toBeCloseTo(row('1010', k), 6)
+  })
+  it('sunucunun verdiği satırlar hazır sonuçta kullanılanlarla aynı', () => {
+    for (const c of startSample('http://127.0.0.1:1').connections) expect(JSON.parse(answer(new URL(c.url)).body).d.results, c.id).toEqual(sampleRows(c.id))
+  })
+  it('çekilen veri elle seçim gerektirmeden doğru faktöre eşlenir, ikinci çekme bir şey eklemez', () => {
+    const s = pulled(), by = (k: string) => { const a = s.activities.find(x => x.ref?.endsWith(k) && x.period === '2026-06'); return a?.factorId }
+    expect(Object.fromEntries(['GAZ', 'ELK', 'LPG', 'MTR', 'SGT', 'BYT', 'KLC', 'KRT', 'FLM', 'PLT', '-SU', 'NKG', 'NKT', 'NKD', 'HRD', 'ATK', 'SRV', 'BNZ', 'UCS', 'OTL'].map(k => [k, by(k)]))).toEqual({
+      GAZ: 'ng-m3', ELK: 'el-dist', LPG: 'lpg-kg', MTR: 'diesel-car', SGT: 'r410a', BYT: 'm-al-recycled', KLC: 'm-al-primary', KRT: 'm-board', FLM: 'm-ldpe', PLT: 'm-wood', '-SU': 'water', NKG: 'f-hgv-up', NKT: 'f-hgv-down', NKD: 'f-sea-down', HRD: 'w-metal', ATK: 'w-landfill', SRV: 'c-bus', BNZ: 'petrol-car', UCS: 't-air-short', OTL: 't-hotel' })
+    expect([s.sites, s.partners, s.materials, s.products, s.meters, s.assets, s.activities, s.readings].map(x => x.length)).toEqual([2, 3, 5, 2, 9, 6, 253, 108])
+    expect(new Set(s.activities.map(a => a.period)).size).toBe(12); expect(s.activities.some(a => a.partial)).toBe(false)
+    expect(s.products.map(p => p.production['2026'])).toEqual([5900, 1200])
+    const again = takeRows(s, F, MONTH_IDS[0], sampleRows(MONTH_IDS[0]), uid); expect(again.state.activities).toHaveLength(253); expect(again.text).toBe('Yeni veri yok')
+  })
+  it('toplamlar elle yapılan hesapla tutar', () => {
+    const s = finishedSample('http://127.0.0.1:1'), f = new Map([...F, ...s.customFactors.map(x => [x.id, x] as const)]), r = Object.fromEntries(results(s, f).map(x => [x.key, x.value]))
+    const fuel = (ncv: number, co2: number, ch4: number, n2o: number) => ncv * (co2 + ch4 * 29.8 / 1000 + n2o * 273 / 1000) / 1000
+    expect(r.s1).toBeCloseTo(both('Doğal gaz') * fuel(.03454, 56.1, 1, .1) + row('1010', 'LPG') * fuel(.0473, 63.1, 1, .1) + row('1010', 'Araç motorin') * fuel(.0359, 74.1, 3.9, 3.9) + row('1020', 'Benzin') * fuel(.033, 69.3, 25, 8) + 8 * (771 + 3740) / 2 / 1000, 6)
+    expect(r.s2).toBeCloseTo(both('Elektrik') * .462, 6)
+    const metal = 5900 * .75 + 1200 * .6, prim = 5900 * .3 + 1200 * .45
+    expect(r.s3).toBeCloseTo(metal * .72 + prim * 7.9 + (row('1010', '200301') * 1198.23866 + row('1010', '200302') * 2963.59114 + row('1010', '200303') * 269.50416) / 1e6 + row('1010', 'Şebeke suyu') * .1913 / 1000
+      + ((metal + prim) * 600 + 5900 * 1900) * .10356 / 1000 + 1200 * 4200 * .01612 / 1000 + (metal + prim - 7100) * 4.65358 / 1000 + 71 * .52058023 + row('1010', 'Personel servisi (otobüs)') * .03948 / 1000
+      + row('1020', 'Uçuş, kısa mesafe ekonomi') * .12576 / 1000 + row('1020', 'Otel konaklaması (Türkiye)') * .0321, 2)
+    expect(r.toplam).toBeCloseTo(r.s1 + r.s2 + r.s3, 6)
+  })
+  it('akış, ürün ve CBAM uyarısız hesaplanır, bütün enerji ürünlere dağılır', () => {
+    const s = finishedSample('http://127.0.0.1:1'), f = new Map([...F, ...s.customFactors.map(x => [x.id, x] as const)]), res = computeFlow(s, s.flows[0], f, 'AR6'), by = flowByProduct(s.flows[0], res, s.products)
+    expect(res.issues).toEqual([]); expect(sum(Object.values(by).map(x => x.total))).toBeCloseTo(res.allocated); expect(res.allocated).toBeCloseTo(res.sourceTotal)
+    for (const p of s.products) { const x = computePcf(s, f, p, 2026); expect(x.warnings).toEqual([]); expect(x.real).toBeGreaterThan(.98) }
+    const c = computeCbam(s, f, 2026); expect(c).toHaveLength(2); expect(c.flatMap(x => x.warnings)).toEqual([])
+  })
+  it('adım adım yol hazır sonuçla aynı yere varır', () => {
+    let s = pulled(); expect(isSample(s)).toBe(true); expect(REPLIES.some(r => approved(s, r))).toBe(false)
+    s = addRecipes(addFlow(s)); expect(addFlow(s)).toBe(s)
+    const before = results(s, F), goal = expected(); expect(before.find(x => x.key === 's2')!.value).toBeCloseTo(goal.find(x => x.key === 's2')!.value); expect(before.find(x => x.key === 's3')!.value).toBeGreaterThan(goal.find(x => x.key === 's3')!.value)
+    expect(REPLIES.every(r => approved(finishedSample('x'), r))).toBe(true)
+    expect(pointTo(s, 'http://127.0.0.1:2').connections[0].url).toBe('http://127.0.0.1:2/sap/opu/odata/sap/ZORNEK_SRV/TesisSet'); expect(pointTo(s, 'http://127.0.0.1:1')).toBe(s)
+  })
+  it('örnek API gövdesi servisin denetiminden geçer', () => {
+    const s = pulled(), form = sampleForm(s, F, '300020'); expect(form.mats.map(m => m.code)).toEqual(['100102'])
+    const r = readBody(form, sampleBody('300020'), (k: string) => k, Date.parse('2026-12-26')); expect(r.problems).toEqual([]); expect(r.value.items[0].f).toEqual(form.prev!.items[0].f)
+    expect(() => sampleForm(startSample('x'), F, '300010')).toThrow('Önce ana verileri')
+  })
+})

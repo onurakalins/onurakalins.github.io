@@ -5,6 +5,7 @@
 const http = require('node:http')
 const os = require('node:os')
 const manyezit = require('./manyezit.cjs')
+const ornek = require('./ornek.cjs')
 
 const args = process.argv.slice(2), LAN = args.includes('ag'), HOST = LAN ? '0.0.0.0' : '127.0.0.1', port = args.find(a => /^\d+$/.test(a))
 const PORTS = port ? [Number(port)] : [50000, 48500, 18500] // Windows 50000'i başka programa ayırmış olabilir
@@ -83,7 +84,7 @@ const MASTER = {
 }
 
 const HOWTO = 'Yaprak\'ta Sistem bağlantıları > Bağlantı ekle ekranında önce "Ne gelecek?" alanını seçin.\nKayıt yolu boş, kimlik doğrulama Yok olsun.'
-const aluminium = b => `ALÜMİNYUM ÖRNEĞİ
+const aluminium = b => `10'AR KAYITLIK DENEME VERİSİ
 
 ANA VERİ (her biri 10 kayıt). OData ve MII aynı kayıtları getirir, biri yeter.
 
@@ -137,11 +138,11 @@ const s4 = (r, type) => ({ Product: r.Matnr, ProductType: type, BaseUnit: r.Mein
 function answer(url) {
   const p = url.pathname, json = d => ({ type: 'application/json', body: JSON.stringify({ d }), rows: d.results.length }), all = rows => json({ __count: String(rows.length), results: rows })
   if (p === '/XMII/Illuminator') {
-    const other = manyezit.mii(url.searchParams.get('QueryTemplate') ?? ''); if (other) return rowset(other)
+    const template = url.searchParams.get('QueryTemplate') ?? '', other = ornek.mii(template) ?? manyezit.mii(template); if (other) return rowset(other)
     const q = (url.searchParams.get('QueryTemplate') ?? '').split('/').at(-1).toLowerCase()
     return rowset(Object.values(MASTER).find(m => m.mii.toLowerCase() === q)?.rows ?? (Object.values(MONTHLY).find(x => x.mii.toLowerCase().endsWith(`/${q}`)) ?? MONTHLY.Okuma).rows())
   }
-  const other = manyezit.odata(p); if (other) return all(other)
+  const other = ornek.odata(p) ?? manyezit.odata(p); if (other) return all(other)
   const own = Object.keys(MASTER).find(k => p.endsWith(`/ZANAVERI_SRV/${k}Set`))
   if (own) return all(MASTER[own].rows)
   if (p.endsWith('/A_Product')) { // iki sayfa: programın sayfaları birleştirdiği görülsün
@@ -156,33 +157,34 @@ function answer(url) {
   return null
 }
 
-const server = http.createServer((req, res) => {
-  // Başka cihaz bu bilgisayara hangi adresle ulaştıysa yanıttaki adresler de o olsun
-  const asked = LAN && /^[\w.-]+(:\d+)?$/.test(req.headers.host ?? '') ? req.headers.host : `127.0.0.1:${server.address().port}`
-  const base = `http://${asked}`, url = new URL(req.url, base), now = new Date()
-  const send = (code, type, body, note) => {
-    res.writeHead(code, { 'Content-Type': `${type}; charset=utf-8` }); res.end(body)
-    console.log(`${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}  ${code}  ${note}  ${url.searchParams.get('QueryTemplate') ?? url.pathname}${LAN ? `  ${req.socket.remoteAddress}` : ''}`)
-  }
-  const [kind, value = ''] = (req.headers.authorization ?? '').split(' ')
-  if (kind === 'Basic' && Buffer.from(value, 'base64').toString('utf8').split(':').slice(1).join(':') !== PASSWORD) return send(401, 'text/plain', 'Parola yanlış', 'parola yanlış')
-  const a = answer(url)
-  if (a) return send(200, a.type, a.body, `${a.rows} kayıt gönderildi`)
-  if (url.pathname === '/') return send(200, 'text/plain', `Deneme sunucusu çalışıyor. ${HOWTO}\n\n${manyezit.list(base)}\n\n${aluminium(base)}`, 'tarayıcıdan bakıldı')
-  send(404, 'text/plain', 'Adres bulunamadı', 'böyle bir adres yok')
-})
+function main() {
+  const server = http.createServer((req, res) => {
+    // Başka cihaz bu bilgisayara hangi adresle ulaştıysa yanıttaki adresler de o olsun
+    const asked = LAN && /^[\w.-]+(:\d+)?$/.test(req.headers.host ?? '') ? req.headers.host : `127.0.0.1:${server.address().port}`
+    const base = `http://${asked}`, url = new URL(req.url, base), now = new Date()
+    const send = (code, type, body, note) => {
+      res.writeHead(code, { 'Content-Type': `${type}; charset=utf-8` }); res.end(body)
+      console.log(`${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}  ${code}  ${note}  ${url.searchParams.get('QueryTemplate') ?? url.pathname}${LAN ? `  ${req.socket.remoteAddress}` : ''}`)
+    }
+    const [kind, value = ''] = (req.headers.authorization ?? '').split(' ')
+    if (kind === 'Basic' && Buffer.from(value, 'base64').toString('utf8').split(':').slice(1).join(':') !== PASSWORD) return send(401, 'text/plain', 'Parola yanlış', 'parola yanlış')
+    const a = answer(url)
+    if (a) return send(200, a.type, a.body, `${a.rows} kayıt gönderildi`)
+    if (url.pathname === '/') return send(200, 'text/plain', `Deneme sunucusu çalışıyor. ${HOWTO}\n\n${ornek.list(base)}\n\n${manyezit.list(base)}\n\n${aluminium(base)}`, 'tarayıcıdan bakıldı')
+    send(404, 'text/plain', 'Adres bulunamadı', 'böyle bir adres yok')
+  })
 
-let i = 0
-server.on('error', e => {
-  if (['EADDRINUSE', 'EACCES'].includes(e.code) && ++i < PORTS.length) return server.listen(PORTS[i], HOST)
-  console.error(`Sunucu açılamadı: ${e.message}`); process.exit(1)
-})
-server.on('listening', () => {
-  const at = h => `http://${h}:${server.address().port}`, hosts = LAN ? lanHosts() : [], b = at(hosts[0] ?? '127.0.0.1')
-  const reach = !LAN ? 'Yalnızca bu bilgisayardan erişilir. Ağa açmak için bu pencereyi kapatıp\ndeneme-sunucusu-ag.cmd dosyasını açın.'
-    : hosts.length ? `PORT AÇIK, AYNI MODEME BAĞLI CİHAZLAR ERİŞEBİLİR. Önce o cihazın tarayıcısında deneyin:\n${hosts.map(h => `  ${at(h)}`).join('\n')}\nWindows güvenlik duvarı sorarsa özel ağlar için izin verin.`
-      : 'DİKKAT: Ağ bağlantısı bulunamadı, yalnızca bu bilgisayardan erişilir.'
-  console.log(`
+  let i = 0
+  server.on('error', e => {
+    if (['EADDRINUSE', 'EACCES'].includes(e.code) && ++i < PORTS.length) return server.listen(PORTS[i], HOST)
+    console.error(`Sunucu açılamadı: ${e.message}`); process.exit(1)
+  })
+  server.on('listening', () => {
+    const at = h => `http://${h}:${server.address().port}`, hosts = LAN ? lanHosts() : [], b = at(hosts[0] ?? '127.0.0.1')
+    const reach = !LAN ? 'Yalnızca bu bilgisayardan erişilir. Ağa açmak için bu pencereyi kapatıp\ndeneme-sunucusu-ag.cmd dosyasını açın.'
+      : hosts.length ? `PORT AÇIK, AYNI MODEME BAĞLI CİHAZLAR ERİŞEBİLİR. Önce o cihazın tarayıcısında deneyin:\n${hosts.map(h => `  ${at(h)}`).join('\n')}\nWindows güvenlik duvarı sorarsa özel ağlar için izin verin.`
+        : 'DİKKAT: Ağ bağlantısı bulunamadı, yalnızca bu bilgisayardan erişilir.'
+    console.log(`
 DENEME SUNUCUSU ÇALIŞIYOR. Bu pencere açık kaldıkça çalışır.
 ${i ? `\nDİKKAT: ${PORTS[0]} portu kullanılamadı, adres değişti.\n` : ''}
 ${reach}
@@ -190,14 +192,18 @@ ${reach}
 ${HOWTO}
 Adresleri kopyalamak için tarayıcıda açın: ${b}
 
-${manyezit.list(b)}
-Alüminyum örneğinin adresleri de çalışıyor, tarayıcıdaki sayfanın altında yazar.
+${ornek.list(b)}
+Manyezit ve 10'ar kayıtlık ana veri örneklerinin adresleri de çalışıyor, tarayıcıdaki sayfanın altında yazar.
 
 Gelen istekler burada görünür:
 `)
-})
-server.listen(PORTS[0], HOST)
+  })
+  server.listen(PORTS[0], HOST)
 
-// Pencere kapatılınca sunucu arkada kalmasın
-const parent = process.ppid
-setInterval(() => { try { process.kill(parent, 0) } catch (e) { if (e.code === 'ESRCH') process.exit(0) } }, 2000).unref()
+  // Pencere kapatılınca sunucu arkada kalmasın
+  const parent = process.ppid
+  setInterval(() => { try { process.kill(parent, 0) } catch (e) { if (e.code === 'ESRCH') process.exit(0) } }, 2000).unref()
+}
+
+module.exports = { answer }
+if (require.main === module) main()

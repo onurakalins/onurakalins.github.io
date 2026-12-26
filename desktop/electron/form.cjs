@@ -28,21 +28,21 @@ const place = url => { const u = new URL(url); return u.hostname === '127.0.0.1'
 function createForms({ read, write, getSecret, setSecret, fetch, page, now = Date.now, onNews = () => {} }) {
   const doc = () => ({ url: null, items: [], keys: [], ...read() })
   const edit = fn => { const d = doc(); fn(d); write(d) }
-  async function post(url, op, args) {
+  async function post(url, op, args, fn = 'yaprak-form') {
     let r, body
     try {
-      r = await fetch(`${url}/functions/v1/yaprak-form`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op, ...args }), signal: AbortSignal.timeout(45000), credentials: 'omit', redirect: 'error' })
+      r = await fetch(`${url}/functions/v1/${fn}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op, ...args }), signal: AbortSignal.timeout(45000), credentials: 'omit', redirect: 'error' })
       body = await r.json().catch(() => null)
     } catch { throw new Error("Supabase'e ulaşılamadı. İnternet bağlantınızı kontrol edin.") }
     if (r.ok && body && 'deger' in body) return body.deger
     if (typeof body?.hata === 'string') throw new Error(body.hata)
-    if (r.status === 404) throw new Error('Bu adreste Yaprak form servisi bulunamadı. Proje adresini kontrol edin.')
+    if (r.status === 404) throw new Error(fn === 'yaprak-form' ? 'Bu adreste Yaprak form servisi bulunamadı. Proje adresini kontrol edin.' : `Supabase projenizde ${fn} işlevi kurulu değil.`)
     throw new Error('Supabase projesi yanıt vermiyor. Uzun süre kullanılmayan ücretsiz projeler duraklatılır; Supabase panelinden yeniden başlatın.')
   }
-  const call = (op, args = {}) => {
+  const call = (op, args = {}, fn) => {
     const { url } = doc(), kutu = getSecret(KEY)
-    if (!url || !kutu) throw new Error('İnternet formu bağlı değil. Önce Supabase projenizi bağlayın.')
-    return post(url, op, { kutu, ...args })
+    if (!url || !kutu) throw new Error('Supabase bağlı değil. Önce projenizi bağlayın.')
+    return post(url, op, { kutu, ...args }, fn)
   }
   const ready = () => !!doc().url && !!getSecret(KEY)
   const find = id => { const x = doc().items.find(i => i.id === id); if (!x) throw new Error('Form bulunamadı.'); return x }
@@ -106,6 +106,8 @@ function createForms({ read, write, getSecret, setSecret, fetch, page, now = Dat
   }
   return {
     ready,
+    /** Aynı bağlantıyı kullanan başka bir Yaprak işlevine istek */
+    remote: (fn, op, args) => call(op, args, fn),
     info: () => { const d = doc(); return { url: ready() ? d.url : null, items: [...d.items].sort((a, b) => b.created.localeCompare(a.created)), keys: d.keys } },
     async connect(text, code) {
       if (ready()) throw new Error('İnternet formu zaten bağlı.')
@@ -149,6 +151,19 @@ function createForms({ read, write, getSecret, setSecret, fetch, page, now = Dat
       const k = findKey(id), s = getSecret(apiSlot(id)), { url } = doc()
       if (!s || !url) throw new Error('Anahtar bu bilgisayarda okunamıyor. Anahtarı silip yenisini oluşturun.')
       return { id, form: k.form, expires: k.expires, key: API + s, address: `${url}/functions/v1/yaprak-tedarikci`, guide: new URL(k.form.lang === 'en' ? 'api/en.html' : 'api/', page).href }
+    },
+    /** Tedarikçinin sistemi gibi davranır: gövdeyi anahtarla API'ye gönderir. Yalnızca örnek şirketin denemesinde kullanılır. */
+    async apiTry(id, body) {
+      const { key, address } = this.apiShow(id); let r, answer
+      try { r = await fetch(address, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000), credentials: 'omit', redirect: 'error' }); answer = await r.json().catch(() => null) } catch { throw new Error("Supabase'e ulaşılamadı. İnternet bağlantınızı kontrol edin.") }
+      if (!r.ok) throw new Error(answer?.error ? `API veriyi almadı: ${[answer.error, ...(answer.problems ?? []).slice(0, 3).map(p => `${p.path}: ${p.message}`)].join(' ')}` : `API ${r.status} hatası döndürdü.`)
+      return { status: r.status, ...answer }
+    },
+    /** İnternetsiz deneme: cevap gelmiş gibi listeye girer, onaydan sonrası gerçeğiyle aynıdır */
+    sample(form, answer, api) {
+      checkForm(form); const at = new Date(now()).toISOString()
+      const item = { id: crypto.randomUUID(), form, created: at, expires: at, answered: at, answer, ...(api && { api: true }) }
+      edit(d => { d.items.push(item) }); return item.id
     },
     async apiRemove(id) {
       const s = (findKey(id), getSecret(apiSlot(id)))

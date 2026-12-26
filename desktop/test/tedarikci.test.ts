@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FACTORS } from '../src/data/factors'
-import { emptyState } from '../src/data/demo'
+import { emptyState } from './demo'
 import { computeRows, sumRows } from '../src/engine/calc'
 import { applyMapping, mapTargets } from '../src/engine/pack'
 import { applyParsed, emptyMapping, guessFactor, guessFields, parseRows, suggestValues } from '../src/engine/importer'

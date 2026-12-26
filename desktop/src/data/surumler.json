@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-26",
+    "items": [
+      "Örnek şirket: program boşken ana sayfadan açılır. Ana verileri ve 2026'nın on iki ayını örnek SAP sunucusundan çekip tedarikçi onayından ürün ayak izine kadar adım adım ilerleyin.",
+      "Örnek süreç sayfası her adımın durumunu gösterir, sonunda rakamlarınızı beklenen sonuçla karşılaştırır. Dilerseniz hazır sonucu tek tıkla açın.",
+      "Tedarikçi formunu ve API'yi örnek değerlerle kendiniz deneyin. İnternet yoksa örnek cevap programın içinden gelir.",
+      "Yeni Veritabanı sayfası: ana veriler, aylık tüketimler, sayaçlar, reçeteler, enerji akışları ve sonuçlar Supabase projenizdeki tablolara yazılır.",
+      "Supabase'e yazma kapalı gelir, yönetici açar. Açıkken değişiklikler kendiliğinden yazılır, istediğinizde kopyayı silebilirsiniz."
+    ]
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-26",
     "items": [

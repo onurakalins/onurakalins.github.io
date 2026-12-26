@@ -58,16 +58,16 @@ export function ApiPanel({ onShow }: { onShow: (a: ApiAccess) => void }) {
   </Panel>
 }
 
-export function ConnectModal({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
+export function ConnectModal({ title = 'İnternet formunu bağla', onClose, onDone }: { title?: string; onClose: () => void; onDone?: () => void }) {
   const [url, setUrl] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), ref = url.trim().match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/)?.[1]
-  const save = async () => { setBusy(true); setError(''); try { await native!.forms.connect(url, code); await loadForms(); toast('İnternet formu bağlandı'); onClose(); onDone?.() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
-  return <Modal title="İnternet formunu bağla" onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={busy || !url.trim() || !code.trim()} onClick={() => void save()}>{busy ? 'Bağlanıyor' : 'Bağla'}</Button></>}>
+  const save = async () => { setBusy(true); setError(''); try { await native!.forms.connect(url, code); await loadForms(); toast('Supabase bağlandı'); onClose(); onDone?.() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
+  return <Modal title={title} onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={busy || !url.trim() || !code.trim()} onClick={() => void save()}>{busy ? 'Bağlanıyor' : 'Bağla'}</Button></>}>
     <div className="stack">{error && <div role="alert"><Notes items={[{ level: 'hata', text: error }]} /></div>}
-      <p>Formlar ve cevaplar, program alana kadar kendi Supabase projenizde bekler. Bu bilgisayar için bir kez yapılır.</p>
+      <p>İnternet formu, tedarikçi API'si ve Veritabanı sayfası aynı bağlantıyı kullanır. Bu bilgisayar için bir kez yapılır.</p>
       <Text label="1. Proje adresi" value={url} onChange={setUrl} placeholder="https://….supabase.co" />
       <div className="field"><label>2. Bağlantı kodunu alın</label><div className="code"><output>{SQL}</output><Button icon={<Copy size={16} />} onClick={() => copy(SQL, 'Komut kopyalandı')}>Kopyala</Button>{ref && <a className="btn" href={`https://supabase.com/dashboard/project/${ref}/sql/new`} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden />SQL Editor'ü aç</a>}</div><small>Supabase panelindeki SQL Editor'e yapıştırıp Run'a basın, çıkan kodu aşağıya yazın.</small></div>
       <Text label="3. Bağlantı kodu" value={code} onChange={setCode} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" hint="24 saat geçerli, tek kullanımlık" />
-      <p className="muted">Tedarikçi adı, malzeme listesi ve cevaplar şifreli gider, Supabase'de okunamaz. Tüketimleriniz, alım miktarlarınız ve sonuçlarınız gönderilmez.</p></div></Modal>
+      <p className="muted">Formlar ve cevaplar şifreli gider, Supabase'de okunamaz. Tüketimleriniz ve sonuçlarınız yalnızca Veritabanı sayfasından açarsanız yazılır.</p></div></Modal>
 }
 
 export function SentPanel({ onReview, onLink, onConnect }: { onReview: (x: SentForm) => void; onLink: (s: Sent) => void; onConnect: () => void }) {
@@ -86,7 +86,7 @@ export function SentPanel({ onReview, onLink, onConnect }: { onReview: (x: SentF
           <td className="r">{(st === 'geldi' || st === 'bitti') && <Button kind={st === 'geldi' ? 'primary' : 'plain'} aria-label={`${x.form.partner.name} cevabını incele`} onClick={() => onReview(x)}>İncele</Button>}{open && url && <Button aria-label={`${x.form.partner.name} bağlantısını göster`} onClick={() => run(native!.forms.link(x.id).then(link => onLink({ form: x.form, link, expires: x.expires })))}>Bağlantı</Button>} <Button kind="ghost" aria-label={`${x.form.partner.name} formunu kaldır`} title="Kaldır" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(x)} /></td></tr>
       }} />}
     {ask && ask !== 'ayir' && <Modal title="Formu kaldır" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => remove(ask)}>Formu kaldır</Button></>}><p>{ask.answered ? `${ask.form.partner.name} cevabı bu listeden silinir. Onayladığınız değerler kalır.` : `${ask.form.partner.name} için gönderilen bağlantı artık açılmaz.`}</p></Modal>}
-    {ask === 'ayir' && <Modal title="İnternet formu bağlantısını kaldır" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => { setAsk(null); run(act(async () => { if (await native!.forms.disconnect()) toast('Bağlantı kaldırıldı'); else toast("Bağlantı bu bilgisayardan kaldırıldı. Supabase'e ulaşılamadığı için oradaki formlar süreleri dolunca silinir.", 'hata') })) }}>Bağlantıyı kaldır</Button></>}><p>Tedarikçilerdeki açık bağlantılar ve API anahtarları artık çalışmaz. Gelmiş cevaplar ve onayladığınız değerler kalır.</p></Modal>}
+    {ask === 'ayir' && <Modal title="İnternet formu bağlantısını kaldır" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => { setAsk(null); run(act(async () => { if (await native!.forms.disconnect()) toast('Bağlantı kaldırıldı'); else toast("Bağlantı bu bilgisayardan kaldırıldı. Supabase'e ulaşılamadığı için oradaki formlar süreleri dolunca silinir.", 'hata') })) }}>Bağlantıyı kaldır</Button></>}><p>Tedarikçilerdeki açık bağlantılar ve API anahtarları artık çalışmaz. Karbon verisinin Supabase'e yazılması da durur, yazılmış tablolar kalır. Gelmiş cevaplar ve onayladığınız değerler kalır.</p></Modal>}
   </Panel>
 }
 

@@ -1,12 +1,15 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { FACTORS } from './data/factors'
-import { emptyState } from './data/demo'
+import { emptyState } from './data/bos'
 import { diffState, replaced, type LogItem, type Why } from './engine/gunluk'
 import type { ApiKey, SentForm, WebForm } from './engine/tedarikci'
 import type { AppState, Factor, Scope } from './engine/types'
+import type { TableName, Tables } from './engine/veritabani'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
+/** Karbon verisinin Supabase'deki kopyası */
+export interface DataCopy { url: string | null; on: boolean; at: string | null; error: string | null; counts: Record<TableName, number> | null; stored: boolean }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 export interface NewVersion { version: string; size: number; url: string }
 export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; mustVerify?: boolean; email: string; emailOk: boolean; offline?: boolean }
@@ -57,10 +60,23 @@ interface Native {
     mail(subject: string, body: string): Promise<void>
     /** Tedarikçinin anahtarı varsa listesini ve süresini yeniler */
     apiSave(form: WebForm, days: number): Promise<{ id: string; fresh: boolean }>
+    /** Formu tarayıcıda açar */
+    open(id: string): Promise<void>
+    /** Tedarikçinin sistemi gibi API'ye gönderir */
+    apiTry(id: string, body: unknown): Promise<{ status: number; duplicate?: boolean }>
+    /** İnternetsiz deneme: cevap gelmiş sayılır */
+    sample(form: WebForm, answer: unknown, api: boolean): Promise<string>
     apiShow(id: string): Promise<ApiAccess>
     apiRemove(id: string): Promise<void>
   }
   onForms(cb: (n: number) => void): void
+  dataInfo(): Promise<DataCopy>
+  dataTurn(on: boolean): Promise<void>
+  /** false: değişen bir şey yok */
+  dataSave(tables: Tables, force?: boolean): Promise<boolean>
+  dataRemove(): Promise<void>
+  /** Örnek şirketin programın içindeki veri sunucusunu açar, adresini verir */
+  sampleStart(): Promise<string>
   mailGet(): Promise<MailConfig & { hasPassword: boolean } | null>
   mailSave(p: MailConfig & { password: string; testTo: string }): Promise<{ persisted: boolean }>
   mailClear(): Promise<void>
@@ -203,7 +219,7 @@ export const SEARCH = 'ara:'
 export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'pano' | 'faaliyet' | 'aktarim' | 'tedarikci' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
+export type PageId = 'ana' | 'ornek' | 'veritabani' | 'pano' | 'faaliyet' | 'aktarim' | 'tedarikci' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }
@@ -218,6 +234,7 @@ export function setAuth(a: AuthState) {
 }
 /** Ana süreçteki güncel durumu alır; code yeni kurtarma kodudur */
 export const refreshAuth = async (code?: string) => setAuth({ ...await native!.auth.state(), code })
+export const getAuth = () => auth
 export const useAuth = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => auth)
 native?.onLock(() => { void sealLog(); if (auth?.user) setAuth({ ...auth, user: null, code: undefined, last: auth.user.username }) })
 
@@ -228,6 +245,10 @@ let forms: Forms = { url: null, items: [], keys: [] }
 export async function loadForms() { if (native) { forms = await native.forms.list(); emit() } }
 export const useForms = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => forms)
 native?.onForms(n => { if (auth?.user) { void loadForms().catch(() => {}); toast(`${nf(n)} tedarikçi cevabı geldi, Tedarikçi verisi sayfasında onayınızı bekliyor`) } })
+
+let dataCopy: DataCopy | null = null
+export async function loadData() { if (native) { dataCopy = await native.dataInfo(); emit() } }
+export const useDataCopy = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => dataCopy)
 
 /* ---------- Biçim ---------- */
 export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })

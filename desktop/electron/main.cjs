@@ -7,6 +7,8 @@ const path = require('node:path')
 const { createAuth } = require('./auth.cjs')
 const { cleanUrl, createCloud } = require('./bulut.cjs')
 const { createAccountLog, KINDS: ACCOUNT_KINDS } = require('./hesap-gunlugu.cjs')
+const { startSample } = require('./ornek.cjs')
+const { createData } = require('./veri.cjs')
 const { createForms } = require('./form.cjs')
 const { createLog, PROGRAM } = require('./gunluk.cjs')
 const { checkConfig, isEmail, sendMail } = require('./mail.cjs')
@@ -141,7 +143,7 @@ const inbox = () => { try { return fs.readdirSync(file('gelen')).filter(f => f.e
 const mailConf = () => readJson(file('eposta.json'), null)
 const mail = { ready: () => { const c = mailConf(); return !!c && (!c.user || !!getSecret('eposta')) }, send: m => sendMail(mailConf(), getSecret('eposta'), m) }
 const local = createAuth({ file: () => file('kullanicilar.json'), write: writeAtomic, mail })
-// Hesaplar Supabase'e taşındıysa adresi burada durur; karbon verisi her durumda bu bilgisayarda kalır
+// Hesaplar Supabase'e taşındıysa adresi burada durur
 const cloudUrl = () => readJson(file('supabase.json'), null)?.url
 const cloud = createCloud({ url: cloudUrl, read: () => readJson(file('supabase-onbellek.json'), {}), write: c => writeAtomic(file('supabase-onbellek.json'), JSON.stringify(c)), fetch: (u, o) => net.fetch(u, o), onEnd: () => { win?.webContents.send('lock'); accounts.track('', 'Oturum sunucuda kapatıldı') } })
 const auth = () => cloudUrl() ? cloud : local
@@ -164,6 +166,8 @@ const forms = createForms({
     notify(list.length === 1 ? `${list[0].form.partner.name} ${list[0].api ? 'API ile değer gönderdi' : 'formu doldurdu'}. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi cevabı geldi. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
   },
 })
+const data = createData({ read: () => readJson(file('veritabani.json'), {}), write: d => writeAtomic(file('veritabani.json'), JSON.stringify(d)), remote: (op, args) => forms.remote('yaprak-veri', op, args), url: () => forms.info().url })
+const DATA_KIND = 'Supabase kopyası'
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
 const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotCheck', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
@@ -231,9 +235,13 @@ on('cloud:disconnect', () => {
   // Taşımadan önceki hesaplar varsa o günkü şifreleriyle geri gelir
   if (fs.existsSync(MOVED())) { const d = readJson(MOVED(), null); if (d) { writeAtomic(file('kullanicilar.json'), JSON.stringify(d, null, 1)); fs.rmSync(MOVED()) } }
 })
+on('data:info', data.info)
+on('data:turn', v => { auth().assertAdmin(); const was = data.info().on; data.turn(v); if (was !== !!v) record(actor(), 'Değiştirme', DATA_KIND, 'Karbon verisini yazma', [['Durum', was ? 'Açık' : 'Kapalı', v ? 'Açık' : 'Kapalı']]) })
+on('data:save', (veri, force) => data.save(veri, !!force))
+on('data:remove', async () => { auth().assertAdmin(); await data.remove(); record(actor(), 'Silme', DATA_KIND, 'Supabase\'deki karbon verisi') })
 on('forms:list', forms.info)
 on('forms:connect', async (url, code) => { auth().assertAdmin(); const u = await forms.connect(url, code); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', 'Yok', u]]) })
-on('forms:disconnect', async () => { auth().assertAdmin(); const u = forms.info().url, clean = await forms.disconnect(); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', u, 'Yok']]); return clean })
+on('forms:disconnect', async () => { auth().assertAdmin(); const u = forms.info().url, clean = await forms.disconnect(); data.turn(false); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', u, 'Yok']]); return clean })
 on('forms:send', async (form, days) => { const id = await forms.send(form, days), i = forms.info().items.find(x => x.id === id); record(actor(), 'Gönderme', FORM_KIND, formName(i), [['Malzeme', '', form.mats.map(m => m.name).join(', ').slice(0, 300)]]); return { id, link: forms.link(id), expires: i.expires } })
 on('forms:link', forms.link)
 on('forms:check', () => forms.check())
@@ -241,7 +249,11 @@ on('forms:seen', forms.seen)
 on('forms:remove', async id => { const i = forms.info().items.find(x => x.id === id); await forms.remove(id); if (i) record(actor(), 'Silme', FORM_KIND, formName(i)) })
 // Alıcıyı kullanıcı kendi posta programında yazar
 on('forms:apiSave', async (form, days) => { const r = await forms.apiSave(form, days); record(actor(), r.fresh ? 'Ekleme' : 'Değiştirme', API_KIND, formName({ form }), [['Malzeme', '', form.mats.map(m => m.name).join(', ').slice(0, 300)]]); return r })
+on('forms:open', id => shell.openExternal(forms.link(id)))
 on('forms:apiShow', forms.apiShow)
+on('forms:apiTry', (id, body) => forms.apiTry(id, body))
+on('forms:sample', (form, answer, api) => { const id = forms.sample(form, answer, !!api); record(actor(), 'Örnek cevap', api ? API_KIND : FORM_KIND, formName({ form })); return id })
+on('sample:start', startSample)
 on('forms:apiRemove', async id => { const k = forms.info().keys.find(x => x.id === id); await forms.apiRemove(id); if (k) record(actor(), 'Silme', API_KIND, formName(k)) })
 on('forms:mail', (subject, body) => shell.openExternal(`mailto:?subject=${encodeURIComponent(String(subject).slice(0, 200))}&body=${encodeURIComponent(String(body).slice(0, 1500))}`))
 on('load', loadState)

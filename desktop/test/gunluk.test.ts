@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { demoState, emptyState } from '../src/data/demo'
+import { demoState, emptyState } from './demo'
 import { diffState, replaced } from '../src/engine/gunluk'
 import type { AppState } from '../src/engine/types'
 // @ts-expect-error düz JavaScript modülü
