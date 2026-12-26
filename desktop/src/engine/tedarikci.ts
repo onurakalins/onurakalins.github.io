@@ -246,6 +246,64 @@ export function readForm(sheets: { columns: string[]; rows: RawRow[] }[], s: App
   return { drafts: out, blank: [...blank].filter(([id]) => !done.has(id)).map(([, n]) => n) }
 }
 
+/* ---------- İnternet formu ---------- */
+// Sayfa alanları buradan öğrenir, cevap da Excel formunun satırlarına çevrilip aynı okumadan ve denetimden geçer
+export interface WebField { key: string; label: string; type: 'num' | 'text' | 'date' | 'list'; list?: string[] }
+export type WebMode = 'value' | 'prod' | 'skip'
+export interface WebItem { mode: WebMode; f: Record<string, string | number> }
+export interface WebAnswer { v: 1; by: string; items: WebItem[] }
+export interface WebForm {
+  v: 1; lang: FormLang; co: string; partner: { code: string; name: string }; year: number; note: string
+  mats: { code: string; name: string; unit: string; per: string[]; country: string }[]
+  fields: { value: WebField[]; prod: WebField[] }
+  /** Düzeltme istenirken önceki cevap hazır gelir */
+  prev?: WebAnswer
+}
+/** Programın sakladığı gönderilmiş form */
+export interface SentForm { id: string; form: WebForm; created: string; expires: string; opened?: string; answered?: string; answer?: unknown; broken?: boolean; seen?: string }
+
+const WEB = { value: VALUE, prod: PROD }, idKeys = new Set(ID.map(c => c.key))
+const webFields = (cols: Col[], lang: FormLang): WebField[] => cols.filter(c => !idKeys.has(c.key)).map(c => ({ key: c.key, label: c[lang], type: c.num ? 'num' : c.date ? 'date' : c.list || c.key === 'per' ? 'list' : 'text', ...(c.list && { list: c.list[lang] }) }))
+export function webForm(s: AppState, partnerId: string, materials: Material[], year: number, lang: FormLang, note = ''): WebForm {
+  const p = s.partners.find(x => x.id === partnerId)!
+  return {
+    v: 1, lang, co: s.company.name, partner: { code: p.code, name: p.name }, year, note: note.trim().slice(0, 1000),
+    mats: materials.map(m => ({ code: m.code, name: m.name, unit: m.unit, per: perOptions(m.unit), country: p.country ?? '' })),
+    fields: { value: webFields(VALUE, lang), prod: webFields(PROD, lang) },
+  }
+}
+/** Cevap dışarıdan gelir: yalnızca formda sorulan alanlar, beklenen türde ve sınırlı uzunlukta alınır */
+export function cleanAnswer(form: WebForm, x: unknown): WebAnswer | null {
+  const a = x as Partial<WebAnswer> | null
+  if (!a || typeof a !== 'object' || !Array.isArray(a.items)) return null
+  const line = (v: unknown, n = 200) => String(v ?? '').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, n)
+  return { v: 1, by: typeof a.by === 'string' ? line(a.by) : '', items: form.mats.map((m, i) => {
+    const it = a.items![i] as Partial<WebItem> | undefined, mode: WebMode = it?.mode === 'value' || it?.mode === 'prod' ? it.mode : 'skip', f: WebItem['f'] = {}
+    if (mode !== 'skip' && it?.f && typeof it.f === 'object') for (const c of form.fields[mode]) {
+      const v = Object.hasOwn(it.f, c.key) ? it.f[c.key] : undefined
+      if (c.type === 'num') { if (typeof v === 'number' && Number.isFinite(v)) f[c.key] = v } else if (typeof v === 'string' && line(v)) {
+        const t = line(v), list = c.key === 'per' ? m.per : c.list
+        if (c.type === 'date' ? /^\d{4}-(0[1-9]|1[0-2])$/.test(t) : !list || list.includes(t)) f[c.key] = t
+      }
+    }
+    return { mode, f }
+  }) }
+}
+/** Cevabı taslaklara çevirir. Malzeme ve tedarikçi cevaptan değil, gönderilen formdan alınır. */
+export function readAnswer(sent: SentForm, s: AppState, factors: Map<string, Factor>, uid: () => string): { drafts: Draft[]; blank: string[]; by: string } {
+  const { form } = sent, a = cleanAnswer(form, sent.answer)
+  if (!a) throw new Error('Bu cevap okunamadı. Tedarikçiye yeni bir form gönderin.')
+  const sheet = (kind: 'value' | 'prod') => ({ columns: WEB[kind].map(c => c.tr), rows: form.mats.flatMap((m, i): RawRow[] => {
+    const it = a.items[i]
+    if (it.mode !== kind && !(it.mode === 'skip' && kind === 'value')) return []
+    const id: Record<string, string | number> = { partner: form.partner.code, code: m.code, name: m.name, unit: m.unit, year: form.year }
+    return [Object.fromEntries(WEB[kind].map(c => [c.tr, id[c.key] ?? it.f[c.key] ?? null])) as RawRow]
+  }) })
+  return { ...readForm([sheet('value'), sheet('prod')], s, factors, uid, `${form.partner.name}, internet formu`), by: a.by }
+}
+export type SentState = 'bekliyor' | 'acildi' | 'geldi' | 'okunamadi' | 'bitti' | 'doldu'
+export const sentState = (x: SentForm, now: number): SentState => x.broken ? 'okunamadi' : x.answered ? x.seen ? 'bitti' : 'geldi' : Date.parse(x.expires) <= now ? 'doldu' : x.opened ? 'acildi' : 'bekliyor'
+
 /* ---------- Denetim ---------- */
 /** "t CO2e / t", "kg CO₂e/kg" gibi birimi, malzemenin birimi başına kg'a çeviren çarpan */
 export function footprintUnit(per: string, unit: string): number | null {

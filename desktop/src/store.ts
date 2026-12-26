@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { FACTORS } from './data/factors'
 import { emptyState } from './data/demo'
 import { diffState, replaced, type LogItem, type Why } from './engine/gunluk'
+import type { SentForm, WebForm } from './engine/tedarikci'
 import type { AppState, Factor, Scope } from './engine/types'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
@@ -42,6 +43,20 @@ interface Native {
   cloudMove(url: string, code: string): Promise<number>
   cloudConnect(url: string): Promise<void>
   cloudDisconnect(): Promise<void>
+  forms: {
+    /** url boşsa internet formu bağlı değildir */
+    list(): Promise<{ url: string | null; items: SentForm[] }>
+    connect(url: string, code: string): Promise<void>
+    /** false: projeye ulaşılamadı, bağlantı yalnızca bu bilgisayardan kalktı */
+    disconnect(): Promise<boolean>
+    send(form: WebForm, days: number): Promise<{ id: string; link: string; expires: string }>
+    link(id: string): Promise<string>
+    check(): Promise<number>
+    seen(id: string): Promise<void>
+    remove(id: string): Promise<void>
+    mail(subject: string, body: string): Promise<void>
+  }
+  onForms(cb: (n: number) => void): void
   mailGet(): Promise<MailConfig & { hasPassword: boolean } | null>
   mailSave(p: MailConfig & { password: string; testTo: string }): Promise<{ persisted: boolean }>
   mailClear(): Promise<void>
@@ -201,6 +216,13 @@ export function setAuth(a: AuthState) {
 export const refreshAuth = async (code?: string) => setAuth({ ...await native!.auth.state(), code })
 export const useAuth = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => auth)
 native?.onLock(() => { void sealLog(); if (auth?.user) setAuth({ ...auth, user: null, code: undefined, last: auth.user.username }) })
+
+/* ---------- İnternet formları: ana süreçte durur, yedeğe ve veri dosyasına girmez ---------- */
+export interface Forms { url: string | null; items: SentForm[] }
+let forms: Forms = { url: null, items: [] }
+export async function loadForms() { if (native) { forms = await native.forms.list(); emit() } }
+export const useForms = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => forms)
+native?.onForms(n => { if (auth?.user) { void loadForms().catch(() => {}); toast(`${nf(n)} tedarikçi formu geldi, Tedarikçi verisi sayfasında onayınızı bekliyor`) } })
 
 /* ---------- Biçim ---------- */
 export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })

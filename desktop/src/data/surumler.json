@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-26",
+    "items": [
+      "Tedarikçi formu artık internetten doldurulur: tedarikçiye özel bağlantı hazırlayın, tarayıcıda doldursun, cevap programa kendiliğinden düşsün.",
+      "Form ve cevap şifreli gider. Supabase projenizde okunabilir bilgi durmaz, program cevabı alınca oradaki kopya silinir.",
+      "Gönderilen formların açılıp açılmadığını, cevabını ve son gününü Tedarikçi verisi sayfasında görün.",
+      "Yanlış gelen cevap için \"Düzeltme iste\" ile önceki cevabı dolu yeni bir bağlantı hazırlayın.",
+      "Excel formu eskisi gibi kullanılabilir."
+    ]
+  },
+  {
     "version": "0.19.0",
     "date": "2026-12-26",
     "items": [

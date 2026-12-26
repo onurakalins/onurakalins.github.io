@@ -7,6 +7,7 @@ const path = require('node:path')
 const { createAuth } = require('./auth.cjs')
 const { cleanUrl, createCloud } = require('./bulut.cjs')
 const { createAccountLog, KINDS: ACCOUNT_KINDS } = require('./hesap-gunlugu.cjs')
+const { createForms } = require('./form.cjs')
 const { createLog, PROGRAM } = require('./gunluk.cjs')
 const { checkConfig, isEmail, sendMail } = require('./mail.cjs')
 
@@ -69,7 +70,7 @@ function getSecret(id) {
 
 // Bu parolalar bağlantı ekranından okunamaz, değiştirilemez ve başka sunucuya gönderilemez
 const RESERVED = ['webhook', 'eposta']
-const connId = id => { if (typeof id !== 'string' || RESERVED.includes(id)) throw new Error('Geçersiz bağlantı'); return id }
+const connId = id => { if (typeof id !== 'string' || RESERVED.includes(id) || /^form[-:]/.test(id)) throw new Error('Geçersiz bağlantı'); return id }
 
 /* ---------- Dışarıdan çekme (SAP MII, OData, REST) ---------- */
 const MAX_BODY = 25 * 1024 * 1024
@@ -152,6 +153,17 @@ const log = createLog({ path: n => file(n), write: writeAtomic })
 /** Günlüğe yazılamaması dosya kaydetmeyi ya da programın açılmasını engellemesin. */
 const record = (who, op, kind, rec, ch = []) => { try { log.put({ done: [{ t: new Date().toISOString(), op, kind, rec, ch }], draft: [] }, who) } catch (e) { console.error('İşlem günlüğü:', e.message) } }
 const accounts = createAccountLog({ record, user: currentUser })
+// Tedarikçinin tarayıcıda açtığı sayfa; içinde veri yoktur, formu bağlantıdaki anahtarla açar
+const FORM_PAGE = process.env.YAPRAK_FORM || 'https://onurakalins.github.io/form/'
+const FORM_KIND = 'Tedarikçi formu', formName = i => `${i.form.partner.code} ${i.form.partner.name}`.trim()
+const forms = createForms({
+  read: () => readJson(file('formlar.json'), {}), write: d => writeAtomic(file('formlar.json'), JSON.stringify(d)), getSecret, setSecret, page: FORM_PAGE, fetch: (u, o) => net.fetch(u, o),
+  onNews: list => {
+    for (const i of list) record(PROGRAM, 'Cevap geldi', FORM_KIND, formName(i))
+    win?.webContents.send('forms', list.length)
+    notify(list.length === 1 ? `${list[0].form.partner.name} formu doldurdu. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi formu doldurdu. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
+  },
+})
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
 const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotCheck', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
@@ -219,6 +231,16 @@ on('cloud:disconnect', () => {
   // Taşımadan önceki hesaplar varsa o günkü şifreleriyle geri gelir
   if (fs.existsSync(MOVED())) { const d = readJson(MOVED(), null); if (d) { writeAtomic(file('kullanicilar.json'), JSON.stringify(d, null, 1)); fs.rmSync(MOVED()) } }
 })
+on('forms:list', forms.info)
+on('forms:connect', async (url, code) => { auth().assertAdmin(); const u = await forms.connect(url, code); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', 'Yok', u]]) })
+on('forms:disconnect', async () => { auth().assertAdmin(); const u = forms.info().url, clean = await forms.disconnect(); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', u, 'Yok']]); return clean })
+on('forms:send', async (form, days) => { const id = await forms.send(form, days), i = forms.info().items.find(x => x.id === id); record(actor(), 'Gönderme', FORM_KIND, formName(i), [['Malzeme', '', form.mats.map(m => m.name).join(', ').slice(0, 300)]]); return { id, link: forms.link(id), expires: i.expires } })
+on('forms:link', forms.link)
+on('forms:check', () => forms.check())
+on('forms:seen', forms.seen)
+on('forms:remove', async id => { const i = forms.info().items.find(x => x.id === id); await forms.remove(id); if (i) record(actor(), 'Silme', FORM_KIND, formName(i)) })
+// Alıcıyı kullanıcı kendi posta programında yazar
+on('forms:mail', (subject, body) => shell.openExternal(`mailto:?subject=${encodeURIComponent(String(subject).slice(0, 200))}&body=${encodeURIComponent(String(body).slice(0, 1500))}`))
 on('load', loadState)
 on('log:put', p => log.put(p, actor()))
 // Hesap satırlarını da Kullanıcılar sayfası gibi yalnızca yöneticiler görür; denetim yine bütün satırlarda yapılır
@@ -267,7 +289,7 @@ on('pdf', async (name, title) => {
 /* ---------- Arka plan ---------- */
 const HIDDEN_ARG = '--arka-planda'
 const ICON = path.join(__dirname, '..', 'build', 'icon.png')
-let tray = null, quitting = false, status = { active: false, attention: 0 }
+let tray = null, balloon = 'baglanti', quitting = false, status = { active: false, attention: 0 }
 const bgConf = () => ({ background: true, login: false, told: false, ...readJson(file('arkaplan.json'), {}) })
 // Taşınabilir pakette ve geliştirme ortamında yanlış yolu kaydetmemek için yalnızca paketlenmiş Windows ve macOS
 const loginSupported = () => app.isPackaged && ['win32', 'darwin'].includes(process.platform)
@@ -299,7 +321,7 @@ function syncTray(force) {
     tray = new Tray(small)
     tray.setContextMenu(Menu.buildFromTemplate([{ label: "Yaprak'ı aç", click: () => showWindow() }, { label: 'Sistem bağlantıları', click: () => showWindow('baglanti') }, { type: 'separator' }, { label: 'Tamamen kapat', click: () => app.quit() }]))
     if (process.platform !== 'darwin') tray.on('click', () => showWindow())
-    tray.on('balloon-click', () => showWindow('baglanti'))
+    tray.on('balloon-click', () => showWindow(balloon))
   }
   tray?.setToolTip(status.attention ? `Yaprak: ${status.attention} bağlantı sizi bekliyor` : 'Yaprak arka planda çalışıyor')
 }
@@ -307,7 +329,7 @@ function syncTray(force) {
 function notify(text, page = 'baglanti') {
   if (!win || (win.isVisible() && !win.isMinimized())) return
   // Kurulumsuz pakette Windows bildirim merkezi kısayol ister; tepsi balonu istemez
-  if (process.platform === 'win32' && tray) { tray.displayBalloon({ title: 'Yaprak', content: String(text).slice(0, 250), iconType: 'custom', icon: nativeImage.createFromPath(ICON).resize({ width: 64, height: 64 }) }); return }
+  if (process.platform === 'win32' && tray) { balloon = page; tray.displayBalloon({ title: 'Yaprak', content: String(text).slice(0, 250), iconType: 'custom', icon: nativeImage.createFromPath(ICON).resize({ width: 64, height: 64 }) }); return }
   if (!Notification.isSupported()) return
   const n = new Notification({ title: 'Yaprak', body: String(text).slice(0, 250), icon: ICON })
   n.on('click', () => showWindow(page)); n.show()
@@ -421,6 +443,8 @@ else {
     if (c.login) setLogin(true)
     createWindow(atLogin && c.background)
     setInterval(() => { if (cloudUrl()) void cloud.refresh() }, 5 * 60000)
+    const news = () => forms.poll().catch(() => {}) // internet yoksa sonraki denemede alınır
+    setTimeout(news, 8000); setInterval(news, 5 * 60000)
     startServer().catch(e => console.error('Alıcı uç başlatılamadı:', e.message))
   })
   app.on('window-all-closed', () => app.quit())

@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('yaprak', {
   updateInfo: call('update:info'), updateCheck: call('update:check'), updateInstall: call('update:install'),
   auth: Object.fromEntries(['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep'].map(n => [n, call(`auth:${n}`)])),
   cloudInfo: call('cloud:info'), cloudMove: call('cloud:move'), cloudConnect: call('cloud:connect'), cloudDisconnect: call('cloud:disconnect'),
+  forms: Object.fromEntries(['list', 'connect', 'disconnect', 'send', 'link', 'check', 'seen', 'remove', 'mail'].map(n => [n, call(`forms:${n}`)])),
+  onForms: cb => { ipcRenderer.on('forms', (e, n) => cb(n)) },
   mailGet: call('mail:get'), mailSave: call('mail:save'), mailClear: call('mail:clear'),
   onLock: cb => { ipcRenderer.on('lock', () => cb()) },
   onUpdate: cb => { const f = (e, pct) => cb(pct); ipcRenderer.on('update', f); return () => ipcRenderer.off('update', f) },

@@ -136,6 +136,17 @@ OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün
 - Ürün, malzeme, sayaç, ekipman ve tedarikçi için 10'ar kayıt `ZANAVERI_SRV/UrunSet` gibi OData, `AnaVeri/Urunler` gibi MII adreslerinden gelir. `A_Product` ve `A_Supplier` da yanıt verir. Tam liste pencerede ve tarayıcıda yazar. Kullanıcı adı ve parola seçilirse parola `deneme`, başka parola 401 döner.
 - 50000 portu doluysa 48500 ya da 18500 kullanılır, adres pencerede yazar.
 
+### Tedarikçi internet formu
+Tedarikçi, `form/` klasöründeki sayfayı (GitHub Pages) kendisine özel bağlantıyla açıp doldurur. Cevap Supabase'de bekler, program beş dakikada bir alır.
+
+1. `supabase/migrations` uygulanır, `supabase/functions/yaprak-form` işlevi `verify_jwt: false` ile yüklenir.
+2. SQL Editor'de `select yaprak.form_kodu();` çalıştırılır, çıkan kod *Tedarikçi verisi → İnternet formunu bağla* penceresine yazılır.
+
+- Form ve cevap AES-256-GCM ile şifrelenir. Anahtar bağlantının `#` işaretinden sonraki bölümünden çıkar ve sunucuya gitmez; Supabase'de yalnızca şifreli metin, kimlik ve tarihler durur.
+- Program cevabı diske yazdıktan sonra sunucudaki içerik silinir. Cevaplanmayan form son gününde silinir.
+- Gönderilen formlar `formlar.json` dosyasında, bağlantı anahtarları işletim sisteminin anahtarlığında durur. Yedeğe girmezler.
+- Denemek için `YAPRAK_FORM` ortam değişkeniyle sayfanın adresi değiştirilebilir.
+
 ### Otomatik çekme
 
 Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Program açıkken ya da arka plandayken çalışır, tamamen kapalıyken kaçırılan çekme açılışta bir kez yapılır.
