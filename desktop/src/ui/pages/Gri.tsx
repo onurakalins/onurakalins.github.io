@@ -1,18 +1,21 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { computeRows, GWP, S3_CATEGORIES, sumRows, unitEmission, type Totals } from '../../engine/calc'
+import { byCategory, categorySheet, onSide, SCOPE_TITLE, SIDES } from '../../engine/kapsam'
 import { computePcf } from '../../engine/product'
 import { purchaseShare } from '../../engine/tedarikci'
 import type { GasKey } from '../../engine/types'
 import { exportSheets } from '../../excel'
-import { nf, num, pct, run, savePdf, tons, update, useApp, useFactors } from '../../store'
+import { exact, nf, num, pct, run, savePdf, update, useApp, useFactors } from '../../store'
 import { Bars, Legend, Sankey, StackedColumns } from '../charts'
 import { Button, Page, SCOPE_COLOR, Segmented, sourceLabel, VERIF } from '../kit'
-import { corporateSankey, monthly, SourceTable } from './Dashboard'
+import { corporateSankey, monthly } from './Dashboard'
+import { Methods, ScopeReport } from './Scopes'
 
 export const PrintButton = ({ name, title }: { name: string; title: string }) => <Button kind="primary" onClick={() => run(savePdf(name, title))}>PDF olarak kaydet</Button>
 
 type Status = 'tam' | 'eksik' | 'metin'
 interface Disc { code: string; title: string; status: Status; where: string }
+const tons = (kg: number) => exact(kg / 1000)
 const CONS = { operasyonel: 'Operasyonel kontrol', finansal: 'Finansal kontrol', sermaye: 'Sermaye payı' }
 
 export function GriReport() {
@@ -52,10 +55,10 @@ export function GriReport() {
   const change = (a: number, b: number) => b ? `${a <= b ? '−' : '+'}${pct(Math.abs(a / b - 1))}` : '—'
   const unver = used.filter(f => f.verification === 'ikincil')
   const buys = purchaseShare(rows)
-  const missing3 = Object.keys(S3_CATEGORIES).filter(k => !t.s3cat[+k])
+  const cats = useMemo(() => byCategory(rows), [rows]), scope = (k: number) => cats.filter(c => c.category.scope === k)
   const exp = () => exportSheets(`gri-${year}.xlsx`, [
     { name: 'Özet', intro: [`${s.company.name}, ${year}`], head: ['Gösterge', `GRI`, `${year} (t CO2e)`, `${baseYear} temel yıl (t CO2e)`], rows: [['Kapsam 1', C.s1, t.s1 / 1000, base ? base.s1 / 1000 : null], ['Kapsam 2, konum bazlı', C.s2, t.s2 / 1000, base ? base.s2 / 1000 : null], ['Kapsam 2, piyasa bazlı', C.s2, t.s2m / 1000, base ? base.s2m / 1000 : null], ['Kapsam 3', C.s3, t.s3 / 1000, base ? base.s3 / 1000 : null], ['Biyojenik CO2', C.s1, t.biogenic / 1000, null]] },
-    { name: 'Kapsam 3', head: ['Kategori', 'Ad', 't CO2e'], rows: Object.entries(S3_CATEGORIES).map(([k, v]) => [+k, v, (t.s3cat[+k] ?? 0) / 1000]) },
+    categorySheet(rows, true),
     { name: 'Enerji', head: ['Kaynak', 'GJ', 'Yenilenebilir'], rows: energy.map(e => [e.name, e.gj, e.ren ? 'Evet' : 'Hayır']) },
     { name: 'Faktörler', head: ['Faktör', 'Kapsam', 'kg CO2e / birim', 'Birim', 'Kaynak', 'Yıl', 'Durum'], rows: used.map(f => [f.name, f.scope, unitEmission(f, s.company.gwp).co2e, f.unit, f.source, f.year, VERIF[f.verification].label]) },
     { name: 'GRI içerik indeksi', head: ['Bildirim', 'Başlık', 'Durum', 'Bölüm'], rows: index.map(d => [d.code, d.title, shown(d), d.where]) },
@@ -77,13 +80,14 @@ export function GriReport() {
         <h3>Tesisler, t CO₂e</h3><table><thead><tr><th>Tesis</th><th>Şehir</th>{s.company.consolidation === 'sermaye' && <th className="r">Pay</th>}<th className="r">Kapsam 1</th><th className="r">Kapsam 2</th><th className="r">Kapsam 3</th><th className="r">Toplam</th></tr></thead><tbody>{siteTable.map(({ x, t }) => <tr key={x.id}><td>{x.name}</td><td>{x.city}</td>{s.company.consolidation === 'sermaye' && <td className="r">%{nf(x.share)}</td>}<td className="r">{tons(t.s1)}</td><td className="r">{tons(t.s2)}</td><td className="r">{tons(t.s3)}</td><td className="r">{tons(t.total)}</td></tr>)}</tbody></table>
         {rows.length > 0 && <><div className="keep"><h3>Emisyonun kaynağı, t CO₂e</h3><Legend series={series} /><Sankey {...sk} height={340} /></div><div className="keep"><h3>Aylık seyir, t CO₂e</h3><StackedColumns data={months} series={series} height={220} /></div></>}</section>
 
-      <section><h2>2. Kapsam 1 <span>GRI {C.s1}</span></h2><p>Doğrudan emisyonlar toplamı <b>{tons(t.s1)} t CO₂e</b>. Biyojenik CO₂ ayrıca {tons(t.biogenic)} t olup bu toplama dahil değildir.</p>
-        <h3>Gaz dağılımı, t CO₂e</h3><table><thead><tr><th>CO₂</th><th>CH₄</th><th>N₂O</th><th>HFC</th><th>PFC</th><th>SF₆</th><th>NF₃</th></tr></thead><tbody><tr>{(['CO2', 'CH4', 'N2O', 'HFC', 'PFC', 'SF6', 'NF3'] as GasKey[]).map(g => <td key={g}>{tons(t.gases1[g] ?? 0)}</td>)}</tr></tbody></table>{!!t.gases1.CO2e && <p className="fine">{tons(t.gases1.CO2e)} t CO₂e, gaz ayrımı bulunmayan faktörlerle hesaplandı.</p>}
-        <SourceTable rows={rows.filter(r => r.scope === 1)} total={t.s1} /></section>
-      <section><h2>3. Kapsam 2 <span>GRI {C.s2}</span></h2><table><thead><tr><th>Yöntem</th><th className="r">t CO₂e</th></tr></thead><tbody><tr><td>Konum bazlı (şebeke ortalaması)</td><td className="r">{tons(t.s2)}</td></tr><tr><td>Piyasa bazlı (sözleşme ve sertifikalar)</td><td className="r">{tons(t.s2m)}</td></tr></tbody></table><SourceTable rows={rows.filter(r => r.scope === 2)} total={t.s2} /></section>
-      <section><h2>4. Kapsam 3 <span>GRI {C.s3}</span></h2><p>Değer zinciri emisyonları toplamı <b>{tons(t.s3)} t CO₂e</b>.</p><Bars color={SCOPE_COLOR[3]} rows={Object.entries(t.s3cat).map(([k, v]) => ({ key: k, label: `${k}. ${S3_CATEGORIES[+k]}`, value: v / 1000 })).sort((a, b) => b.value - a.value)} />
+      <section><h2>2. Kapsam 1: {SCOPE_TITLE[1]} <span>GRI {C.s1}</span></h2><p>Doğrudan emisyonlar toplamı <b>{tons(t.s1)} t CO₂e</b>. Biyojenik CO₂ ayrıca {tons(t.biogenic)} t olup bu toplama dahil değildir.</p>
+        <ScopeReport list={scope(1)} total={t.s1} label="Kapsam 1 kategorileri" />
+        <h3>Gaz dağılımı, t CO₂e</h3><table><thead><tr><th>CO₂</th><th>CH₄</th><th>N₂O</th><th>HFC</th><th>PFC</th><th>SF₆</th><th>NF₃</th></tr></thead><tbody><tr>{(['CO2', 'CH4', 'N2O', 'HFC', 'PFC', 'SF6', 'NF3'] as GasKey[]).map(g => <td key={g}>{tons(t.gases1[g] ?? 0)}</td>)}</tr></tbody></table>{!!t.gases1.CO2e && <p className="fine">{tons(t.gases1.CO2e)} t CO₂e, gaz ayrımı bulunmayan faktörlerle hesaplandı.</p>}</section>
+      <section><h2>3. Kapsam 2: {SCOPE_TITLE[2]} <span>GRI {C.s2}</span></h2><Methods rows={rows} report /><ScopeReport list={scope(2)} total={t.s2} label="Kapsam 2 kategorileri" /></section>
+      <section><h2>4. Kapsam 3: {SCOPE_TITLE[3]} <span>GRI {C.s3}</span></h2><p>Değer zinciri emisyonları toplamı <b>{tons(t.s3)} t CO₂e</b>.</p><Bars color={SCOPE_COLOR[3]} rows={Object.entries(t.s3cat).map(([k, v]) => ({ key: k, label: `${k}. ${S3_CATEGORIES[+k]}`, value: v / 1000 })).sort((a, b) => b.value - a.value)} />
+        {SIDES.map(side => { const list = scope(3).filter(c => onSide(c, side)); return <Fragment key={side}><h3>{side}: {tons(list.reduce((a, c) => a + c.kg, 0))} t CO₂e</h3><ScopeReport list={list} total={t.s3} label={`Kapsam 3 ${side}`} /></Fragment> })}
         {buys.share != null && <p>Satın alınan mal ve hizmetler (kategori 1) emisyonunda tedarikçilerden alınan verinin payı {pct(buys.share, 0)}, ortalama faktörlerin payı {pct(1 - buys.share, 0)}. Belgeler 8. bölümde yazılıdır.</p>}
-        <p className="fine">Hesaplanmayan kategoriler: {missing3.map(k => `${k}. ${S3_CATEGORIES[+k]}`).join('; ')}. Dışarıda bırakma gerekçesini rapora ekleyin.</p></section>
+        {scope(3).some(c => !c.count) && <p className="fine">"Kayıt yok" yazan kategoriler bu toplama dahil değildir. Dışarıda bırakma gerekçesini rapora ekleyin.</p>}</section>
       <section><h2>5. Emisyon yoğunluğu <span>GRI {C.int}</span></h2>{hasInt ? <table><thead><tr><th>Payda</th><th className="r">Kapsam 1 ve 2</th><th className="r">Kapsam 3</th><th>Birim</th></tr></thead><tbody>
         {prodT > 0 && <tr><td>Üretim, {nf(prodT)} t</td><td className="r">{num((t.s1 + t.s2) / prodT)}</td><td className="r">{num(t.s3 / prodT)}</td><td>kg CO₂e / t ürün</td></tr>}{rev > 0 && <tr><td>Ciro, {nf(rev)} milyon TL</td><td className="r">{num((t.s1 + t.s2) / 1000 / rev)}</td><td className="r">{num(t.s3 / 1000 / rev)}</td><td>t CO₂e / milyon TL</td></tr>}</tbody></table> : <p className="miss">Üretim miktarı ya da ciro girilmedi.</p>}
         {!!s.products.length && <><h3>Ürün karbon ayak izi, kg CO₂e / birim</h3><table><thead><tr><th>Ürün</th><th className="r">Beşikten kapıya</th><th className="r">Beşikten mezara</th><th>Birim</th></tr></thead><tbody>{s.products.map(p => { const r = computePcf(s, factors, p, year); return <tr key={p.id}><td>{p.name}</td><td className="r">{num(r.gate)}</td><td className="r">{num(r.grave)}</td><td>{p.unit}</td></tr> })}</tbody></table></>}</section>

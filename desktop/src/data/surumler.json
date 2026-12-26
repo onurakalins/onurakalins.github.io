@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-26",
+    "items": [
+      "GRI raporu da kapsam yapısıyla yazılır: Kapsam 1'in dört türü, Kapsam 2'nin konum ve piyasa bazlı sonucu, Kapsam 3'ün yukarı ve aşağı akıştaki 15 kategorisi. Her kategorinin altında kaynakları, miktarı ve payı durur.",
+      "Raporda kaydı olmayan kategoriler \"Kayıt yok\" olarak görünür.",
+      "Rapordaki emisyon değerleri virgülden sonra iki basamakla yazılır. Excel çıktısına kapsam özeti sayfası eklendi."
+    ]
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-26",
     "items": [

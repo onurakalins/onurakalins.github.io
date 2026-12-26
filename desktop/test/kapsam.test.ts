@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeRows, sumRows } from '../src/engine/calc'
-import { byCategory, CATEGORIES, categoryOf } from '../src/engine/kapsam'
+import { byCategory, CATEGORIES, categoryOf, categorySheet, onSide, SIDES } from '../src/engine/kapsam'
 import type { Factor } from '../src/engine/types'
 import { FACTORS } from '../src/data/factors'
 import { finishedSample } from '../src/data/ornek'
@@ -24,6 +24,8 @@ describe('GHG Protokolü kategorileri', () => {
     const sum = (k: number, m: 'kg' | 'marketKg' = 'kg') => by.filter(c => c.category.scope === k).reduce((a, c) => a + c[m], 0)
     expect(sum(1)).toBeCloseTo(t.s1, 6); expect(sum(2)).toBeCloseTo(t.s2, 6); expect(sum(2, 'marketKg')).toBeCloseTo(t.s2m, 6); expect(sum(3)).toBeCloseTo(t.s3, 6)
     expect(by.reduce((a, c) => a + c.count, 0)).toBe(rows.length); expect(by).toHaveLength(4 + 2 + 15); expect(by.some(c => !c.count)).toBe(true)
+    const s3 = by.filter(c => c.category.scope === 3); expect(SIDES.map(x => s3.filter(c => onSide(c, x)).length)).toEqual([8, 7])
+    const sheet = categorySheet(rows, true).rows; expect(sheet.reduce((a, r) => a + (Number(r[7]) || 0), 0)).toBeCloseTo(t.total / 1000, 6); expect(categorySheet(rows, false).rows.some(r => r[3] === 'Kayıt yok')).toBe(false); expect(sheet.some(r => r[3] === 'Kayıt yok')).toBe(true)
     for (const c of by) expect(c.lines.reduce((a, l) => a + l.kg, 0)).toBeCloseTo(c.kg, 6)
   })
 })

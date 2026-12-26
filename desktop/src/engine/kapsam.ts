@@ -16,6 +16,10 @@ const S3_HINT: Record<number, string> = {
   6: 'Uçak, tren, taksi, konaklama', 7: 'Personel servisi ve özel araç', 8: 'Kiraladığınız bina ve araçlar', 9: 'Ürünün müşteriye sevkiyatı', 10: 'Yarı mamulün müşteride işlenmesi',
   11: 'Enerji tüketen ürünün kullanım ömrü', 12: 'Ürünün geri dönüşümü ya da depolanması', 13: 'Kiraya verdiğiniz bina ve araçlar', 14: 'Franchise işletmelerin emisyonu', 15: 'Ortaklık ve yatırımların emisyonu',
 }
+export const SCOPE_TITLE = { 1: 'Doğrudan emisyonlar', 2: 'Satın alınan enerjiden dolaylı emisyonlar', 3: 'Değer zincirindeki diğer dolaylı emisyonlar' } as const
+export const SIDES = ['Yukarı akış', 'Aşağı akış'] as const
+/** Kategorisi belirlenmemiş kayıtlar aşağı akışın sonunda durur */
+export const onSide = (c: CategorySum, side: typeof SIDES[number]) => c.category.side === side || !c.category.side && side === 'Aşağı akış'
 export const CATEGORIES: Category[] = [
   ...S1.map(([key, name, hint]) => ({ key, scope: 1 as const, name, hint })),
   { key: '1.diger', scope: 1, name: 'Türü belirlenmemiş', hint: 'Emisyon faktörünü açıp türünü seçin' },
@@ -62,3 +66,7 @@ export function byCategory(rows: Row[]): CategorySum[] {
   }
   return [...m.values()].filter(c => c.count || !/^(1\.diger|3\.0)$/.test(c.category.key)).map(c => ({ ...c, lines: [...c.lines.values()].sort((a, b) => b.kg - a.kg) }))
 }
+
+/** Excel'e giden kapsam özeti; empty verilirse kaydı olmayan kategoriler de yazılır */
+export const categorySheet = (rows: Row[], empty: boolean) => ({ name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 't CO2e', 'Piyasa bazlı t CO2e'],
+  rows: byCategory(rows).flatMap(({ category: c, count, lines }) => { const h = [c.scope, c.side ?? '', c.name]; return count ? lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.kg / 1000, l.marketKg / 1000]) : empty ? [[...h, 'Kayıt yok', 0]] : [] }) })

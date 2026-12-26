@@ -4,7 +4,7 @@ import { computeRows, unitEmission } from '../../engine/calc'
 import { MAT, materialRate } from '../../engine/master'
 import { isBought, resolvePurchase } from '../../engine/tedarikci'
 import { rebase } from '../../engine/units'
-import { byCategory, CATEGORIES, categoryOf } from '../../engine/kapsam'
+import { CATEGORIES, categorySheet, categoryOf } from '../../engine/kapsam'
 import { exportSheets } from '../../excel'
 import { usedFactors } from '../../engine/pack'
 import type { Activity, AppState, Factor } from '../../engine/types'
@@ -63,7 +63,7 @@ function ActivityList({ tabs, tree, onRecords }: { tabs: ReactNode; tree: boolea
 
   return <Page db={['faaliyetler']} title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${exact(rows.reduce((a, r) => a + r.kg, 0) / 1000)} t CO₂e`} actions={<>
     <Button onClick={() => run(exportSheets(`faaliyet-${year}.xlsx`, [
-      { name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 't CO2e', 'Piyasa bazlı t CO2e'], rows: byCategory(rows).flatMap(c => { const h = [c.category.scope, c.category.side ?? '', c.category.name]; return c.count ? c.lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.kg / 1000, l.marketKg / 1000]) : tree ? [[...h, 'Kayıt yok', 0]] : [] }) },
+      categorySheet(rows, tree),
       { name: 'Faaliyet verisi', head: ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Piyasa bazlı kg CO2e', 'Belge no', 'Not', 'Giriş', 'Malzeme', 'Tedarikçi', 'Faktörün kaynağı'], rows: rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, CAT.get(categoryOf(r.factor))!, r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source], matName(r), partnerName(r), sourceLabel(r.factor)]) }]))} disabled={!rows.length}>Excel'e aktar</Button>
     <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(fresh())} disabled={!s.sites.length}>Kayıt ekle</Button></>}>
     {tabs}
