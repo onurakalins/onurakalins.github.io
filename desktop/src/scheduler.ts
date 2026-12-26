@@ -2,7 +2,8 @@ import { parsePayload, rowsFromJson, type RawRow } from './engine/importer'
 import { applyMaster, decideMaster, describeMaster, flatten, writes } from './engine/master'
 import { applySync, buildUrl, changes, decideAuto, describe, isDue } from './engine/sync'
 import type { Connection, RunLevel } from './engine/types'
-import { factorMap, getState, go, native, subscribe, toast, uid, update } from './store'
+import { sync } from './esitleme'
+import { factorMap, getDataCopy, getState, go, native, subscribe, toast, uid, update, type DataCopy } from './store'
 
 /** Tekrar denemek işe yaramaz, SAP hesabını kilitleyebilir. */
 export class AuthError extends Error {}
@@ -108,6 +109,8 @@ async function runAuto(c: Connection) {
   }
 }
 
+/** Veri Supabase'deyken takvimi yalnızca kuran bilgisayar yürütür; parola da yalnızca ondadır */
+export const elsewhere = (c: Connection, info: DataCopy | null) => !!info?.on && !!c.schedule?.pc && c.schedule.pc !== info.pc
 let busy = false
 export async function tick() {
   const s = getState()
@@ -116,7 +119,11 @@ export async function tick() {
   try {
     // Malzeme tedarikçiyi, sayaç tesisi, tüketim malzemeyi arar: önce onlar güncellensin
     const rank = (c: Connection) => !c.master ? 2 : c.master === 'tesis' || c.master === 'tedarikci' ? 0 : 1
-    for (const c of [...s.connections].sort((a, b) => rank(a) - rank(b))) if (isDue(c, new Date()) && Date.now() >= (retry.get(c.id)?.at ?? 0)) await runAuto(c)
+    const info = getDataCopy(), due = (c: Connection) => isDue(c, new Date()) && Date.now() >= (retry.get(c.id)?.at ?? 0) && !elsewhere(c, info)
+    if (!s.connections.some(due)) return
+    // Başka bilgisayarda yapılan değişikliğin üzerine değil, Supabase'deki güncel veriye eklensin
+    if (info?.on) await sync(true).catch(() => {})
+    for (const c of [...getState().connections].sort((a, b) => rank(a) - rank(b))) if (due(c)) await runAuto(c)
   } finally { busy = false }
 }
 /** Program açıkken yarım dakikada bir takvime bakar; açılışta kaçırılan çekmeyi yapar. */

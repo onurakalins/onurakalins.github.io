@@ -4,8 +4,8 @@ import '@fontsource-variable/bricolage-grotesque/wght.css'
 import './ui/style.css'
 import { App } from './ui/App'
 import { startScheduler } from './scheduler'
-import { startCopy } from './kopya'
+import { startSync } from './esitleme'
 import { load } from './store'
 
-void load().then(() => { startScheduler(); startCopy() })
+void load().then(() => { startScheduler(); startSync() })
 createRoot(document.getElementById('root')!).render(<App />)

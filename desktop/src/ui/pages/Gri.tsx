@@ -61,7 +61,7 @@ export function GriReport() {
     { name: 'GRI içerik indeksi', head: ['Bildirim', 'Başlık', 'Durum', 'Bölüm'], rows: index.map(d => [d.code, d.title, shown(d), d.where]) },
   ])
 
-  return <Page title="GRI raporu" sub="Rapor güncel verilerle her an yeniden hesaplanır." actions={<>
+  return <Page db={['gri_aciklamalari', 'faaliyetler', 'sirketler']} title="GRI raporu" sub="Rapor güncel verilerle her an yeniden hesaplanır." actions={<>
     <Segmented label="GRI sürümü" value={ed} onChange={edition => update(x => ({ ...x, gri: { ...x.gri, edition } }))} options={[{ value: '2025', label: 'GRI 102 ve 103 (2025)' }, { value: '2016', label: 'GRI 305 ve 302 (2016)' }]} />
     <Button onClick={() => run(exp())}>Excel'e aktar</Button><PrintButton name={`gri-raporu-${year}.pdf`} title={`${s.company.name} karbon ve enerji raporu ${year}`} /></>}>
     <p className="muted noprint">{y25 ? '1 Ocak 2027 ve sonrasında yayımlanan raporlarda GRI 102 ve 103 kullanılır.' : 'GRI 305-1 ile 305-5 ve GRI 302, 1 Ocak 2027’de yerini GRI 102 ve 103’e bırakır. Daha sonra yayımlayacaksanız yeni sürümü seçin.'}</p>

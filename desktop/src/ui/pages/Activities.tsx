@@ -43,7 +43,7 @@ export function Activities() {
 }
 function ReadingsPage({ tabs }: { tabs: ReactNode }) {
   const year = useApp().company.year
-  return <Page wide title="Faaliyet verileri" sub={`${year} yılı sayaç okumaları`}>{tabs}<Readings /></Page>
+  return <Page db={['sayac_okumalari', 'sayaclar']} wide title="Faaliyet verileri" sub={`${year} yılı sayaç okumaları`}>{tabs}<Readings /></Page>
 }
 
 function ActivityList({ tabs }: { tabs: ReactNode }) {
@@ -58,7 +58,7 @@ function ActivityList({ tabs }: { tabs: ReactNode }) {
   const fresh = (): Activity => ({ id: '', siteId: s.sites[0]?.id ?? '', period: `${year}-01`, factorId: 'ng-m3', quantity: 0, source: 'elle' })
   const last = Math.max(0, Math.ceil(rows.length / PAGE) - 1), p = Math.min(page, last)
 
-  return <Page title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${tons(rows.reduce((a, r) => a + r.kg, 0))} t CO₂e`} actions={<>
+  return <Page db={['faaliyetler']} title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${tons(rows.reduce((a, r) => a + r.kg, 0))} t CO₂e`} actions={<>
     <Button onClick={() => run(exportTable(`faaliyet-${year}.xlsx`, 'Faaliyet verisi', ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Pazara dayalı kg CO2e', 'Belge no', 'Not', 'Giriş', 'Malzeme', 'Tedarikçi', 'Faktörün kaynağı'],
       rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, r.factor.s3cat ?? '', r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source], matName(r), partnerName(r), sourceLabel(r.factor)])))} disabled={!rows.length}>Excel'e aktar</Button>
     <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(fresh())} disabled={!s.sites.length}>Kayıt ekle</Button></>}>

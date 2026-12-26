@@ -67,7 +67,7 @@ export function ConnectModal({ title = 'İnternet formunu bağla', onClose, onDo
       <Text label="1. Proje adresi" value={url} onChange={setUrl} placeholder="https://….supabase.co" />
       <div className="field"><label>2. Bağlantı kodunu alın</label><div className="code"><output>{SQL}</output><Button icon={<Copy size={16} />} onClick={() => copy(SQL, 'Komut kopyalandı')}>Kopyala</Button>{ref && <a className="btn" href={`https://supabase.com/dashboard/project/${ref}/sql/new`} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden />SQL Editor'ü aç</a>}</div><small>Supabase panelindeki SQL Editor'e yapıştırıp Run'a basın, çıkan kodu aşağıya yazın.</small></div>
       <Text label="3. Bağlantı kodu" value={code} onChange={setCode} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" hint="24 saat geçerli, tek kullanımlık" />
-      <p className="muted">Formlar ve cevaplar şifreli gider, Supabase'de okunamaz. Tüketimleriniz ve sonuçlarınız yalnızca Veritabanı sayfasından açarsanız yazılır.</p></div></Modal>
+      <p className="muted">Formlar ve cevaplar şifreli gider, Supabase'de okunamaz. Tüketimleriniz ve sonuçlarınız yalnızca Veritabanı sayfasından taşırsanız yazılır.</p></div></Modal>
 }
 
 export function SentPanel({ onReview, onLink, onConnect }: { onReview: (x: SentForm) => void; onLink: (s: Sent) => void; onConnect: () => void }) {

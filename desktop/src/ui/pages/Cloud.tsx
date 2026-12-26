@@ -8,7 +8,7 @@ export function CloudPage() {
   useEffect(() => { run(native!.cloudInfo().then(i => setSaved(i.url))) }, [])
   const act = async (fn: () => Promise<string>) => { setBusy(true); setError(''); try { const text = await fn(); setAsk(''); await refreshAuth(); toast(text) } catch (e) { setError((e as Error).message); setAsk('') } finally { setBusy(false) } }
   const close = () => setAsk('')
-  return <Page title="Hesapların yeri" sub="Kullanıcı hesapları bu bilgisayarda ya da kendi Supabase projenizde durur. Karbon verisinin kopyası ayrıdır, Veritabanı sayfasından yönetilir.">
+  return <Page title="Hesapların yeri" sub="Kullanıcı hesapları bu bilgisayarda ya da kendi Supabase projenizde durur. Karbon verisi ayrıdır, Veritabanı sayfasından yönetilir.">
     {auth.cloud ? <Panel title="Hesaplar Supabase'de" sub="Aynı kullanıcı adı ve şifre bağlı bütün bilgisayarlarda geçerlidir." actions={<Button kind="danger" onClick={() => setAsk('ayir')}>Bağlantıyı kaldır</Button>}><div className="stack">
       {error && <div role="alert"><Notes items={[{ level: 'hata', text: error }]} /></div>}
       <div className="code"><output>{saved}</output><Button icon={<Copy size={16} />} onClick={() => void navigator.clipboard.writeText(saved ?? '').then(() => toast('Adres kopyalandı'), () => toast('Kopyalanamadı, adresi elle yazın.', 'hata'))}>Kopyala</Button></div>

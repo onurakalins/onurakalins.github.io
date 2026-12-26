@@ -5,6 +5,7 @@ import { UNITS } from '../../engine/units'
 import { fold, type RawRow } from '../../engine/importer'
 import { rowLimitHit } from '../../engine/sync'
 import type { Connection } from '../../engine/types'
+import type { TableName } from '../../engine/veritabani'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { choose, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, LongTable, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
@@ -13,6 +14,7 @@ import { NameMeters } from './Readings'
 
 const unitOptions = UNITS.map(x => ({ value: x, label: x }))
 
+const TABLE: Record<MasterKind, TableName> = { tesis: 'tesisler', urun: 'urunler', malzeme: 'malzemeler', sayac: 'sayaclar', ekipman: 'ekipmanlar', tedarikci: 'tedarikciler' }
 export function Master({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind]
   const [naming, setNaming] = useState(false), [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
@@ -23,7 +25,7 @@ export function Master({ id }: { id?: string }) {
   const read = (f?: File) => f && run(readWorkbook(f).then(sheets => setFile({ name: f.name, sheets })))
   if (file) return <MasterImport key={file.name} kind={kind} file={file} onClose={() => setFile(null)} />
 
-  return <Page title="Ana veri kayıtları" sub="Hesapların, akışların ve aktarımların ortak kullandığı kayıtlar. Burada yaptığınız değişiklik kullanıldığı her yere yansır.">
+  return <Page db={[TABLE[kind]]} title="Ana veri kayıtları" sub="Hesapların, akışların ve aktarımların ortak kullandığı kayıtlar. Burada yaptığınız değişiklik kullanıldığı her yere yansır.">
     <Segmented label="Ana veri türü" value={kind} onChange={k => { setQ(''); go('anaveri', k) }} options={KINDS.map(k => ({ value: k, label: `${MASTER[k].title} ${nf(records(s, k).length)}` }))} />
     {!!stray.length && <Panel title={`${nf(stray.length)} sayaç ana veride yok`} sub="Okumalarda ya da enerji akışlarında geçiyor." actions={<>{sure.length < stray.length && <Button kind="primary" onClick={() => setNaming(true)}>Önerilen adlarla ekle</Button>}{!!sure.length && <Button onClick={() => update(x => sure.reduce((a, r) => saveRecord(a, 'sayac', strip(r)), x), `${nf(sure.length)} sayaç eklendi`)}>{sure.length === stray.length ? 'Hepsini ekle' : `Akıştaki ${nf(sure.length)} sayacı ekle`}</Button>}</>}>
       <div className="actions">{stray.slice(0, 30).map(r => <Button key={String(r.tag)} icon={<Plus size={14} />} onClick={() => setEdit({ ...r, sure: undefined })}>{String(r.tag)}</Button>)}</div></Panel>}

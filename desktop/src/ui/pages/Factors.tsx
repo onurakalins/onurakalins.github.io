@@ -13,7 +13,7 @@ import { Button, Empty, Modal, Num, Page, Panel, ScopeTag, Segmented, Select, so
 type Tab = 'liste' | 'paketler' | 'esleme'
 export function Factors({ id }: { id?: string }) {
   const s = useApp(), tab: Tab = id?.startsWith('esleme') ? 'esleme' : id === 'paketler' ? 'paketler' : 'liste', [creating, setCreating] = useState(false)
-  return <Page title="Emisyon faktörleri" sub="Hazır kütüphane, dışarıdan yüklediğiniz paketler ve bunların malzeme ile ürünlerinize bağlanması." actions={tab === 'liste' && <Button kind="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>Faktör ekle</Button>}>
+  return <Page db={['emisyon_faktorleri', 'faktor_paketleri']} title="Emisyon faktörleri" sub="Hazır kütüphane, dışarıdan yüklediğiniz paketler ve bunların malzeme ile ürünlerinize bağlanması." actions={tab === 'liste' && <Button kind="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>Faktör ekle</Button>}>
     <Segmented label="Bölüm" value={tab} onChange={t => go('faktor', t === 'liste' ? undefined : t)} options={[{ value: 'liste', label: 'Faktörler' }, { value: 'paketler', label: `Paketler ${nf(s.packs.length)}` }, { value: 'esleme', label: 'Eşleme' }]} />
     {tab === 'paketler' ? <Packs /> : tab === 'esleme' ? <FactorMap key={id} start={id?.split(':')[1]} /> : <FactorList />}
     {creating && <FactorForm value={{ id: '', name: '', group: 'Kuruluşa özel', scope: 1, unit: 'kg', basis: { kind: 'direct', co2e: 0 }, source: '', year: s.company.year, verification: 'kullanici' }} onClose={() => setCreating(false)} />}

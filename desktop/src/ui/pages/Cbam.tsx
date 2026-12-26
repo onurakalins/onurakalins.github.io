@@ -25,7 +25,7 @@ export function Cbam() {
   const missing = lang === 'en' ? untranslated(s) : []
   const suffix = lang === 'en' ? '-en' : ''
   const exp = () => exportSheets(`cbam-${year}${suffix}.xlsx`, cbamSheets(s, out, lang))
-  return <Page title="CBAM" sub={`Sınırda karbon düzenlemesi, ${year} dönemi. Gömülü emisyonlar enerji akışından hesaplanır.`} actions={<>
+  return <Page db={['cbam_mallari', 'cbam_onculleri', 'cbam_ayarlari']} title="CBAM" sub={`Sınırda karbon düzenlemesi, ${year} dönemi. Gömülü emisyonlar enerji akışından hesaplanır.`} actions={<>
     <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'veri', label: 'Veri girişi' }, { value: 'rapor', label: 'Rapor' }]} />
     {view === 'rapor' && <><Segmented label="Rapor dili" value={lang} onChange={setLang} options={[{ value: 'en', label: 'İngilizce' }, { value: 'tr', label: 'Türkçe' }]} />
       <Button onClick={() => run(exp())} disabled={!res.length}>Excel'e aktar</Button><PrintButton name={`cbam-${year}${suffix}.pdf`} title={`${TEXT[lang].title} ${year}`} /></>}</>}>

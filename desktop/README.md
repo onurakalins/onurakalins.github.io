@@ -38,7 +38,7 @@ Kullanıcı menüden *Güncelleme* sayfasını açıp *Güncelle* düğmesine ba
 
 ## Veriler
 
-Asıl veri kullanıcının bilgisayarındadır; okunabilir bir kopyası istenirse kendi Supabase projesine yazılır (aşağıda *Karbon verisi Supabase'de*). Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
+Veri kullanıcının bilgisayarında durur ya da kendi Supabase projesine taşınır; o zaman bilgisayardaki dosya internetsiz çalışma içindir (aşağıda *Karbon verisi Supabase'de*). Windows'ta yer `%APPDATA%\Yaprak` klasörüdür. `veri.json` güncel veridir, `yedek/` son 14 günlük yedeği tutar. Bağlantı parolaları işletim sisteminin anahtarlığıyla şifrelenip `gizli.json` dosyasına yazılır.
 
 ## Kullanıcılar
 
@@ -71,7 +71,7 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 
 ### Hesaplar Supabase'de
 
-İstenirse hesaplar bir Supabase projesine taşınır. Karbon verisinin kopyası bundan bağımsızdır.
+İstenirse hesaplar bir Supabase projesine taşınır. Karbon verisinin yeri bundan bağımsızdır.
 
 1. `supabase/migrations` içindeki SQL uygulanır ve `supabase/functions/yaprak-hesap` işlevi JWT denetimi kapalı olarak yüklenir (`verify_jwt: false`, kimliği işlev kendisi denetler).
 2. SQL Editor'de `select yaprak.kurulum_kodu();` çalıştırılır. Kod 24 saat geçerlidir ve hesap yokken bir kez kullanılır.
@@ -132,13 +132,15 @@ Program boşken *Ana sayfa* (ilk kurulumda karşılama ekranı) örnek şirketi 
 - Adımlar gerçek aktarım ve onay kodunu kullanır (`src/data/ornek.ts`). `test/ornek.test.ts` toplamları ayrı bir hesapla denetler.
 
 ### Karbon verisi Supabase'de
-*Yönetim → Veritabanı* sayfası veriyi projenin `public` şemasındaki 16 ilişkili tabloya yazar. Yönetici açana kadar hiçbir şey gönderilmez. İnternet formunun bağlantısını kullanır; `supabase/migrations` uygulanır, `supabase/functions/yaprak-veri` işlevi `verify_jwt: false` ile yüklenir.
+*Yönetim → Veritabanı* sayfası veriyi projenin `public` şemasındaki 24 ilişkili tabloya taşır. Taşındıktan sonra asıl veri oradadır. Yönetici taşıyana kadar hiçbir şey gönderilmez. İnternet formunun bağlantısını kullanır; `supabase/migrations` uygulanır, `supabase/functions/yaprak-veri` işlevi `verify_jwt: false` ile yüklenir.
 
-- Kopya tek yönlüdür ve değişiklikten yaklaşık 15 saniye sonra güncellenir. Yalnızca değişen satırlar yazılır, hata olursa tablolar önceki hâlinde kalır.
-- Satır güvenliği açık, Data API yetkileri kapalıdır: tabloları yalnızca projeye girebilenler ve doğrudan veritabanı bağlantısı olanlar okur.
-- Aynı tablolar `yaprak` şemasında da görünüm olarak durur; veri tek yerde, `public` şemasındadır.
-- `yillik_emisyonlar` ve `aylik_emisyonlar` hazır özetlerdir. GRI açıklamaları, CBAM ayarları, bağlantı tanımları, şifreler ve tedarikçi e-postaları yazılmaz.
-- Sütunları `src/engine/veritabani.ts` belirler; tabloyla birlikte değiştirilmelidir.
+- **Okuma:** Program açılışta, girişte ve her ekrandaki *Yenile* düğmesiyle bütün tabloları yeniden okur. Panelde değiştirilen miktar, ad ya da faktör böyle gelir; emisyonlar yeniden hesaplanıp tabloya yazılır.
+- **Yazma:** Değişiklikler birkaç saniye içinde gider. Yalnızca değişen sütunlar yazılır; iki bilgisayar aynı kaydın farklı alanlarını değiştirirse ikisi de kalır, aynı alanda son yazan geçerlidir. Silinen kayıt geri gelmez.
+- **İnternet yokken** program çalışmayı sürdürür, bekleyen değişiklikler sonra yazılır. Son eşitlenen satırlar `supabase-<şirket>.json` dosyasındadır.
+- Bağlanan her bilgisayar projedeki şirketlerden birini açar. Şirketin kimliği `veri.json` içindeki `sirket` alanıdır: yedekten ya da örnekten açılan başka bir veri eski şirketin satırlarına yazılmaz.
+- Otomatik çekmeyi yalnızca takvimi kuran bilgisayar yapar. Şifreler ve adresteki anahtarlar tablolara yazılmaz, hesap işlemleri de `islem_gunlugu` tablosuna gitmez.
+- Satır güvenliği açık, Data API yetkileri kapalıdır: tabloları yalnızca projeye girebilenler ve doğrudan veritabanı bağlantısı olanlar okur. Aynı tablolar `yaprak` şemasında görünüm olarak da durur. `yillik_emisyonlar` ve `aylik_emisyonlar` hazır özetlerdir.
+- Sütunların iki yönlü karşılığı `src/engine/veritabani.ts`, eşitleme `src/esitleme.ts` dosyasındadır; tabloyla birlikte değiştirilmelidir. Hesaplanan sütunlar (`COMPUTED`) programa alınmaz.
 
 ### SAP olmadan deneme
 

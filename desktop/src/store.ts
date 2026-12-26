@@ -4,12 +4,14 @@ import { emptyState } from './data/bos'
 import { diffState, replaced, type LogItem, type Why } from './engine/gunluk'
 import type { ApiKey, SentForm, WebForm } from './engine/tedarikci'
 import type { AppState, Factor, Scope } from './engine/types'
-import type { TableName, Tables } from './engine/veritabani'
+import type { Changes, Tables } from './engine/veritabani'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
 export interface ServerInfo { enabled: boolean; lan: boolean; running: boolean; port: number; token: string | null; hosts: string[] }
-/** Karbon verisinin Supabase'deki kopyası */
-export interface DataCopy { url: string | null; on: boolean; at: string | null; error: string | null; counts: Record<TableName, number> | null; stored: boolean }
+/** Karbon verisinin durduğu Supabase projesi. pc: bu bilgisayarın kimliği, old: 0.22 sürümünün yazdığı şirket */
+export interface DataCopy { url: string | null; on: boolean; at: string | null; error: string | null; old: string | null; pc: string }
+export interface CompanyRow { id: string; ad: string | null; ornek: boolean | null; at: string | null; kayit: number }
+export interface SharedLogRow { bilgisayar: string; sira: number; zaman: string; kullanici: string | null; ad_soyad: string | null; islem: string; kayit_turu: string; kayit: string; degisiklikler: LogItem['ch'] | null; kaynak: string | null; ozet: string }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 export interface NewVersion { version: string; size: number; url: string }
 export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; mustVerify?: boolean; email: string; emailOk: boolean; offline?: boolean }
@@ -72,9 +74,16 @@ interface Native {
   onForms(cb: (n: number) => void): void
   dataInfo(): Promise<DataCopy>
   dataTurn(on: boolean): Promise<void>
-  /** false: değişen bir şey yok */
-  dataSave(tables: Tables, force?: boolean): Promise<boolean>
-  dataRemove(): Promise<void>
+  dataList(): Promise<CompanyRow[]>
+  /** Şirketin en son eşitlenen satırları, JSON metni */
+  dataBase(id: string): Promise<string | null>
+  dataBaseSave(id: string, text: string): Promise<void>
+  /** Değişiklikleri yazar, read verilirse bütün tabloları döndürür. yok: şirket Supabase'de bulunmuyor */
+  dataSync(id: string, changes: Changes, read: boolean): Promise<{ yok?: boolean; surum?: number; veri?: Partial<Tables> }>
+  /** İşlem günlüğünün yeni satırlarını gönderir */
+  dataLog(id: string): Promise<void>
+  dataLogList(id: string): Promise<SharedLogRow[]>
+  dataRemove(id: string, name: string): Promise<void>
   /** Örnek şirketin programın içindeki veri sunucusunu açar, adresini verir */
   sampleStart(): Promise<string>
   mailGet(): Promise<MailConfig & { hasPassword: boolean } | null>
@@ -183,6 +192,8 @@ export function replaceState(s: AppState, w: Why & { all?: [op: string, rec: str
   if (w.all) { done.push(replaced(prev, state, ...w.all, changed)); base = state } else { why = w; cut(); why = {} }
   toasts = toasts.filter(t => !t.undo); emit(); void persist()
 }
+/** Veriyi Supabase'e bağlayan alanları değiştirir. Kullanıcının işlemi değildir: günlüğe yazılmaz, geri alma bildirimini kapatmaz. */
+export function link(fn: (s: AppState) => AppState) { cut(); state = base = fn(state!); emit(); void persist() }
 /** Durumu değiştirir ve kaydı planlar. undoText verilirse geri alınabilir bildirim gösterir. */
 export function update(fn: (s: AppState) => AppState, undoText?: string, w: Why = {}) {
   if (w.src !== why.src || w.auto !== why.auto || w.op !== why.op) { cut(); why = w }
@@ -248,6 +259,7 @@ native?.onForms(n => { if (auth?.user) { void loadForms().catch(() => {}); toast
 
 let dataCopy: DataCopy | null = null
 export async function loadData() { if (native) { dataCopy = await native.dataInfo(); emit() } }
+export const getDataCopy = () => dataCopy
 export const useDataCopy = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => dataCopy)
 
 /* ---------- Biçim ---------- */

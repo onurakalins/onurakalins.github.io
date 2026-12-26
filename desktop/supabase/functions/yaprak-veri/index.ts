@@ -1,4 +1,4 @@
-// Yaprak programının karbon verisini okunabilir tablolara yazan servis. Kimliği kendisi denetler: program, internet formunun kutu anahtarını taşır.
+// Yaprak programının karbon verisini Supabase tablolarında okuyup yazan servis. Kimliği kendisi denetler: program, internet formunun kutu anahtarını taşır.
 import postgres from 'postgres'
 import { createServer } from './sunucu.js'
 

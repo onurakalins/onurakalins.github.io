@@ -81,7 +81,7 @@ function Welcome() {
   return <div className="welcome"><div>
     <span className="logo"><Leaf size={24} aria-hidden />Yaprak</span>
     <h1>Şirketinizin karbon hesabını tutun.</h1>
-    <p>Kurumsal ayak izi, ürün ayak izi ve CBAM aynı veriden hesaplanır. Veriler bu bilgisayarda durur, isterseniz kopyası kendi Supabase projenize yazılır.</p>
+    <p>Kurumsal ayak izi, ürün ayak izi ve CBAM aynı veriden hesaplanır. Veriler bu bilgisayarda durur, isterseniz kendi Supabase projenize taşınır.</p>
     <SampleOffer dark />
     <p className="fine">Adım adım yolda ana veriler ve on iki aylık tüketim örnek bir SAP sunucusundan çekilir, tedarikçi cevabı onaylanır, ürün ayak izi hesaplanır. Bütün rakamlar uydurmadır.</p>
   </div>

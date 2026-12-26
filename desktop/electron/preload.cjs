@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('yaprak', {
   auth: Object.fromEntries(['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep'].map(n => [n, call(`auth:${n}`)])),
   cloudInfo: call('cloud:info'), cloudMove: call('cloud:move'), cloudConnect: call('cloud:connect'), cloudDisconnect: call('cloud:disconnect'),
   forms: Object.fromEntries(['list', 'connect', 'disconnect', 'send', 'link', 'open', 'check', 'seen', 'remove', 'mail', 'apiSave', 'apiShow', 'apiRemove', 'apiTry', 'sample'].map(n => [n, call(`forms:${n}`)])),
-  dataInfo: call('data:info'), dataTurn: call('data:turn'), dataSave: call('data:save'), dataRemove: call('data:remove'),
+  dataInfo: call('data:info'), dataTurn: call('data:turn'), dataList: call('data:list'), dataBase: call('data:base'), dataBaseSave: call('data:baseSave'), dataSync: call('data:sync'), dataLog: call('data:log'), dataLogList: call('data:logList'), dataRemove: call('data:remove'),
   onForms: cb => { ipcRenderer.on('forms', (e, n) => cb(n)) },
   sampleStart: call('sample:start'),
   mailGet: call('mail:get'), mailSave: call('mail:save'), mailClear: call('mail:clear'),

@@ -166,8 +166,10 @@ const forms = createForms({
     notify(list.length === 1 ? `${list[0].form.partner.name} ${list[0].api ? 'API ile değer gönderdi' : 'formu doldurdu'}. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi cevabı geldi. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
   },
 })
-const data = createData({ read: () => readJson(file('veritabani.json'), {}), write: d => writeAtomic(file('veritabani.json'), JSON.stringify(d)), remote: (op, args) => forms.remote('yaprak-veri', op, args), url: () => forms.info().url })
-const DATA_KIND = 'Supabase kopyası'
+const data = createData({ read: () => readJson(file('veritabani.json'), {}), write: d => writeAtomic(file('veritabani.json'), JSON.stringify(d)), remote: (op, args) => forms.remote('yaprak-veri', op, args), url: () => forms.info().url,
+  rows: () => log.list().rows.filter(r => !ACCOUNT_KINDS.includes(r.kind)),
+  last: { read: id => { try { return fs.readFileSync(file(`supabase-${id}.json`), 'utf8') } catch { return null } }, write: (id, text) => writeAtomic(file(`supabase-${id}.json`), text), remove: id => fs.rmSync(file(`supabase-${id}.json`), { force: true }) } })
+const DATA_KIND = 'Supabase verisi'
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
 const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotCheck', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
@@ -236,9 +238,14 @@ on('cloud:disconnect', () => {
   if (fs.existsSync(MOVED())) { const d = readJson(MOVED(), null); if (d) { writeAtomic(file('kullanicilar.json'), JSON.stringify(d, null, 1)); fs.rmSync(MOVED()) } }
 })
 on('data:info', data.info)
-on('data:turn', v => { auth().assertAdmin(); const was = data.info().on; data.turn(v); if (was !== !!v) record(actor(), 'Değiştirme', DATA_KIND, 'Karbon verisini yazma', [['Durum', was ? 'Açık' : 'Kapalı', v ? 'Açık' : 'Kapalı']]) })
-on('data:save', (veri, force) => data.save(veri, !!force))
-on('data:remove', async () => { auth().assertAdmin(); await data.remove(); record(actor(), 'Silme', DATA_KIND, 'Supabase\'deki karbon verisi') })
+on('data:turn', v => { auth().assertAdmin(); const was = data.info().on; data.turn(v); if (was !== !!v) record(actor(), 'Değiştirme', DATA_KIND, 'Verinin Supabase\'de tutulması', [['Durum', was ? 'Açık' : 'Kapalı', v ? 'Açık' : 'Kapalı']]) })
+on('data:list', data.list)
+on('data:base', data.base)
+on('data:baseSave', data.baseSave)
+on('data:sync', data.sync)
+on('data:log', data.log)
+on('data:logList', data.logList)
+on('data:remove', async (id, name) => { auth().assertAdmin(); await data.remove(id); record(actor(), 'Silme', DATA_KIND, `Supabase'deki şirket: ${String(name).slice(0, 200)}`) })
 on('forms:list', forms.info)
 on('forms:connect', async (url, code) => { auth().assertAdmin(); const u = await forms.connect(url, code); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', 'Yok', u]]) })
 on('forms:disconnect', async () => { auth().assertAdmin(); const u = forms.info().url, clean = await forms.disconnect(); data.turn(false); record(actor(), 'Değiştirme', FORM_KIND, 'İnternet formu bağlantısı', [['Yer', u, 'Yok']]); return clean })

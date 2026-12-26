@@ -56,7 +56,7 @@ const CODED = new Set(['consolidation', 'source', 'qtyMode', 'readingMode', 'kin
 const NUM = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 10 }), MONTH = new Intl.DateTimeFormat('tr-TR', { month: 'short', year: 'numeric' })
 const month = (p: unknown) => /^\d{4}-\d\d$/.test(String(p)) ? MONTH.format(new Date(`${p}-15T12:00`)) : String(p ?? '')
 /** Bağlantı adresine yazılmış parola ve anahtarlar günlüğe geçmez. */
-const mask = (t: string) => t.replace(/\/\/[^/@?#]*@/, '//***@').replace(/((?:^|[?&;\r\n])[^=&?;\r\n]*(?:key|token|pass|secret|pwd|parola|sifre|şifre|sig|auth|credential)[^=&?;\r\n]*=)[^&;\r\n]*/gi, '$1***')
+export const mask = (t: string) => t.replace(/\/\/[^/@?#]*@/, '//***@').replace(/((?:^|[?&;\r\n])[^=&?;\r\n]*(?:key|token|pass|secret|pwd|parola|sifre|şifre|sig|auth|credential)[^=&?;\r\n]*=)[^&;\r\n]*/gi, '$1***')
 
 const HIDES = new Set(['url', 'params', 'queryTemplate'])
 

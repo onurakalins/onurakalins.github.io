@@ -17,7 +17,7 @@ export function Products({ id }: { id?: string }) {
   const p = s.products.find(x => x.id === id)
   const add = () => { const n: Product = { id: uid(), sku: '', name: 'Yeni ürün', unit: 'adet', massKg: 1, siteId: s.sites[0]?.id ?? '', production: {}, lines: [] }; update(x => ({ ...x, products: [...x.products, n] })); go('urun', n.id) }
   if (p) return <Detail key={p.id} p={p} />
-  return <Page title="Ürün ayak izi" sub={`Birim ürün başına kg CO₂e, ${year}`} actions={<Button kind="primary" icon={<Plus size={16} />} onClick={add}>Ürün ekle</Button>}>
+  return <Page db={['urunler', 'urun_ayak_izleri', 'urun_receteleri', 'urun_uretimleri']} title="Ürün ayak izi" sub={`Birim ürün başına kg CO₂e, ${year}`} actions={<Button kind="primary" icon={<Plus size={16} />} onClick={add}>Ürün ekle</Button>}>
     <Panel>{!s.products.length ? <Empty title="Ürün yok">Ürün ekleyip hammadde, taşıma ve üretim aşamalarını tanımlayın.</Empty> :
       <table className="hover"><thead><tr><th>Ürün</th><th>Kod</th><th>CN kodu</th><th className="r">Üretim</th><th className="r">Beşikten kapıya</th><th className="r">Beşikten mezara</th><th>Birim</th></tr></thead><tbody>{s.products.map(x => { const r = computePcf(s, factors, x, year); return <tr key={x.id}>
         <td><button type="button" className="linkish" onClick={() => go('urun', x.id)}>{x.name}</button>{!!r.warnings.length && <small>{r.warnings.length} uyarı</small>}</td><td>{x.sku}</td><td>{x.cn}</td><td className="r">{nf(x.production[year] ?? 0)} {x.unit}</td><td className="r">{num(r.gate)}</td><td className="r">{num(r.grave)}</td><td>kg CO₂e / {x.unit}</td></tr> })}</tbody></table>}</Panel>
@@ -36,7 +36,7 @@ function Detail({ p }: { p: Product }) {
   const remove = () => { update(x => ({ ...x, products: x.products.filter(o => o.id !== p.id), flows: x.flows.map(f => ({ ...f, nodes: f.nodes.map(n => n.productIds?.includes(p.id) ? { ...n, productIds: n.productIds.filter(i => i !== p.id) } : n) })), cbam: { ...x.cbam, goods: x.cbam.goods.filter(g => g.productId !== p.id) } }), 'Ürün silindi'); go('urun') }
   const exp = () => exportSheets(`urun-ayak-izi-${p.sku || 'urun'}.xlsx`, [{ name: 'Ürün ayak izi', intro: [`${p.name}, ${year}, kg CO2e / ${p.unit}. Beşikten kapıya: ${num(r.gate)}. Beşikten mezara: ${num(r.grave)}`], head: ['Aşama', 'Kalem', 'kg CO2e / birim', 'Faktör', 'Kaynak'], rows: r.items.map(i => { const f = i.factor; return [STAGES.find(x => x.key === i.stage)!.label, i.name, i.kg, f?.name ?? 'Enerji akışı', f?.source ?? ''] }) }])
 
-  return <Page title={p.name || 'Adsız ürün'} sub={`${p.sku} · ${year}`} actions={<><Button onClick={() => go('urun')}>Tüm ürünler</Button><Button onClick={() => run(exp())}>Excel'e aktar</Button><Button kind="ghost" aria-label="Ürünü sil" icon={<Trash2 size={16} />} onClick={remove} /></>}>
+  return <Page db={['urun_receteleri', 'urunler', 'urun_ayak_izleri', 'urun_uretimleri']} title={p.name || 'Adsız ürün'} sub={`${p.sku} · ${year}`} actions={<><Button onClick={() => go('urun')}>Tüm ürünler</Button><Button onClick={() => run(exp())}>Excel'e aktar</Button><Button kind="ghost" aria-label="Ürünü sil" icon={<Trash2 size={16} />} onClick={remove} /></>}>
     <div className="pcf">
       <Panel><Segmented label="Sistem sınırı" value={b} onChange={setB} options={[{ value: 'kapi', label: 'Beşikten kapıya' }, { value: 'mezar', label: 'Beşikten mezara' }]} />
         <p className="big">{num(total)}<small> kg CO₂e / {p.unit}</small></p>

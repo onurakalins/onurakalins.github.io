@@ -4,8 +4,8 @@ import { emptyMapping, guessFields, suggestValues, type RawRow } from '../../eng
 import { buildUrl, DEFAULT_SCHEDULE, hasToken, nextSlot } from '../../engine/sync'
 import type { Connection, Mapping, MasterKind, Schedule } from '../../engine/types'
 import { guessColumns, guessKind, KINDS, MASTER, S4_PATH } from '../../engine/master'
-import { AuthError, clearRetry, mark, noRows, pullText, rowsOf } from '../../scheduler'
-import { factorMap, getState, native, nf, note, run, toast, uid, update, useApp, type Background, type Inbox, type ServerInfo } from '../../store'
+import { AuthError, clearRetry, elsewhere, mark, noRows, pullText, rowsOf } from '../../scheduler'
+import { factorMap, getState, native, nf, note, run, toast, uid, update, useApp, useDataCopy, type Background, type Inbox, type ServerInfo } from '../../store'
 import { Button, Empty, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { Mapper } from './Mapper'
 import { MasterMapper, type MasterMap } from './Master'
@@ -30,7 +30,7 @@ const mismatch = ({ conn, columns }: Staged): string | null => {
 const blankConn = (master?: MasterKind): Connection => ({ id: '', name: master ? `SAP ${MASTER[master].title.toLocaleLowerCase('tr')}` : '', type: master ? 'odata' : 'mii', url: '', auth: 'basic', username: '', queryTemplate: '', params: '', master })
 
 export function Connections({ start }: { start?: string }) {
-  const s = useApp()
+  const s = useApp(), data = useDataCopy()
   const [edit, setEdit] = useState<Connection | null>(() => { const k = KINDS.find(k => start === `yeni:${k}`); return k ? blankConn(k) : null }), [busy, setBusy] = useState(''), [staged, setStaged] = useState<Staged | null>(null), [m, setM] = useState<Mapping | null>(null), [mm, setMm] = useState<MasterMap | null>(null), [pick, setPick] = useState<MasterKind | ''>('')
   const [server, setServer] = useState<ServerInfo | null>(null), [inbox, setInbox] = useState<Inbox[]>([]), [bg, setBg] = useState<Background | null>(null)
   const refresh = useCallback(() => { if (native) run(native.inboxList().then(setInbox)) }, [])
@@ -77,7 +77,7 @@ export function Connections({ start }: { start?: string }) {
     <Mapper rows={staged.rows} columns={staged.columns} mapping={m} setMapping={setM} source="api" name={staged.conn.name} conn={staged.conn.type === 'webhook' ? undefined : staged.conn} onDone={finish} /></Page>
 
   const copy = (t: string) => run(navigator.clipboard.writeText(t).then(() => toast('Kopyalandı')))
-  return <Page title="Sistem bağlantıları" sub="SAP MII, S/4HANA ya da başka bir sistemden tüketim, sayaç, üretim ve ana veri alın."
+  return <Page db={['baglantilar']} title="Sistem bağlantıları" sub="SAP MII, S/4HANA ya da başka bir sistemden tüketim, sayaç, üretim ve ana veri alın."
     actions={<Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(blankConn())}>Bağlantı ekle</Button>}>
     {!native && <Notes items={[{ level: 'uyari', text: 'Tarayıcı önizlemesindesiniz. Bağlantılar yalnızca masaüstü sürümünde çalışır.' }]} />}
     {!!inbox.length && <Panel title="Gelen veriler" sub="Karşı sistemden gelen ve onayınızı bekleyen paketler. İnceleyene kadar hesaba girmez."><table><tbody>{inbox.map(i => { const c = s.connections.find(x => x.id === i.connectionId); return <tr key={i.id}><td>{new Date(i.at).toLocaleString('tr-TR')}</td><td>{c?.name ?? 'Silinmiş bağlantı'}{i.reason && <small>{i.reason}</small>}</td><td className="r">{nf(i.text.length / 1024, 1)} KB</td>
@@ -85,7 +85,7 @@ export function Connections({ start }: { start?: string }) {
     <Panel>{!s.connections.length ? <Empty title="Bağlantı yok">İlk bağlantıyı ekleyin. Parolalar bu bilgisayarın anahtarlığında şifreli saklanır.</Empty> :
       <table><thead><tr><th>Bağlantı</th><th>Tür</th><th>Otomatik çekme</th><th>Son çalışma</th><th /></tr></thead><tbody>{s.connections.map(c => <tr key={c.id}>
         <td><button type="button" className="linkish" onClick={() => setEdit(c)}>{c.name}</button><small>{c.type === 'webhook' ? `/api/v1/ingest/${c.id}` : c.url.split('?')[0]}</small></td><td>{TYPES.find(t => t.value === c.type)!.label}<small>{c.master ? `Ana veri: ${MASTER[c.master].title}` : 'Tüketim, okuma, üretim'}</small></td>
-        <td>{c.type === 'webhook' ? '—' : !c.schedule ? 'Kapalı' : c.paused ? <span className="state hata">Durduruldu</span> : <>{EVERY.find(e => e.value === c.schedule!.every)!.label}<small>Sıradaki: {when(nextSlot(c.schedule, new Date()))}</small></>}</td>
+        <td>{c.type === 'webhook' ? '—' : !c.schedule ? 'Kapalı' : c.paused ? <span className="state hata">Durduruldu</span> : elsewhere(c, data) ? <>{EVERY.find(e => e.value === c.schedule!.every)!.label}<small>Takvimi kuran bilgisayar çeker</small></> : <>{EVERY.find(e => e.value === c.schedule!.every)!.label}<small>Sıradaki: {when(nextSlot(c.schedule, new Date()))}</small></>}</td>
         <td>{c.lastRun ? <>{when(c.lastRun)}<small className={c.lastLevel === 'hata' || c.lastStatus === WAITING ? 'miss' : ''}>{c.lastStatus}</small></> : 'Henüz çalışmadı'}</td>
         <td className="r">{c.type !== 'webhook' && <Button icon={<RefreshCw size={15} className={busy === c.id ? 'spin' : ''} />} disabled={!!busy} onClick={() => run(fetchNow(c))}>{busy === c.id ? 'Çekiliyor' : 'Veriyi çek'}</Button>}</td></tr>)}</tbody></table>}
 </Panel>
@@ -109,6 +109,7 @@ function ConnForm({ value, onClose }: { value: Connection; onClose: () => void }
   const set = (p: Partial<Connection>) => setC({ ...c, ...p })
   let url = '', urlOk = c.type === 'webhook'
   try { url = buildUrl(c); urlOk ||= /^https?:$/.test(new URL(url).protocol) } catch { /* adres henüz tamamlanmadı */ }
+  const pc = useDataCopy()?.pc
   const save = async () => {
     const id = c.id || uid()
     // Adres değiştiyse eski sunucunun parolası yeni sunucuya gitmesin
@@ -118,7 +119,7 @@ function ConnForm({ value, onClose }: { value: Connection; onClose: () => void }
     if (secret) note('Değiştirme', 'Sistem bağlantısı', c.name, [['Parola ya da anahtar', has ? 'Kayıtlı' : '', 'Yenisi kaydedildi']])
     // Takvim değiştiyse ilk çekme bir sonraki saatinde yapılır, geçmiş bir saat için hemen başlamaz
     const same = JSON.stringify(sch) === JSON.stringify(value.schedule)
-    const next: Connection = { ...c, id, paused: undefined, schedule: sch && (same ? sch : { ...sch, since: new Date().toISOString() }) }
+    const next: Connection = { ...c, id, paused: undefined, schedule: sch && (same ? sch : { ...sch, since: new Date().toISOString(), pc }) }
     clearRetry(id)
     update(x => ({ ...x, connections: c.id ? x.connections.map(o => o.id === id ? { ...next, mapping: o.mapping, ...(o.master === next.master && { masterCols: o.masterCols, masterFixed: o.masterFixed, masterKnown: o.masterKnown }), lastRun: o.lastRun, lastStatus: o.lastStatus, lastLevel: o.lastLevel, lastAuto: o.lastAuto, log: o.log } : o) : [...x.connections, next] }))
     onClose()

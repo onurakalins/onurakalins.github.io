@@ -239,6 +239,8 @@ export interface Schedule {
   /** Her değişiklik gelen kutusunda onay beklesin */
   approve: boolean
   since: string
+  /** Veri Supabase'deyken yalnızca takvimi kuran bilgisayar çeker; aynı kayıt iki kez eklenmesin */
+  pc?: string
 }
 export type RunLevel = 'ok' | 'bekliyor' | 'hata'
 export interface Connection {
@@ -275,6 +277,8 @@ export interface ImportBatch { id: string; at: string; name: string; source: Dat
 export interface AppState {
   schema: 1
   demo: boolean
+  /** Verinin Supabase'deki şirket kimliği. Verinin içinde durur: başka bir veri açılınca eski şirketin satırlarına yazılmaz */
+  sirket?: string
   company: Company
   sites: Site[]
   materials: Material[]

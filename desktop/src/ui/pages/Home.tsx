@@ -10,6 +10,8 @@ import { expiring, purchaseShare, sentState } from '../../engine/tedarikci'
 import { currentPeriod } from '../../engine/sync'
 import { isBlank } from '../../data/ornek'
 import { SampleOffer } from './Sample'
+import { OpenCompany, useCompanies } from './Database'
+import { Refresh } from '../Refresh'
 import { go, loadForms, monthName, nf, num, pct, tons, update, useApp, useFactors, useForms, type PageId } from '../../store'
 import { YearRings } from '../charts'
 import { Panel, SCOPE_COLOR } from '../kit'
@@ -48,6 +50,9 @@ export function HomePage() {
   const due = expiring(factors, currentPeriod(new Date())).length
   const missing = 12 - d.count, attention = needsYou(s.connections)
 
+  const { list, load } = useCompanies(), blank = isBlank(s)
+  useEffect(() => { if (blank) void load().catch(() => {}) }, [blank, load])
+
   return <div className="home">
     <section className="hero">
       <div>
@@ -57,12 +62,14 @@ export function HomePage() {
         <p className="line">{d.delta != null && <>{year - 1} yılının aynı aylarına göre <b>{d.delta <= 0 ? pct(-d.delta) + ' azaldı' : pct(d.delta) + ' arttı'}</b>. </>}
           {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayın verisi eksik.` : '12 ayın verisi tamam.'}</p>
         <button type="button" className="btn lime" onClick={() => go(d.count ? 'pano' : 'aktarim')}>{d.count ? 'Panoyu aç' : 'Excel ile veri aktar'}<ArrowRight size={16} /></button>
+        <Refresh dark tables={['faaliyetler', 'emisyon_faktorleri', 'urunler', 'cbam_mallari']} />
       </div>
       <figure><YearRings months={d.months} year={year} /><figcaption>{d.t.total > 0 ? 'Yıl halkası. Her halka bir ay, kalınlığı o ayın emisyonu.' : 'Yıl halkası. Veri girdikçe her ay bir halka olur, kalınlığı o ayın emisyonunu gösterir.'}</figcaption>
         {other && <button type="button" className="linkish" onClick={() => update(x => ({ ...x, company: { ...x.company, year: other } }))}>{other} yılının halkasını göster</button>}</figure>
     </section>
 
-    {isBlank(s) && <Panel title="Önce bir örnekle deneyin" sub="Kurgusal bir alüminyum üreticisinin ana verileri ve on iki aylık verisiyle süreci baştan sona yürütün. Bütün rakamlar uydurmadır."><SampleOffer /></Panel>}
+    {blank && !!list?.length && <Panel title="Supabase'de kayıtlı şirketiniz var" sub="Açtığınızda bütün ekranlar oradaki tablolardan dolar."><div className="actions">{list.slice(0, 5).map(r => <OpenCompany key={r.id} row={r} kind="primary" label={`${r.ad ?? 'Adsız kuruluş'}, ${nf(r.kayit)} kayıt`} />)}</div></Panel>}
+    {blank && <Panel title="Önce bir örnekle deneyin" sub="Kurgusal bir alüminyum üreticisinin ana verileri ve on iki aylık verisiyle süreci baştan sona yürütün. Bütün rakamlar uydurmadır."><SampleOffer /></Panel>}
     <h2>Ürün ve süreç</h2>
     <div className="tiles">
       <Tile page="akis" title="Enerji akışı" sub={flow ? flow.name : 'Üretim hattını sürükle bırak ile kurun'} wide value={flow ? tons(fr!.allocated) : nf(0)} unit={flow ? `t CO₂e, ${flow.nodes.filter(n => n.kind === 'sayac').length} sayaçla dağıtıldı` : 'akış tanımlı'}>

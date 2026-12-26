@@ -28,7 +28,7 @@ export function ImportPage() {
   }
   const undoBatch = (id: string) => update(x => ({ ...x, activities: x.activities.filter(a => a.batchId !== id), readings: x.readings.filter(a => a.batchId !== id), batches: x.batches.filter(b => b.id !== id) }), 'Aktarım geri alındı', { src: 'Aktarımı silme' })
   const y = s.company.year, site = s.sites[0]?.code ?? '1000'
-  return <Page title="Excel aktarımı" sub="Dosyanızın düzenini değiştirmeniz gerekmez. Sütunları bir kez eşlersiniz, aynı düzendeki dosyalar sonra kendiliğinden eşlenir."
+  return <Page db={['veri_aktarimlari', 'sutun_eslemeleri']} title="Excel aktarımı" sub="Dosyanızın düzenini değiştirmeniz gerekmez. Sütunları bir kez eşlersiniz, aynı düzendeki dosyalar sonra kendiliğinden eşlenir."
     actions={sheet ? <Button onClick={() => { setSheets([]); setM(null) }}>Başka dosya seç</Button> : <Button onClick={() => run(exportTable('yaprak-sablon.xlsx', 'Faaliyet', ['Dönem', 'Enerji türü', 'Miktar', 'Birim', 'Tesis', 'Belge no'], [[`01.${y}`, 'Doğalgaz', 12500, 'Sm3', site, 'FTR-001'], [`01.${y}`, 'Elektrik', 250000, 'kWh', site, 'FTR-002'], [`01.${y}`, 'Motorin', 1800, 'L', site, '']]))}>Örnek şablon indir</Button>}>
     {!sheet || !m ? <>
       <label className={`drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); run(open(e.dataTransfer.files[0])) }}>

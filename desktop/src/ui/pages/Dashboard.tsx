@@ -64,7 +64,7 @@ export function Dashboard() {
     return <div className="stat" key={label}><span>{scope && <i style={{ background: SCOPE_COLOR[scope] }} />}{label}</span><b>{tons(v)}<small> t CO₂e</small></b>
       <em className={d == null ? '' : d <= 0 ? 'good' : 'bad'}>{d == null ? `${year - 1} verisi yok` : `${d <= 0 ? '▼' : '▲'} ${pct(Math.abs(d))}, ${year - 1} aynı aylar`}</em></div>
   }
-  return <Page title="Karbon panosu" sub={`${year} yılı, ${s.company.gwp} küresel ısınma potansiyelleri`}>
+  return <Page db={['faaliyetler', 'emisyon_faktorleri']} title="Karbon panosu" sub={`${year} yılı, ${s.company.gwp} küresel ısınma potansiyelleri`}>
     <div className="filters">
       <label>Tesis<select value={site} onChange={e => setSite(e.target.value)}><option value="">Tüm tesisler</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
       <Segmented label="Kapsam 2 yöntemi" value={s2} onChange={setS2} options={[{ value: 'konum', label: 'Kapsam 2: konuma dayalı' }, { value: 'pazar', label: 'Pazara dayalı' }]} />

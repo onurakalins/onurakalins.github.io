@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-26",
+    "items": [
+      "Karbon verisinin tamamı artık Supabase projenizdeki tablolarda durabilir: ana veriler, tüketimler, ürünler, akışlar, faktörler, CBAM, GRI, bağlantılar ve işlem günlüğü. Taşımak için Veritabanı sayfasını açın.",
+      "Her ekranda Yenile düğmesi var. Tabloları Supabase'den yeniden okur, yanında bağlı olduğu tabloyu ve son alınma saatini gösterir.",
+      "Supabase panelinde elle değiştirdiğiniz miktar, ad ya da faktör yenileyince programa gelir, emisyon yeniden hesaplanır.",
+      "Birkaç bilgisayar aynı şirketi açıp birlikte çalışabilir. İnternet yokken değişiklikler bekler, bağlantı gelince yazılır.",
+      "0.22 ile Supabase'e yazan programlar güncellenene kadar oraya yazamaz."
+    ]
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-26",
     "items": [

@@ -32,7 +32,7 @@ export function FlowPage({ id }: { id?: string }) {
   const [creating, setCreating] = useState(false)
   const flow = s.flows.find(f => f.id === id)
   if (flow) return <ReactFlowProvider><Editor key={flow.id} flow={flow} /></ReactFlowProvider>
-  return <Page title="Enerji akışı" sub="Enerjinin kaynaktan ürüne yolunu çizin. Emisyon, sayaç okumaları oranında üretim adımlarına ve ürünlere dağılır." actions={<Button kind="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>Yeni akış</Button>}>
+  return <Page db={['enerji_akislari', 'akis_adimlari', 'akis_baglantilari']} title="Enerji akışı" sub="Enerjinin kaynaktan ürüne yolunu çizin. Emisyon, sayaç okumaları oranında üretim adımlarına ve ürünlere dağılır." actions={<Button kind="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>Yeni akış</Button>}>
     {!s.flows.length ? <Empty title="Henüz akış yok" action={<Button kind="primary" onClick={() => setCreating(true)}>İlk akışı kur</Button>}>Boş tuvalden ya da tam sayaçlı örnekten başlayabilirsiniz.</Empty> :
       <div className="tiles">{s.flows.map(f => { const r = computeFlow(s, f, factors, s.company.gwp), n = r.issues.length; return <button type="button" key={f.id} className="tile" onClick={() => go('akis', f.id)}><strong>{f.name}</strong><span>{s.sites.find(x => x.id === f.siteId)?.name}, {f.year}</span><div className="t-body">{n ? `${n} uyarı` : 'Uyarı yok'}</div><div className="t-val"><b>{exact(r.allocated / 1000)}</b><i>t CO₂e, {f.nodes.filter(x => x.kind === 'hat').length} üretim adımında</i></div></button> })}</div>}
     {creating && <NewFlow onClose={() => setCreating(false)} />}

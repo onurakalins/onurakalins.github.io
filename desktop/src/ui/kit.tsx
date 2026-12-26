@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { AlertTriangle, CircleX, Info, X } from 'lucide-react'
+import type { TableName } from '../engine/veritabani'
+import { Refresh } from './Refresh'
 
 export function Button({ kind = 'plain', icon, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'primary' | 'plain' | 'ghost' | 'danger'; icon?: ReactNode }) {
   return <button type="button" {...p} className={`btn ${kind} ${children ? '' : 'only'} ${p.className ?? ''}`}>{icon}{children}</button>
 }
-export function Page({ title, sub, actions, children, wide }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
+/** db: ekrandaki verinin Supabase tabloları. Verilirse başlıkta Yenile düğmesi çıkar; also yenilemeden sonra çalışır. */
+export function Page({ title, sub, actions, children, wide, db, also }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean; db?: TableName[]; also?: () => unknown }) {
   return <div className={`page ${wide ? 'wide' : ''}`}>
-    <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{actions && <div className="actions">{actions}</div>}</header>
+    <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{(actions || db) && <div className="actions">{db && <Refresh tables={db} also={also} />}{actions}</div>}</header>
     {children}
   </div>
 }
