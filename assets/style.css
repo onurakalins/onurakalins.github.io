@@ -159,7 +159,6 @@ summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
 .program .wrap { display: grid; grid-template-columns: 1.5fr 1fr; gap: 2.5rem clamp(2rem, 6vw, 6rem); align-items: center; }
 .download { padding: 1.75rem; border: 2px solid currentColor; border-radius: 1.25rem; }
 .download .btn { background: var(--hero); color: var(--hero-ink); border-color: var(--hero); }
-.download p { margin-top: 1rem; } .download .note { color: inherit; font-size: .9375rem; } .download a:not(.btn) { color: inherit; }
 .faq { margin-top: 2rem; max-width: 52rem; }
 .faq details { border-top: 1px solid var(--line); padding: .6rem 0; }
 .faq summary { font-size: 1.1875rem; }

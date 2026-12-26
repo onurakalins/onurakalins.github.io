@@ -6,9 +6,11 @@ Sürdürülebilirlik, uluslararası kararlar ve yasalar, karbon ayak izi ve CBAM
 - `assets/style.css`: görünüm
 - `assets/site.js`: açılış animasyonu ve ürün yaşam döngüsü geçişi
 
-## Programın kurulum dosyası
+## Programın kurulum dosyasını ekleme
 
-*Program* bölümündeki düğme GitHub Releases'taki son Yaprak sürümünü indirir. Bağlantıyı `assets/site.js` sayfa açılınca bulur, yeni sürümde sitede bir şey değiştirmek gerekmez. `index.html` içindeki bağlantı GitHub'a ulaşılamazsa kullanılan yedektir.
+1. GitHub'da **Releases → Draft a new release** ile bir sürüm oluşturup kurulum dosyasını yükle. Depoya doğrudan ekleme: GitHub 100 MB üstü dosyaları reddeder.
+2. Yayımlanan dosyanın bağlantısını kopyala.
+3. `index.html` içinde `İNDİRME` yorumunu bul ve oradaki adımı uygula.
 
 ## Güncel tutulacak bilgiler
 
