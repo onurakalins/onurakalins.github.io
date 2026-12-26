@@ -56,6 +56,8 @@ export interface Row {
   kg: number
   /** Kapsam 2 için piyasa bazlı; diğerlerinde kg ile aynı */
   marketKg: number
+  /** Bir birimin emisyonu, kg CO2e; konsolidasyon payı uygulanmadan */
+  unitKg: number
   biogenicKg: number
   gj: number
   gases: Partial<Record<GasKey, number>>
@@ -98,7 +100,7 @@ export function computeRows(state: AppState, factors: Map<string, Factor>, filte
     const gases: Partial<Record<GasKey, number>> = {}
     for (const k in u.gases) gases[k as GasKey] = q * u.gases[k as GasKey]!
     out.push({
-      activity: a, factor: f, scope: f.scope, kg,
+      activity: a, factor: f, scope: f.scope, kg, unitKg: u.co2e,
       marketKg: f.scope === 2 && a.marketFactor != null ? q * a.marketFactor : kg,
       biogenicKg: q * u.biogenic, gj: f.energy ? q * u.gj : 0, gases, ...(shipmentId && { shipmentId }),
     })

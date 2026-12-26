@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.28.1",
+    "date": "2026-12-26",
+    "items": [
+      "Faaliyet verilerindeki kapsam tablosunda her kaynağın birim değeri de yazar. Miktar ile birim değeri çarpınca yanındaki toplam çıkar, tedarikçi belgesindeki değerin kullanıldığı buradan görülür.",
+      "Kuruluş payı %100 değilse uygulanan pay aynı satırda yazar.",
+      "Birim değer Excel çıktısındaki kapsam özetine de eklendi."
+    ]
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-26",
     "items": [

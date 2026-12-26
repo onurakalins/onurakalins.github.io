@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeRows, sumRows } from '../src/engine/calc'
+import { exact, unitValue } from '../src/engine/bicim'
 import { byCategory, CATEGORIES, categoryOf, categorySheet, onSide, reasonKey, SIDES } from '../src/engine/kapsam'
 import type { Factor } from '../src/engine/types'
 import { FACTORS } from '../src/data/factors'
@@ -25,8 +26,13 @@ describe('GHG Protokolü kategorileri', () => {
     expect(sum(1)).toBeCloseTo(t.s1, 6); expect(sum(2)).toBeCloseTo(t.s2, 6); expect(sum(2, 'marketKg')).toBeCloseTo(t.s2m, 6); expect(sum(3)).toBeCloseTo(t.s3, 6)
     expect(by.reduce((a, c) => a + c.count, 0)).toBe(rows.length); expect(by).toHaveLength(4 + 2 + 15); expect(by.some(c => !c.count)).toBe(true)
     const s3 = by.filter(c => c.category.scope === 3); expect(SIDES.map(x => s3.filter(c => onSide(c, x)).length)).toEqual([8, 7])
-    const sheet = categorySheet(rows, true).rows; expect(sheet.reduce((a, r) => a + (Number(r[7]) || 0), 0)).toBeCloseTo(t.total / 1000, 6); expect(categorySheet(rows, false).rows.some(r => r[3] === 'Kayıt yok')).toBe(false); expect(sheet.some(r => r[3] === 'Kayıt yok')).toBe(true)
+    const book = categorySheet(rows, true), sheet = book.rows, at = (h: string) => book.head.indexOf(h); expect(sheet.reduce((a, r) => a + (Number(r[at('t CO2e')]) || 0), 0)).toBeCloseTo(t.total / 1000, 6); expect(categorySheet(rows, false).rows.some(r => r[3] === 'Kayıt yok')).toBe(false); expect(sheet.some(r => r[3] === 'Kayıt yok')).toBe(true)
     const why = categorySheet(rows, true, { [reasonKey('3.14')]: ' Franchise yok ' }); expect(why.rows.find(r => r[2] === '14. Franchise')![why.head.indexOf('Gerekçe')]).toBe('Franchise yok')
+    for (const r of sheet) { if (r[at('Kayıt')]) expect(Number(r[at('Miktar')]) * Number(r[at('Birim değer, kg CO2e')]) / 1000).toBeCloseTo(Number(r[at('t CO2e')]), 6) }
+    // Ekranda yazan miktar ile birim değer çarpılınca yanındaki toplam çıkar
+    const read = (t: string) => Number(t.replace(/\./g, '').replace(',', '.')); for (const l of by.flatMap(c => c.lines)) expect(exact(read(exact(l.quantity)) * read(unitValue(l.unitKg)) / 1000)).toBe(exact(l.kg / 1000))
+    // Sermaye payında birim değer aynı kalır, pay ayrı durur
+    const half = { ...s, company: { ...s.company, consolidation: 'sermaye' as const }, sites: s.sites.map(x => ({ ...x, share: 60 })) }, h = byCategory(computeRows(half, new Map([...FACTORS, ...s.customFactors].map(x => [x.id, x])), { year: 2026 })).flatMap(c => c.lines), full = by.flatMap(c => c.lines); expect(h.map(l => l.unitKg)).toEqual(full.map(l => l.unitKg)); expect(h.every(l => Math.abs(l.share - .6) < 1e-9)).toBe(true); expect(full.every(l => Math.abs(l.share - 1) < 1e-9)).toBe(true)
     for (const c of by) expect(c.lines.reduce((a, l) => a + l.kg, 0)).toBeCloseTo(c.kg, 6)
   })
 })

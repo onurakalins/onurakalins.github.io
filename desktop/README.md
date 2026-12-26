@@ -100,6 +100,7 @@ Tesis, ürün, malzeme, sayaç, ekipman ve tedarikçi kayıtları *Ana veri kay�
 
 - **Paket yükleme:** `.xlsx` ve `.csv`. Faktör sayfası ve sütunlar tanınır, tanınmayan elle seçilir. DESNZ/DEFRA düz dosyası ayarsız okunur: gaz kırılımı satırları ve boş değerler atlanır, `kWh (Net CV)` gibi birimler ayrıştırılır. İstenmeyen gruplar çıkarılabilir.
 - **Kapsam 1 türü** (sabit yanma, hareketli yanma, proses, kaçak) grup adından okunur, bulunamazsa hesap türünden (`src/engine/kapsam.ts`). Faaliyet verileri ekranı bu türler ve 15 Kapsam 3 kategorisiyle açılır.
+- **Birim değer** kapsam tablosunda ve Excel özetinde yazar (`Line.unitKg`), konsolidasyon payı ayrı gösterilir. 100'ün altındaki değerler altı basamağa kadar açılır, çünkü ekrandaki miktar × birim değer ekrandaki toplamı vermelidir; test bunu her satırda denetler.
 - **Kapsam 3 kategorisi** sütunu yoksa grup adından tahmin edilir, bulunamayanlar için varsayılan yazılır ve sayısı gösterilir.
 - **Sürüm:** Aynı paketi güncellemek faktör kodunu eşler, değeri geçmiş hesaplarda da değiştirir. Yeni yıl için yeni paket açılır; önceki yılın kayıtları eski pakette kalır.
 - **Eşleme:** Malzeme, ürün kalemi ve seçili yılın faaliyetleri pakete bağlanır. Öneri sırası: önceki paketteki aynı kod, malzeme koduyla aynı faktör kodu, aynı ad, benzer ad. Benzer ad öneri olarak gelir, işaretli gelmez.

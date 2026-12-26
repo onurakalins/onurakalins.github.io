@@ -2,7 +2,7 @@ import { Fragment, useId, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { sumRows, type Row } from '../../engine/calc'
 import { byCategory, categoryOf, onSide, reasonKey, SCOPE_TITLE, SIDES, type CategorySum } from '../../engine/kapsam'
-import { exact, go, nf, useFactors } from '../../store'
+import { exact, go, nf, unitValue, useFactors } from '../../store'
 import { Button, Panel, SCOPE_COLOR } from '../kit'
 
 const SUB = { 1: 'Kendi tesisinizde ve araçlarınızda çıkan emisyon', 2: 'Elektriği, buharı ya da ısıyı üreten tesiste çıkan emisyon', 3: 'Tedarikçide, taşımada, atıkta ve ürünün müşterideki ömründe çıkan emisyon' } as const
@@ -18,12 +18,13 @@ export function Scopes({ rows, onOpen, onAdd }: { rows: Row[]; onOpen: (category
 
   const line = (c: CategorySum) => { const k = c.category.key, on = open.has(k); return <Fragment key={k}>
     <tr className={c.count ? 'cat' : 'cat none'}><td>{c.count ? <button type="button" className="linkish fold" aria-expanded={on} onClick={() => toggle(k)}>{on ? <ChevronDown size={16} /> : <ChevronRight size={16} />}{c.category.name}</button> : <span className="fold">{c.category.name}</span>}<small>{c.category.hint}</small></td>
-      <td className="r">{c.count ? <button type="button" className="linkish" aria-label={`${c.category.name}: ${nf(c.count)} kaydı aç`} onClick={() => onOpen(k)}>{nf(c.count)} kayıt</button> : 'Kayıt yok'}</td><td />
-      <td className="r">{c.count ? exact(c.kg / 1000) : first.has(k) ? <Button kind="ghost" icon={<Plus size={15} />} aria-label={`${c.category.name} için kayıt ekle`} onClick={() => onAdd(first.get(k)!)}>Ekle</Button> : <button type="button" className="linkish" onClick={() => go('faktor')}>Önce faktör ekleyin</button>}</td><td className="r">{c.count ? share(c.kg) : ''}</td></tr>
-    {on && c.lines.map(l => <tr key={l.factor.id} className="src"><td><button type="button" className="linkish" onClick={() => onOpen(k, l.factor.id)}>{l.factor.name}</button></td><td className="r">{nf(l.count)} kayıt</td><td className="r">{exact(l.quantity)} {l.factor.unit}</td><td className="r">{exact(l.kg / 1000)}</td><td className="r">{share(l.kg)}</td></tr>)}
+      <td className="r">{c.count ? <button type="button" className="linkish" aria-label={`${c.category.name}: ${nf(c.count)} kaydı aç`} onClick={() => onOpen(k)}>{nf(c.count)} kayıt</button> : 'Kayıt yok'}</td><td />{!!c.count && <td />}
+      <td className="r" colSpan={c.count ? 1 : 2}>{c.count ? exact(c.kg / 1000) : first.has(k) ? <Button kind="ghost" icon={<Plus size={15} />} aria-label={`${c.category.name} için kayıt ekle`} onClick={() => onAdd(first.get(k)!)}>Ekle</Button> : <button type="button" className="linkish" onClick={() => go('faktor')}>Önce faktör ekleyin</button>}</td><td className="r">{c.count ? share(c.kg) : ''}</td></tr>
+    {on && c.lines.map(l => <tr key={l.factor.id} className="src"><td><button type="button" className="linkish" onClick={() => onOpen(k, l.factor.id)}>{l.factor.name}</button></td><td className="r">{nf(l.count)} kayıt</td><td className="r">{exact(l.quantity)} {l.factor.unit}</td><td className="r">{unitValue(l.unitKg)} / {l.factor.unit}{Math.abs(l.share - 1) > 1e-6 && <small>kuruluş payı %{nf(l.share * 100, 2)}</small>}</td><td className="r">{exact(l.kg / 1000)}</td><td className="r">{share(l.kg)}</td></tr>)}
   </Fragment> }
-  const table = (list: CategorySum[], label: string) => <table className="scopes" aria-label={label}><colgroup><col /><col style={{ width: 110 }} /><col style={{ width: 170 }} /><col style={{ width: 150 }} /><col style={{ width: 90 }} /></colgroup>
-    <thead><tr><th>Kategori</th><th className="r">Kayıt</th><th className="r">Miktar</th><th className="r">t CO₂e</th><th className="r">Pay</th></tr></thead><tbody>{list.map(line)}</tbody></table>
+  const table = (list: CategorySum[], label: string) => <><table className="scopes" aria-label={label}><colgroup><col /><col style={{ width: 80 }} /><col style={{ width: 168 }} /><col style={{ width: 146 }} /><col style={{ width: 96 }} /><col style={{ width: 74 }} /></colgroup>
+    <thead><tr><th>Kategori</th><th className="r">Kayıt</th><th className="r">Miktar</th><th className="r">Birim değer, kg CO₂e</th><th className="r">t CO₂e</th><th className="r">Pay</th></tr></thead><tbody>{list.map(line)}</tbody></table>
+    {list.some(c => c.count && open.has(c.category.key)) && <p className="muted formula">t CO₂e = miktar × birim değer ÷ 1.000{list.some(c => open.has(c.category.key) && c.lines.some(l => Math.abs(l.share - 1) > 1e-6)) ? ' × kuruluş payı' : ''}</p>}</>
   const sum = (list: CategorySum[]) => exact(list.reduce((a, c) => a + c.kg, 0) / 1000)
 
   return <>{([1, 2, 3] as const).map(k => { const list = sums.filter(c => c.category.scope === k); return <Panel key={k} title={<span className="tag"><i style={{ background: SCOPE_COLOR[k] }} />{`Kapsam ${k}: ${SCOPE_TITLE[k]}`}</span>} sub={SUB[k]} actions={<p className="scopesum"><b>{exact(total[k] / 1000)}</b> t CO₂e<small>toplam içindeki payı {share(total[k])}</small></p>}>

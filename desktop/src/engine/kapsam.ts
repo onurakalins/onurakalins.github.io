@@ -52,7 +52,8 @@ function find(f: Factor): string {
   return PROCESS.test(n) ? '1.proses' : '1.diger'
 }
 
-export interface Line { factor: Factor; count: number; quantity: number; kg: number; marketKg: number }
+/** share: konsolidasyon payı, 0-1. kg = miktar × birim değer × pay */
+export interface Line { factor: Factor; count: number; quantity: number; unitKg: number; share: number; kg: number; marketKg: number }
 export interface CategorySum { category: Category; count: number; kg: number; marketKg: number; lines: Line[] }
 /** Bütün kategoriler, kaydı olmayanlar da: eksik kalan yer görünsün. Belirlenmemişler yalnızca kayıt varsa gelir. */
 export function byCategory(rows: Row[]): CategorySum[] {
@@ -60,15 +61,15 @@ export function byCategory(rows: Row[]): CategorySum[] {
   for (const r of rows) {
     const c = m.get(categoryOf(r.factor))!
     let l = c.lines.get(r.factor.id)
-    if (!l) c.lines.set(r.factor.id, l = { factor: r.factor, count: 0, quantity: 0, kg: 0, marketKg: 0 })
+    if (!l) c.lines.set(r.factor.id, l = { factor: r.factor, count: 0, quantity: 0, unitKg: r.unitKg, share: 1, kg: 0, marketKg: 0 })
     for (const o of [c, l]) { o.count++; o.kg += r.kg; o.marketKg += r.marketKg }
     l.quantity += r.activity.quantity
   }
-  return [...m.values()].filter(c => c.count || !/^(1\.diger|3\.0)$/.test(c.category.key)).map(c => ({ ...c, lines: [...c.lines.values()].sort((a, b) => b.kg - a.kg) }))
+  return [...m.values()].filter(c => c.count || !/^(1\.diger|3\.0)$/.test(c.category.key)).map(c => ({ ...c, lines: [...c.lines.values()].map(l => ({ ...l, share: l.quantity * l.unitKg ? l.kg / (l.quantity * l.unitKg) : 1 })).sort((a, b) => b.kg - a.kg) }))
 }
 
 /** Kaydı olmayan kategorinin gerekçesi GRI açıklamalarıyla aynı yerde, bu anahtarla durur */
 export const reasonKey = (category: string) => `kategori ${category}`
 /** Excel'e giden kapsam özeti; empty verilirse kaydı olmayan kategoriler gerekçeleriyle yazılır */
-export const categorySheet = (rows: Row[], empty: boolean, notes: Record<string, string> = {}) => ({ name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 't CO2e', 'Piyasa bazlı t CO2e', ...(empty ? ['Gerekçe'] : [])],
-  rows: byCategory(rows).flatMap(({ category: c, count, lines }) => { const h = [c.scope, c.side ?? '', c.name]; return count ? lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.kg / 1000, l.marketKg / 1000]) : empty ? [[...h, 'Kayıt yok', 0, '', '', '', '', notes[reasonKey(c.key)]?.trim() ?? '']] : [] }) })
+export const categorySheet = (rows: Row[], empty: boolean, notes: Record<string, string> = {}) => ({ name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 'Birim değer, kg CO2e', 't CO2e', 'Piyasa bazlı t CO2e', ...(empty ? ['Gerekçe'] : [])],
+  rows: byCategory(rows).flatMap(({ category: c, count, lines }) => { const h = [c.scope, c.side ?? '', c.name]; return count ? lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.unitKg, l.kg / 1000, l.marketKg / 1000]) : empty ? [[...h, 'Kayıt yok', 0, '', '', '', '', '', notes[reasonKey(c.key)]?.trim() ?? '']] : [] }) })
