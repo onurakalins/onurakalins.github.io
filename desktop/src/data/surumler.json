@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-26",
+    "items": [
+      "Sevkiyatlar artık SAP'den kendiliğinden gelir. Sevkiyatlar ekranındaki SAP'den çek düğmesi bağlantıyı açar; S/4HANA'nın standart giden ve gelen teslimat servislerinin adresini program yazar.",
+      "Sütunları program eşler, siz yalnızca denetlersiniz. Teslimatın içindeki kalemlerin ağırlığı toplanır, teslim şeklinden (FCA, DAP gibi) navlunu kimin ödediği bulunur.",
+      "SAP teslimatta mesafe tutmaz. Ana veride olmayan güzergâh kodunun nereden nereye ve kaç km olduğunu bir kez yazarsınız, bir daha sorulmaz.",
+      "Otomatik çekmede eksiği olmayan sevkiyatlar yazılır, eksik olanlar gelen verilerde sizi bekler. Silinen ya da ağırlığı çok değişen sevkiyat varsa onayınız olmadan hiçbir şey yazılmaz.",
+      "Elle ya da Excel'den girdiğiniz sevkiyata SAP dokunmaz. SAP'den gelen sevkiyata sizin eklediğiniz yakıt, nakliyeci değeri ve not sonraki çekmede korunur.",
+      "Örnek şirkette taşımalar artık 605 ayrı sevkiyat olarak SAP'den gelir. Toplamlar aynı kaldı."
+    ]
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-26",
     "items": [

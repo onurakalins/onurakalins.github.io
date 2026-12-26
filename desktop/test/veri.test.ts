@@ -58,7 +58,7 @@ const full = (): AppState => {
     flows: s.flows.map(f => ({ ...f, nodes: f.nodes.map((x, i) => i ? x : { ...x, manualKg: 0, quantity: 5, qtyMode: 'elle' as const, icon: 'flame' }) })),
     vehicles: [{ id: 'arac-tren', code: 'TREN', name: 'Yük treni', mode: 'demir', burn: 0.02, upstream: null, source: 'Kuruluşun değeri' }, { id: 'av', code: 'E-1', name: 'Elektrikli tır', mode: 'kara', burn: 0, upstream: 0.03, source: 'Ölçüm 2026' }], carriers: [{ id: 'nk', code: '900', name: 'Lojistik', country: 'TR', contact: 'a@ornek.invalid' }],
     routes: [{ id: 'g1', code: 'G-001', name: 'Gebze → Ambarlı', origin: 'Gebze', destination: 'Ambarlı', mode: 'kara', km: 75.5 }, { id: 'g2', code: 'G-002', name: 'Ambarlı → Hamburg', origin: 'Ambarlı', destination: 'Hamburg', mode: 'deniz', km: 5900 }],
-    shipments: [{ id: 'sv1', no: 'S-1', date: '2026-03-04', direction: 'giden', siteId: s.sites[0].id, party: 'Müşteri', productId: s.products[0].id, tons: 22.5, payer: 'musteri', source: 'excel', note: 'not', legs: [{ id: 'a1', routeId: 'g1', vehicleId: 'av', km: 80, own: true, fuelId: 'diesel-car', fuel: 30 }, { id: 'a2', routeId: 'g2', vehicleId: 'arac-gemi-knt', carrierId: 'nk', carrierKg: 2000, carrierFull: true }] },
+    shipments: [{ id: 'sv1', no: 'S-1', date: '2026-03-04', direction: 'giden', siteId: s.sites[0].id, party: 'Müşteri', productId: s.products[0].id, tons: 22.5, payer: 'musteri', source: 'excel', note: 'not', conn: 'ornek-sevkiyat', legs: [{ id: 'a1', routeId: 'g1', vehicleId: 'av', km: 80, own: true, fuelId: 'diesel-car', fuel: 30 }, { id: 'a2', routeId: 'g2', vehicleId: 'arac-gemi-knt', carrierId: 'nk', carrierKg: 2000, carrierFull: true }] },
       { id: 'sv2', no: 'S-2', date: '2026-04-05', direction: 'gelen', siteId: s.sites[0].id, partnerId: s.partners[0].id, materialId: m0.id, tons: 10, source: 'elle', legs: [{ id: 'a3', routeId: 'g1', vehicleId: 'arac-tir-33p' }] }],
     cbam: { operator: 'İşletmeci', regNo: '1', installationSiteId: s.sites[0].id, registryId: 'R', verifier: 'D', certPrice: 70.25, gridFactor: 0, goods: s.cbam.goods.map(g => ({ ...g, exportedT: 5, defaultValue: 0, benchmark: 1.5, carbonPricePaid: 3, nameEn: 'Profile', routeEn: 'Extrusion', precursors: [{ id: 'p1', name: 'Kütük', nameEn: 'Billet', cn: '7601', country: 'DE', ratio: 1.05, seeDirect: 1, seeIndirect: 0.5, basis: 'gercek', installation: 'X' }, { id: 'p2', name: 'Levha', cn: '7606', country: 'TR', ratio: 0, seeDirect: 0, seeIndirect: 0, basis: 'varsayilan' }] })) },
     connections: [...s.connections, { id: 'mi', name: 'MII', type: 'mii', url: 'https://mii.local', queryTemplate: 'P/Q', params: 'Param.1=1\nRowCount=5', auth: 'basic', username: 'u', rowPath: 'd.results', mapping: map, lastRun: '2026-02-03T04:05:06.000Z', lastStatus: 'tamam', lastLevel: 'ok', lastAuto: '2026-02-03T04:05:06.000Z', paused: 'şifre', masterKnown: true, schedule: { every: 'gun', at: '06:30', day: 1, months: 3, current: false, approve: true, since: '2026-01-01T00:00:00.000Z', pc: 'x' }, log: [{ at: '2026-02-03T04:05:06.000Z', auto: true, level: 'ok', text: 't' }] }],
@@ -101,7 +101,7 @@ describe('Supabase ile eşitleme', () => {
     await q(`update public.arac_tipleri set yakma_kg_co2e_tkm = 0.5, kutuphane = null where id = 'arac-tir-33p'`); await a.sync(true); expect(a.get().vehicles.find(v => v.id === 'arac-tir-33p')!.burn).toBe(.5); expect(await a.sync(true)).toBe(0)
   })
   it('ikinci bilgisayar aynı şirketi açar, veri birebir aynı', async () => {
-    const a = await pc(BOX[0], full()); await a.sync(true); const b = await pc(BOX[1], null, {}), list = await b.store.native!.dataList(); expect(list).toMatchObject([{ id: a.get().sirket, kayit: 253 }])
+    const a = await pc(BOX[0], full()); await a.sync(true); const b = await pc(BOX[1], null, {}), list = await b.store.native!.dataList(); expect(list).toMatchObject([{ id: a.get().sirket, kayit: 217 }])
     await b.openCompany(list[0].id, 'x'); expect(countChanges(diffTables(tables(a.get()), tables(b.get())))).toBe(0); calls = []; expect(await b.sync(true)).toBe(0); expect(calls.map(c => [c.op, countChanges(c.degisiklik ?? {})])).toEqual([['esitle', 0]])
   })
   it('değişmeyen veri için bağlanılmaz, yalnızca değişen sütun gönderilir', async () => {
@@ -154,7 +154,7 @@ describe('Supabase ile eşitleme', () => {
     a.store.replaceState(old, { op: 'Geri alma' }); a.set(qty(5)); await a.sync(true); expect(a.get().sirket).toBe(old.sirket); expect(+(await q('select miktar from public.faaliyetler where sirket_id = $1 and id = $2', [old.sirket, old.activities[0].id]))[0].miktar).toBe(5); expect(await q('select 1 from public.sirketler')).toHaveLength(2)
   })
   it("Supabase'den silinen şirket geri yazılmaz, veri programda kalır", async () => {
-    const a = await pc(BOX[0], sample()); await a.sync(true); await raw({ op: 'sil', kutu: BOX[1], sirket: a.get().sirket }); a.set(qty(3)); await expect(a.sync(false)).rejects.toThrow('silinmiş'); expect(a.get().sirket).toBeUndefined(); expect(a.get().activities).toHaveLength(253); expect(a.file().on).toBe(false)
+    const a = await pc(BOX[0], sample()); await a.sync(true); await raw({ op: 'sil', kutu: BOX[1], sirket: a.get().sirket }); a.set(qty(3)); await expect(a.sync(false)).rejects.toThrow('silinmiş'); expect(a.get().sirket).toBeUndefined(); expect(a.get().activities).toHaveLength(217); expect(a.file().on).toBe(false)
     expect(await q('select 1 from public.sirketler')).toHaveLength(0); await a.newCompany(); expect(await q('select 1 from public.sirketler')).toHaveLength(1)
   })
   it('0.22 sürümünün kopyası sürdürülür, o sürümün yazması artık reddedilir', async () => {
@@ -185,7 +185,7 @@ describe('sunucu', () => {
   })
   it('gelen satırdaki şirket kimliği yok sayılır, başka şirketin satırına yazılamaz', async () => {
     const a = await pc(BOX[0], sample()); await a.sync(true); const other = crypto.randomUUID(); await raw({ op: 'esitle', kutu: BOX[0], sirket: other, degisiklik: { sirketler: { ekle: [{ id: 'sirket', ad: 'Öteki' }] }, tesisler: { ekle: [{ id: 'q', sirket_id: a.get().sirket, ad: 'Sızma' }] } } })
-    expect(await q(`select sirket_id from public.tesisler where id = 'q'`)).toEqual([{ sirket_id: other }]); await raw({ op: 'esitle', kutu: BOX[0], sirket: other, degisiklik: { faaliyetler: { sil: a.get().activities.map(x => x.id) } } }); expect((await q('select count(*)::int n from public.faaliyetler'))[0].n).toBe(253)
+    expect(await q(`select sirket_id from public.tesisler where id = 'q'`)).toEqual([{ sirket_id: other }]); await raw({ op: 'esitle', kutu: BOX[0], sirket: other, degisiklik: { faaliyetler: { sil: a.get().activities.map(x => x.id) } } }); expect((await q('select count(*)::int n from public.faaliyetler'))[0].n).toBe(217)
   })
   it('internet anahtarlarının hiçbir tabloya, görünüme ve işleve yetkisi yok', async () => {
     const all = [...TABLE_NAMES, 'islem_gunlugu', 'yillik_emisyonlar', 'aylik_emisyonlar']

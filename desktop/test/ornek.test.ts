@@ -28,12 +28,13 @@ describe('örnek şirket', () => {
   })
   it('çekilen veri elle seçim gerektirmeden doğru faktöre eşlenir, ikinci çekme bir şey eklemez', () => {
     const s = pulled(), by = (k: string) => { const a = s.activities.find(x => x.ref?.endsWith(k) && x.period === '2026-06'); return a?.factorId }
-    expect(Object.fromEntries(['GAZ', 'ELK', 'LPG', 'MTR', 'SGT', 'BYT', 'KLC', 'KRT', 'FLM', 'PLT', '-SU', 'NKG', 'NKT', 'NKD', 'HRD', 'ATK', 'SRV', 'BNZ', 'UCS', 'OTL'].map(k => [k, by(k)]))).toEqual({
-      GAZ: 'ng-m3', ELK: 'el-dist', LPG: 'lpg-kg', MTR: 'diesel-car', SGT: 'r410a', BYT: 'm-al-recycled', KLC: 'm-al-primary', KRT: 'm-board', FLM: 'm-ldpe', PLT: 'm-wood', '-SU': 'water', NKG: 'f-hgv-up', NKT: 'f-hgv-down', NKD: 'f-sea-down', HRD: 'w-metal', ATK: 'w-landfill', SRV: 'c-bus', BNZ: 'petrol-car', UCS: 't-air-short', OTL: 't-hotel' })
-    expect([s.sites, s.partners, s.materials, s.products, s.meters, s.assets, s.activities, s.readings].map(x => x.length)).toEqual([2, 3, 5, 2, 9, 6, 253, 108])
+    expect(Object.fromEntries(['GAZ', 'ELK', 'LPG', 'MTR', 'SGT', 'BYT', 'KLC', 'KRT', 'FLM', 'PLT', '-SU', 'HRD', 'ATK', 'SRV', 'BNZ', 'UCS', 'OTL'].map(k => [k, by(k)]))).toEqual({
+      GAZ: 'ng-m3', ELK: 'el-dist', LPG: 'lpg-kg', MTR: 'diesel-car', SGT: 'r410a', BYT: 'm-al-recycled', KLC: 'm-al-primary', KRT: 'm-board', FLM: 'm-ldpe', PLT: 'm-wood', '-SU': 'water', HRD: 'w-metal', ATK: 'w-landfill', SRV: 'c-bus', BNZ: 'petrol-car', UCS: 't-air-short', OTL: 't-hotel' })
+    expect([s.sites, s.partners, s.materials, s.products, s.meters, s.assets, s.activities, s.readings].map(x => x.length)).toEqual([2, 3, 5, 2, 9, 6, 217, 108]); expect([s.carriers.length, s.routes.length]).toEqual([2, 3]); expect(s.shipments.every(x => x.conn === 'ornek-sevkiyat' && x.legs.length === 1 && x.legs[0].carrierId)).toBe(true); expect(s.shipments.reduce((a, x) => a + x.tons, 0)).toBeCloseTo(7100 + 5900 * 1.05 + 1200 * 1.05, 6)
+    expect(s.shipments.filter(x => x.direction === 'gelen').every(x => x.partnerId && x.materialId)).toBe(true); expect(s.shipments.filter(x => x.direction === 'giden').every(x => x.payer === 'musteri' && x.productId)).toBe(true)
     expect(new Set(s.activities.map(a => a.period)).size).toBe(12); expect(s.activities.some(a => a.partial)).toBe(false)
     expect(s.products.map(p => p.production['2026'])).toEqual([5900, 1200])
-    const again = takeRows(s, F, MONTH_IDS[0], sampleRows(MONTH_IDS[0]), uid); expect(again.state.activities).toHaveLength(253); expect(again.text).toBe('Yeni veri yok')
+    const again = takeRows(s, F, MONTH_IDS[0], sampleRows(MONTH_IDS[0]), uid); expect(again.state.activities).toHaveLength(217); expect(again.text).toBe('Yeni veri yok'); expect(takeRows(s, F, 'ornek-sevkiyat', sampleRows('ornek-sevkiyat'), uid).text).toBe('Yeni sevkiyat yok')
   })
   it('toplamlar elle yapılan hesapla tutar', () => {
     const s = finishedSample('http://127.0.0.1:1'), f = new Map([...F, ...s.customFactors.map(x => [x.id, x] as const)]), r = Object.fromEntries(results(s, f).map(x => [x.key, x.value]))

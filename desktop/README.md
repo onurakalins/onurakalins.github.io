@@ -131,6 +131,14 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 - Mesafe güzergâhtadır. Sevkiyatta yazılan yeni güzergâh ana veriye `G-001` biçiminde eklenir.
 - Excel'de aynı numaralı satırlar tek sevkiyatın ayaklarıdır. Var olan numara güncellenir. SAP sütun adları (TKNUM, WADAT_IST, BTGEW, ROUTE, VSART, INCO1) tanınır.
 
+### SAP'den sevkiyat
+
+- Bağlantıda "Ne gelecek?" alanı Sevkiyatlar olur (`Connection.ships`). Program S/4HANA'nın standart servis adresini yazar: `API_OUTBOUND_DELIVERY_SRV/A_OutbDeliveryHeader` ve `API_INBOUND_DELIVERY_SRV/A_InbDeliveryHeader`. Yalnızca mal hareketi yapılmış teslimatlar istenir. Alan adları SAP'nin yayımladığı SDK paketinden alındı, gerçek bir S/4HANA'da denenmedi. Transportation Management ve ECC için hazır adres yoktur, kuruluşun OData ya da MII sorgusu yazılır.
+- `explode` teslimatın kalemlerini satıra açar. Başlıktaki ağırlık kalem sayısı kadar katlanmaz.
+- Teslimatta mesafe yoktur. Güzergâh kodu ana veride aranır, bulunmazsa eşleme ekranında bir kez sorulur ve ana veriye SAP koduyla yazılır.
+- Bağlantı yalnızca kendi getirdiği sevkiyatı günceller (`Shipment.conn`, `sevkiyatlar.baglanti_id`). Kaynakta sütunu olmayan alanlarda programda girilen değer kalır.
+- `decideShipments` otomatik çekmeye karar verir. Eksik satır tek başına bekler. Silinen sevkiyat, %50'den büyük ağırlık ya da mesafe farkı, eksik sütun ve satır sınırı paketi bütünüyle durdurur.
+
 ## Dışarıdan veri
 
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.

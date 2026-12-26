@@ -81,6 +81,11 @@ const MASTER = {
     ['DNM-308', 'Deneme Enerji A.Ş.', 'Türkiye', 'enerji@ornek.invalid'],
     ['DNM-309', 'Deneme Yağ ve Gres Ltd.', 'Türkiye', 'yag@ornek.invalid'],
   ]) },
+  Nakliyeci: { title: 'Nakliyeciler', mii: 'Nakliyeciler', rows: table(['Tdlnr', 'Name1', 'Land1', 'Email'], Array.from({ length: 10 }, (_, i) => [`DNM-${400 + i}`, `Deneme Lojistik ${i + 1}`, 'Türkiye', `lojistik${i + 1}@ornek.invalid`])) },
+  Guzergah: { title: 'Güzergâhlar', mii: 'Guzergahlar', rows: table(['Route', 'Cikis', 'Varis', 'Yol', 'Distz'], [
+    ['DNM001', 'Gebze', 'Ankara', 'Kara yolu', 410], ['DNM002', 'Gebze', 'İzmir', 'Kara yolu', 440], ['DNM003', 'Gebze', 'Bursa', 'Kara yolu', 110], ['DNM004', 'Gebze', 'Münih', 'Kara yolu', 1900], ['DNM005', 'Gebze', 'Hamburg', 'Deniz yolu', 6400],
+    ['DNM006', 'Konya', 'Gebze', 'Kara yolu', 600], ['DNM007', 'İskenderun', 'Gebze', 'Demir yolu', 1150], ['DNM008', 'Mersin', 'Gebze', 'Kara yolu', 900], ['DNM009', 'Cenova', 'Gebze', 'Deniz yolu', 2700], ['DNM010', 'Düsseldorf', 'Gebze', 'Hava yolu', 2100],
+  ]) },
 }
 
 const HOWTO = 'Yaprak\'ta Sistem bağlantıları > Bağlantı ekle ekranında önce "Ne gelecek?" alanını seçin.\nKayıt yolu boş, kimlik doğrulama Yok olsun.'
@@ -100,6 +105,11 @@ AYLIK VERİ (${YEAR} ocaktan aralığa 12 ay)
 
   Tür: SAP OData servisi, Adres:
 ${Object.values(MONTHLY).map(x => `    ${x.title.padEnd(13)} ${b}${S4}${x.odata}`).join('\n')}
+
+  S/4HANA standart teslimat servisi ("Ne gelecek?" alanında Sevkiyatlar seçili olsun, önce güzergâhları çekin):
+    Giden         ${b}${S4}API_OUTBOUND_DELIVERY_SRV/A_OutbDeliveryHeader
+    Gelen         ${b}${S4}API_INBOUND_DELIVERY_SRV/A_InbDeliveryHeader
+    1010 kodlu tesisiniz yoksa eşlemede Tesis sütununu boş bırakıp tesisinizi seçin.
 
   Tür: SAP MII, Sunucu adresi: ${b}
   Parametreler: RowCount=5000
@@ -129,6 +139,14 @@ const MONTHLY = {
   Uretim: { title: 'Üretim', odata: 'ZENERJI_SRV/UretimSet', mii: 'Uretim/Sorgu/UretimAylik', rows: production },
 }
 
+/** S/4HANA'nın standart teslimat servisi: kalemler teslimatın içinde, tarih ve ondalık SAP yazımında */
+const deliveries = inbound => months().flatMap(d => Array.from({ length: 10 }, (_, i) => {
+  const kg = k => (900 + (d.m * 137 + i * 421 + k * 263) % 9000).toFixed(3), items = [0, 1].map(k => ({ DeliveryDocumentItem: `${k + 1}0`, Plant: '1010', Material: inbound ? `DNM-${1001 + (i + k) % 10}` : `DNM-${2001 + (i + k) % 10}`, ItemGrossWeight: kg(k), ItemWeightUnit: 'KG' }))
+  return { __metadata: { type: 'Delivery' }, DeliveryDocument: `${inbound ? 18 : 80}${two(d.m + 1)}${two(i + 1)}00`, ActualGoodsMovementDate: `/Date(${Date.UTC(d.y, d.m, 1 + i * 2)})/`, ActualDeliveryRoute: `DNM${String((inbound ? 6 : 1) + i % 5).padStart(3, '0')}`, IncotermsClassification: i % 3 ? 'DAP' : 'FCA', ShippingType: '',
+    ...(inbound ? { Supplier: `DNM-30${i % 10}` } : { ShipToParty: `17100${two(i)}`, ReceivingPlant: '' }), to_DeliveryDocumentItem: { results: items } }
+}))
+const between = (rows, filter) => { const [from, to] = ['ge', 'le'].map(op => filter.match(new RegExp(`${op} datetime'([^']+)'`))?.[1]).map(t => t && Date.parse(`${t}Z`)), at = r => +r.ActualGoodsMovementDate.match(/\d+/)[0]; return rows.filter(r => !(from > at(r)) && !(to < at(r))) }
+
 const esc = v => String(v).replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`)
 /** MII yanıtı: her kayıt bir Row, sütun adları SAP tablolarındaki gibi büyük harf */
 const rowset = rows => ({ type: 'text/xml', rows: rows.length, body: `<?xml version="1.0" encoding="UTF-8"?><Rowsets><Rowset>${rows.map(r => `<Row>${Object.entries(r).map(([k, v]) => `<${k.toUpperCase()}>${esc(v)}</${k.toUpperCase()}>`).join('')}</Row>`).join('')}</Rowset></Rowsets>` })
@@ -149,6 +167,10 @@ function answer(url) {
     const rows = (url.searchParams.get('$filter') ?? '').includes("'FERT'") ? MASTER.Urun.rows.map(r => s4(r, 'FERT')) : MASTER.Malzeme.rows.map(r => s4(r, 'ROH'))
     const second = url.searchParams.has('$skiptoken'), next = new URL(url); next.searchParams.set('$skiptoken', '6')
     return json({ __count: String(rows.length), results: second ? rows.slice(6) : rows.slice(0, 6), ...(!second && { __next: next.href }) })
+  }
+  if (/\/A_(Outb|Inb)DeliveryHeader$/.test(p)) {
+    const rows = between(deliveries(p.includes('Inb')), url.searchParams.get('$filter') ?? ''), skip = Number(url.searchParams.get('$skiptoken') ?? 0), next = new URL(url); next.searchParams.set('$skiptoken', String(skip + 50))
+    return json({ __count: String(rows.length), results: rows.slice(skip, skip + 50), ...(skip + 50 < rows.length && { __next: next.href }) })
   }
   if (p.endsWith('/A_Supplier')) return all(MASTER.Tedarikci.rows.map(r => ({ Supplier: r.Lifnr, SupplierName: r.Name1 })))
   // Adres yolsuz yazılsa da tüketim gelsin

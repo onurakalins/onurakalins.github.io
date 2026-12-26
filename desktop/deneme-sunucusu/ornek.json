@@ -1,5 +1,5 @@
 {
-  "not": "Örnek Alüminyum A.Ş. kurgusaldır; kodlar, firmalar ve bütün miktarlar uydurmadır. Aylar dizisi ocaktan aralığa 12 değerdir. Alımlar üretim × reçete ile, sayaçlar üretim × birim tüketimle bulunmuştur.",
+  "not": "Örnek Alüminyum A.Ş. kurgusaldır; kodlar, firmalar ve bütün miktarlar uydurmadır. Aylar dizisi ocaktan aralığa 12 değerdir. Alımlar üretim × reçete ile, sayaçlar üretim × birim tüketimle bulunmuştur. Sevkiyatlar alım ve üretimin 25 tonluk yüklere bölünmüş hâlidir.",
   "yil": 2026,
   "ana": {
     "Tesis": [
@@ -40,8 +40,23 @@
       {"Arbpl": "GBZ-PKT", "Ktext": "Kesim ve paketleme", "Werks": "1010", "Tur": "Üretim adımı"},
       {"Arbpl": "GBZ-ORT", "Ktext": "Ortak alanlar (ısıtma, aydınlatma)", "Werks": "1010", "Tur": "Üretim adımı"},
       {"Arbpl": "GBZ-KMP", "Ktext": "Kompresör", "Werks": "1010", "Tur": "Altyapı"}
+    ],
+    "Nakliyeci": [
+      {"Tdlnr": "400010", "Name1": "Örnek Lojistik A.Ş.", "Land1": "Türkiye", "Email": "lojistik@ornek.invalid"},
+      {"Tdlnr": "400020", "Name1": "Örnek Denizcilik A.Ş.", "Land1": "Türkiye", "Email": "denizcilik@ornek.invalid"}
+    ],
+    "Guzergah": [
+      {"Route": "TR0010", "Cikis": "Konya", "Varis": "Gebze", "Yol": "Kara yolu", "Distz": 600},
+      {"Route": "AB0010", "Cikis": "Gebze", "Varis": "Münih", "Yol": "Kara yolu", "Distz": 1900},
+      {"Route": "AB0020", "Cikis": "Gebze", "Varis": "Lizbon", "Yol": "Deniz yolu", "Distz": 4200}
     ]
   },
+  "sevkiyat": [
+    {"Yon": "Gelen", "No": 180, "Route": "TR0010", "Vsart": "Kara yolu", "Firma": "300010", "Matnr": "100101", "Tdlnr": "400010", "Inco1": "FCA", "Yuk": 25},
+    {"Yon": "Gelen", "No": 181, "Route": "TR0010", "Vsart": "Kara yolu", "Firma": "300020", "Matnr": "100102", "Tdlnr": "400010", "Inco1": "FCA", "Yuk": 25},
+    {"Yon": "Giden", "No": 800, "Route": "AB0010", "Vsart": "Kara yolu", "Firma": "Örnek Fenster GmbH", "Matnr": "PRF-6063", "Tdlnr": "400010", "Inco1": "FCA", "Yuk": 25},
+    {"Yon": "Giden", "No": 801, "Route": "AB0020", "Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Tubos Lda.", "Matnr": "BRU-6060", "Tdlnr": "400020", "Inco1": "FOB", "Yuk": 25}
+  ],
   "tuketim": [
     {"Tesis": "1010", "Kaynak": "Doğal gaz", "Birim": "m3", "Belge": "GAZ", "Aylar": [86100, 83175, 87725, 79900, 78025, 74300, 77325, 53550, 79850, 85550, 87325, 80975]},
     {"Tesis": "1010", "Kaynak": "Elektrik", "Birim": "MWh", "Belge": "ELK", "Aylar": [487.2, 474.6, 525, 504, 516.6, 504, 525, 361.2, 537.6, 546, 525, 457.8]},
@@ -54,9 +69,6 @@
     {"Tesis": "1010", "Kaynak": "200302", "Lifnr": "300030", "Birim": "kg", "Belge": "FLM", "Aylar": [1160, 1130, 1250, 1200, 1230, 1200, 1250, 860, 1280, 1300, 1250, 1090]},
     {"Tesis": "1010", "Kaynak": "200303", "Lifnr": "300030", "Birim": "kg", "Belge": "PLT", "Aylar": [8700, 8475, 9375, 9000, 9225, 9000, 9375, 6450, 9600, 9750, 9375, 8175]},
     {"Tesis": "1010", "Kaynak": "Şebeke suyu", "Birim": "m3", "Belge": "SU", "Aylar": [1044, 1017, 1125, 1080, 1107, 1080, 1125, 774, 1152, 1170, 1125, 981]},
-    {"Tesis": "1010", "Kaynak": "Kara yolu, tır/kamyon ortalaması (gelen)", "Birim": "t.km", "Belge": "NKG", "Aylar": [365400, 355950, 393750, 378000, 387450, 378000, 393750, 270900, 403200, 409500, 393750, 343350]},
-    {"Tesis": "1010", "Kaynak": "Kara yolu, tır/kamyon ortalaması (giden)", "Birim": "t.km", "Belge": "NKT", "Aylar": [912000, 893000, 988000, 950000, 969000, 950000, 988000, 684000, 1007000, 1026000, 988000, 855000]},
-    {"Tesis": "1010", "Kaynak": "Deniz yolu, konteyner (giden)", "Birim": "t.km", "Belge": "NKD", "Aylar": [420000, 399000, 441000, 420000, 441000, 420000, 441000, 294000, 462000, 462000, 441000, 399000]},
     {"Tesis": "1010", "Kaynak": "Metal hurda, geri dönüşüm", "Birim": "t", "Belge": "HRD", "Aylar": [29, 28.25, 31.25, 30, 30.75, 30, 31.25, 21.5, 32, 32.5, 31.25, 27.25]},
     {"Tesis": "1010", "Kaynak": "Karışık işyeri atığı, düzenli depolama", "Birim": "t", "Belge": "ATK", "Aylar": [5.8, 5.65, 6.25, 6, 6.15, 6, 6.25, 4.3, 6.4, 6.5, 6.25, 5.45]},
     {"Tesis": "1010", "Kaynak": "Personel servisi (otobüs)", "Birim": "yolcu.km", "Belge": "SRV", "Aylar": [90000, 85500, 94500, 90000, 90000, 90000, 94500, 63000, 94500, 94500, 94500, 85500]},

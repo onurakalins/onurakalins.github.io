@@ -95,7 +95,7 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     blank: { code: '', name: '', origin: '', destination: '', mode: 'kara', km: 0 }, auto: r => ({ name: `${String(r.origin ?? '').trim()} → ${String(r.destination ?? '').trim()}` }),
     fields: [
       { key: 'code', label: 'Güzergâh kodu', type: 'metin', required: true, guess: ['route', 'guzergah', 'guzergah no'] }, { key: 'origin', label: 'Nereden', type: 'metin', required: true, guess: ['cikis', 'cikis yeri', 'origin', 'departure', 'yukleme yeri'] }, { key: 'destination', label: 'Nereye', type: 'metin', required: true, guess: ['varis', 'varis yeri', 'destination', 'teslim yeri'] },
-      { key: 'mode', label: 'Taşıma yolu', type: 'yol', guess: ['vsart', 'transportmode', 'tasima turu', 'tasima sekli'] }, { key: 'km', label: 'Mesafe', type: 'sayi', suffix: 'km', required: true, guess: ['distz', 'distance', 'km', 'mesafe km'] },
+      { key: 'mode', label: 'Taşıma yolu', type: 'yol', guess: ['vsart', 'transportmode', 'tasima turu', 'tasima sekli', 'yol'] }, { key: 'km', label: 'Mesafe', type: 'sayi', suffix: 'km', required: true, guess: ['distz', 'distance', 'km', 'mesafe km'] },
     ],
   },
   arac: {

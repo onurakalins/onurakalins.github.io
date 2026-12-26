@@ -2,7 +2,9 @@ import { VEHICLES } from '../data/araclar'
 import { siteShare, unitEmission } from './calc'
 import { detectDecimal, fold, parseNumber, parsePeriod, type RawRow } from './importer'
 import { convert, normUnit } from './units'
-import type { Activity, AppState, Carrier, DataSource, Direction, Factor, Leg, Mode, Route, Shipment, Vehicle } from './types'
+import type { Activity, AppState, Carrier, DataSource, Direction, Factor, Leg, Mode, Route, ShipField, Shipment, ShipMap, Vehicle } from './types'
+
+export type { ShipField, ShipMap } from './types'
 
 export const MODES: Record<Mode, string> = { kara: 'Kara yolu', deniz: 'Deniz yolu', demir: 'Demir yolu', hava: 'Hava yolu' }
 export const DIRECTIONS: Record<Direction, string> = { gelen: 'Gelen', giden: 'Giden', tesisler: 'Tesisler arası' }
@@ -102,7 +104,7 @@ export function freightWarnings(s: AppState, factors: Map<string, Factor>, year:
 }
 
 /* ---------- Kayıt ---------- */
-export interface DraftLeg extends Omit<Leg, 'routeId' | 'km'> { origin: string; destination: string; km: number | null }
+export interface DraftLeg extends Omit<Leg, 'routeId' | 'km'> { origin: string; destination: string; km: number | null; /** Yeni güzergâh bu kodla açılır */ code?: string }
 export interface Draft extends Omit<Shipment, 'legs'> { legs: DraftLeg[] }
 export const placeKey = (origin: string, destination: string, mode: Mode) => `${fold(origin)}|${fold(destination)}|${mode}`
 /** Kayıtlı mesafeler. Ters yön ayrıca kayıtlı değilse aynı mesafe önerilir. */
@@ -118,12 +120,12 @@ export function settle(s: AppState, drafts: Draft[], uid: () => string): AppStat
   const modes = new Map(vehiclesOf(s).map(v => [v.id, v.mode])), routes = [...s.routes], known = new Map<string, Route>(), codes = new Set(routes.map(r => fold(r.code)))
   for (const r of routes) { const k = placeKey(r.origin, r.destination, r.mode); if (!known.has(k)) known.set(k, r) }
   let n = 0
-  const code = () => { let c; do c = `G-${String(++n).padStart(3, '0')}`; while (codes.has(fold(c))); codes.add(fold(c)); return c }
-  const next = drafts.map((d): Shipment => ({ ...slim(d), id: d.id || uid(), legs: d.legs.map(({ origin, destination, km, ...l }): Leg => {
+  const code = (given?: string) => { if (given && !codes.has(fold(given))) { codes.add(fold(given)); return given } let c; do c = `G-${String(++n).padStart(3, '0')}`; while (codes.has(fold(c))); codes.add(fold(c)); return c }
+  const next = drafts.map((d): Shipment => ({ ...slim(d), id: d.id || uid(), legs: d.legs.map(({ origin, destination, km, code: given, ...l }): Leg => {
     const mode = modes.get(l.vehicleId) ?? 'kara', o = origin.trim(), t = destination.trim(), key = placeKey(o, t, mode)
     let r = known.get(key)
     if (r && !r.km && km) { r = { ...r, km }; routes[routes.findIndex(x => x.id === r!.id)] = r; known.set(key, r) }
-    if (!r) { r = { id: uid(), code: code(), name: `${o} → ${t}`, origin: o, destination: t, mode, km: km ?? 0 }; routes.push(r); known.set(key, r) }
+    if (!r) { r = { id: uid(), code: code(given), name: `${o} → ${t}`, origin: o, destination: t, mode, km: km ?? 0 }; routes.push(r); known.set(key, r) }
     return slim({ ...l, id: l.id || uid(), routeId: r.id, km: km == null || km === r.km ? undefined : km })
   }) }))
   const byId = new Map(next.map(x => [x.id, x])), old = new Set(s.shipments.map(x => x.id))
@@ -145,38 +147,40 @@ export function draftProblem(d: Draft, s: AppState): string | null {
   return null
 }
 
-/* ---------- Excel ---------- */
-export type ShipField = 'no' | 'date' | 'direction' | 'site' | 'party' | 'item' | 'weight' | 'unit' | 'origin' | 'destination' | 'route' | 'vehicle' | 'km' | 'carrier' | 'own' | 'payer' | 'fuelType' | 'fuel' | 'carrierKg' | 'note'
+/* ---------- Excel ve SAP satırları ---------- */
 export const SHIP_FIELDS: { key: ShipField; label: string; required?: boolean; hint?: string; guess: string[] }[] = [
-  { key: 'no', label: 'Sevkiyat no', required: true, guess: ['tknum', 'vbeln', 'sevkiyat', 'nakliye no', 'irsaliye no', 'irsaliye', 'teslimat', 'teslimat no', 'shipment', 'delivery'] },
-  { key: 'date', label: 'Tarih', required: true, guess: ['wadat_ist', 'dtabf', 'wadat', 'sevk tarihi', 'date'] },
+  { key: 'no', label: 'Sevkiyat no', required: true, guess: ['tknum', 'vbeln', 'sevkiyat', 'nakliye no', 'irsaliye no', 'irsaliye', 'teslimat', 'teslimat no', 'shipment', 'delivery', 'deliverydocument', 'transportationorder', 'freightorder'] },
+  { key: 'date', label: 'Tarih', required: true, guess: ['wadat_ist', 'dtabf', 'wadat', 'sevk tarihi', 'actualgoodsmovementdate', 'date'] },
   { key: 'origin', label: 'Nereden', guess: ['cikis', 'cikis yeri', 'yukleme yeri', 'kalkis', 'origin', 'from'] },
   { key: 'destination', label: 'Nereye', guess: ['varis', 'varis yeri', 'bosaltma yeri', 'teslim yeri', 'destination', 'to'] },
-  { key: 'route', label: 'Güzergâh kodu', hint: 'Nereden ve nereye sütunları yoksa', guess: ['route', 'guzergah'] },
+  { key: 'route', label: 'Güzergâh kodu', hint: 'Nereden ve nereye sütunları yoksa', guess: ['route', 'guzergah', 'actualdeliveryroute', 'proposeddeliveryroute'] },
   { key: 'km', label: 'Mesafe, km', hint: 'Boşsa güzergâh kaydından gelir', guess: ['mesafe', 'distz', 'km', 'distance'] },
-  { key: 'vehicle', label: 'Araç tipi', guess: ['arac', 'arac tipi', 'nakliye turu', 'tasima turu', 'vsart', 'vehicle', 'transport mode'] },
-  { key: 'weight', label: 'Ağırlık', required: true, guess: ['btgew', 'ntgew', 'brut agirlik', 'net agirlik', 'tonaj', 'weight'] },
-  { key: 'unit', label: 'Ağırlık birimi', guess: ['gewei', 'birim', 'unit'] },
+  { key: 'vehicle', label: 'Araç tipi', guess: ['arac', 'arac tipi', 'nakliye turu', 'tasima turu', 'vsart', 'vehicle', 'transport mode', 'meansoftransporttype', 'shippingtype'] },
+  { key: 'weight', label: 'Ağırlık', required: true, guess: ['itemgrossweight', 'brgew', 'btgew', 'headergrossweight', 'brut agirlik', 'itemnetweight', 'ntgew', 'net agirlik', 'tonaj', 'weight'] },
+  { key: 'unit', label: 'Ağırlık birimi', guess: ['itemweightunit', 'gewei', 'headerweightunit', 'birim', 'unit'] },
   { key: 'direction', label: 'Yön', hint: 'Boşsa çıkış ve varış yerinden bulunur', guess: ['yon', 'direction', 'giris cikis'] },
   { key: 'site', label: 'Tesis', guess: ['werks', 'tesis', 'uretim yeri', 'plant'] },
-  { key: 'party', label: 'Tedarikçi / müşteri', guess: ['kunnr', 'lifnr', 'musteri', 'tedarikci', 'karsi taraf', 'customer', 'supplier'] },
+  { key: 'toSite', label: 'Alıcı tesis', hint: 'Doluysa tesisler arası sayılır', guess: ['umwrk', 'alici tesis', 'receivingplant'] },
+  { key: 'party', label: 'Tedarikçi / müşteri', guess: ['kunnr', 'shiptoparty', 'lifnr', 'supplier', 'musteri', 'tedarikci', 'karsi taraf', 'firma', 'partner', 'customer'] },
   { key: 'item', label: 'Malzeme / ürün', guess: ['matnr', 'malzeme', 'urun', 'material', 'product'] },
   { key: 'carrier', label: 'Nakliyeci', guess: ['tdlnr', 'nakliyeci', 'tasiyici', 'lojistik firmasi', 'carrier'] },
   { key: 'own', label: 'Kendi aracımız', hint: 'Evet ya da hayır', guess: ['kendi aracimiz', 'ozmal'] },
-  { key: 'payer', label: 'Navlunu ödeyen', hint: 'Biz, müşteri ya da teslim şekli (EXW, CIF)', guess: ['inco1', 'incoterm', 'incoterms', 'teslim sekli', 'navlun', 'navlunu odeyen'] },
+  { key: 'payer', label: 'Navlunu ödeyen', hint: 'Biz, müşteri ya da teslim şekli (EXW, CIF)', guess: ['inco1', 'incoterm', 'incoterms', 'teslim sekli', 'navlun', 'navlunu odeyen', 'incotermsclassification'] },
   { key: 'fuelType', label: 'Yakıt türü', guess: ['yakit turu', 'yakit cinsi', 'fuel type'] },
   { key: 'fuel', label: 'Harcanan yakıt', hint: 'Litre, elektrikte kWh', guess: ['harcanan yakit', 'yakit miktari', 'yakit', 'fuel'] },
   { key: 'carrierKg', label: 'Nakliyecinin değeri, kg CO₂e', guess: ['nakliyeci emisyonu', 'nakliyecinin degeri', 'kg co2e', 'co2e'] },
   { key: 'note', label: 'Not', guess: ['aciklama', 'not', 'note'] },
 ]
-export interface ShipMap { cols: Partial<Record<ShipField, string>>; fixed: { direction?: Direction; site?: string; unit?: string; vehicle?: string }; vehicles: Record<string, string>; km: Record<string, number> }
+/** İç içe gelen alanın son adı: to_DeliveryDocumentItem.Material → Material */
+const tail = (c: string) => c.replace(/^(?:\w+\.)+(?=\w)/, '')
 const plain = (c: string) => fold(c).replace(/[₀-₉]/g, d => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(d))).replace(/\(.*?\)|,.*$/g, '').replace(/\s+/g, ' ').trim()
 /** "Ağırlık (kg)" ya da "Ağırlık, t" başlığındaki birim */
 const headUnit = (c?: string) => { const u = c?.match(/[(,\[]\s*([^\s)\],]+)\s*[)\]]?\s*$/)?.[1]; const n = u ? normUnit(u) : null; return n && convert(1, n, 't') != null ? n : undefined }
 export function guessShipColumns(columns: string[]): ShipMap['cols'] {
-  const out: ShipMap['cols'] = {}, used = new Set<string>(), cols = columns.map(c => [c, plain(c)] as const)
-  for (const t of [(f: typeof SHIP_FIELDS[number], c: string) => plain(f.label) === c, (f: typeof SHIP_FIELDS[number], c: string) => f.guess.includes(c), (f: typeof SHIP_FIELDS[number], c: string) => f.guess.some(g => g.length > 4 && c.includes(g))])
-    for (const f of SHIP_FIELDS) if (!out[f.key]) { const h = cols.find(([c, x]) => !used.has(c) && t(f, x)); if (h) { out[f.key] = h[0]; used.add(h[0]) } }
+  const out: ShipMap['cols'] = {}, used = new Set<string>(), cols = columns.map(c => [c, plain(tail(c))] as const)
+  // Aynı alana birden çok sütun uyarsa tahmin listesinde önce yazan alınır: kalem ağırlığı başlığın ağırlığından önce gelir
+  for (const t of [(f: typeof SHIP_FIELDS[number]) => [(c: string) => plain(f.label) === c], (f: typeof SHIP_FIELDS[number]) => f.guess.map(g => (c: string) => c === g), (f: typeof SHIP_FIELDS[number]) => f.guess.filter(g => g.length > 4).map(g => (c: string) => c.includes(g))])
+    for (const f of SHIP_FIELDS) if (!out[f.key]) for (const hit of t(f)) { const h = cols.find(([c, x]) => !used.has(c) && hit(x)); if (h) { out[f.key] = h[0]; used.add(h[0]); break } }
   return out
 }
 const WORDS: [RegExp, string][] = [
@@ -203,69 +207,132 @@ const direction = (t: string): Direction | null => /tesis|transfer|ic sevk|inter
 const payer = (t: string): 'biz' | 'musteri' | null => /^(exw|fca|fas|fob)\b|musteri|alici|collect/.test(t) ? 'musteri' : /^(cfr|cif|cpt|cip|dap|dpu|dat|ddp)\b|\bbiz|satici|gonderen|prepaid/.test(t) ? 'biz' : null
 const yes = (t: string): boolean | null => !t || /^(hayir|h|no|n|0|false|-)$/.test(t) ? false : /^(evet|e|yes|y|x|1|true|kendi|ozmal)\b/.test(t) ? true : null
 
-export interface ShipItem { no: string; rows: number[]; status: 'yeni' | 'guncel' | 'ayni' | 'hata'; message?: string; draft?: Draft }
-export interface ShipPlan { items: ShipItem[]; /** Dosyada geçen, karşılığı bulunamayan araç adları */ unknown: string[]; /** Mesafesi hiçbir yerde olmayan güzergâhlar */ missing: { key: string; origin: string; destination: string; mode: Mode; count: number }[]; repeated: number }
+export type ShipStatus = 'yeni' | 'guncel' | 'ayni' | 'cakisma' | 'silinecek' | 'hata'
+export interface ShipItem { no: string; rows: number[]; status: ShipStatus; message?: string; draft?: Draft; /** Ağırlık ya da mesafe yarıdan fazla değişti */ jump?: boolean }
+export interface ShipPlan {
+  items: ShipItem[]
+  /** Dosyada geçen, karşılığı bulunamayan araç adları */
+  unknown: string[]
+  /** Mesafesi hiçbir yerde olmayan güzergâhlar */
+  missing: { key: string; origin: string; destination: string; mode: Mode; count: number }[]
+  /** Ana veride olmayan güzergâh kodları */
+  codes: { code: string; count: number; site?: string; inbound?: boolean }[]
+  /** Ana veriye eklenecek nakliyeciler */
+  carriers: string[]
+  repeated: number
+  /** Bütün kalemlerinde aynı ağırlık yazan sevkiyat: sütun kalemin değil sevkiyatın ağırlığı olabilir */
+  flat: number
+}
+export interface ShipOptions {
+  source?: DataSource
+  /** Satırları getiren bağlantı. Verilirse yalnızca kendi getirdiği sevkiyatları günceller */
+  conn?: string
+  /** Çekilen tarih aralığı. Aralıkta olup gelmeyen sevkiyat kaynakta silinmiş demektir */
+  span?: [string, string]
+  /** Elle ya da Excel'den girilmiş aynı numaralı sevkiyatlar da bağlantıya geçsin */
+  take?: boolean
+  /** Ondalık ayracı her zaman nokta (SAP) */
+  dot?: boolean
+}
+/** İçteki kalem listesi satırlara açılırken ikinci ve sonraki satırlara yazılır: başlık değerleri yinelenmiştir */
+export const CHILD = '__kalem'
+const NEW = '+'
+const byMode: Record<Mode, string> = { kara: 'KARA', deniz: 'GEMI-KNT', demir: 'TREN', hava: 'UCAK' }
 const canon = (x: Shipment | Draft, s: AppState): string => { const d = 'legs' in x && x.legs[0] && 'routeId' in x.legs[0] ? draftOf(s, x as Shipment) : x as Draft; return JSON.stringify([d.no, d.date, d.direction, d.siteId, d.partnerId ?? '', d.party ?? '', d.materialId ?? '', d.productId ?? '', d.tons, d.payer ?? '', d.note ?? '', d.legs.map(l => [fold(l.origin), fold(l.destination), l.vehicleId, l.km, l.carrierId ?? '', !!l.own, l.fuelId ?? '', l.fuel ?? 0, l.carrierKg ?? 0, !!l.carrierFull])]) }
 
-/** Numarası aynı olan satırlar tek sevkiyattır: güzergâhı farklı satırlar ayakları, aynı olanlar kalemleri verir. Var olan numara güncellenir. */
-export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, source: DataSource = 'excel'): ShipPlan {
-  const { cols, fixed } = m, vehicles = vehiclesOf(s), modes = new Map(vehicles.map(v => [v.id, v])), index = routeIndex(s.routes), codes = new Map(s.routes.map(r => [fold(r.code), r])), have = new Map(s.shipments.map(x => [fold(x.no), x]))
+/**
+ * Numarası aynı olan satırlar tek sevkiyattır: güzergâhı farklı satırlar ayakları, aynı olanlar kalemleri verir. Var olan numara güncellenir.
+ * Kaynakta sütunu olmayan alanlarda (harcanan yakıt, nakliyecinin değeri gibi) programda girilmiş değer korunur.
+ */
+export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: ShipOptions = {}): ShipPlan {
+  const { cols, fixed } = m, source = opt.source ?? 'excel', vehicles = vehiclesOf(s), modes = new Map(vehicles.map(v => [v.id, v])), index = routeIndex(s.routes), codes = new Map(s.routes.map(r => [fold(r.code), r])), have = new Map(s.shipments.map(x => [fold(x.no), x]))
   const cell = (r: RawRow, k: ShipField) => cols[k] ? String(r[cols[k]!] ?? '').trim() : ''
   const bare = (t: string) => { const x = fold(t); return /^\d+$/.test(x) ? x.replace(/^0+(?=\d)/, '') : x }
   const finder = <T extends { id: string; name: string }>(list: T[], code: (x: T) => string) => { const a = new Map(list.map(x => [bare(code(x)), x.id])), b = new Map(list.map(x => [fold(x.name), x.id])); return (t: string) => t ? a.get(bare(t)) ?? b.get(fold(t)) : undefined }
   const site = finder(s.sites, x => x.code), partner = finder(s.partners, x => x.code), carrier = finder<Carrier>(s.carriers, x => x.code), material = finder(s.materials, x => x.code), product = finder(s.products, x => x.sku)
   const ours = (t: string) => { const x = fold(t); return !x ? undefined : site(t) ?? (x.length > 3 ? s.sites.find(y => fold(y.name).split(/[\s,]+/).includes(x))?.id : undefined) }
-  const dec = Object.fromEntries((['weight', 'km', 'fuel', 'carrierKg'] as const).map(k => [k, cols[k] ? detectDecimal(rows.map(r => r[cols[k]!])) : '.'])) as Record<string, ',' | '.' | null>
+  const siteName = (id?: string) => s.sites.find(x => x.id === id)?.name ?? ''
+  const dec = Object.fromEntries((['weight', 'km', 'fuel', 'carrierKg'] as const).map(k => [k, cols[k] && !opt.dot ? detectDecimal(rows.map(r => r[cols[k]!])) : '.'])) as Record<string, ',' | '.' | null>
   const number = (r: RawRow, k: 'weight' | 'km' | 'fuel' | 'carrierKg', label: string): number | null => {
     const v = cols[k] ? r[cols[k]!] : ''; if (v == null || String(v).trim() === '') return null
     if (dec[k] === null && typeof v === 'string' && /[.,]/.test(v)) throw `${label}: "${v}" iki türlü okunabiliyor. Sütunu Excel'de sayı olarak biçimlendirin`
     const n = parseNumber(v, dec[k] ?? 'auto'); if (n == null || n < 0) throw `${label} okunamadı: "${v}"`
     return n
   }
-  const groups = new Map<string, { no: string; list: { at: number; row: RawRow }[] }>(), items: ShipItem[] = [], unknown = new Set<string>(), missing = new Map<string, ShipPlan['missing'][number]>()
-  let repeated = 0
+  /** Değer kalemin değil başlığın; bu satırda yalnızca yinelenmiş */
+  const echoed = (r: RawRow, k: ShipField) => typeof r[CHILD] === 'string' && !!cols[k] && !cols[k]!.startsWith(r[CHILD] as string)
+  const groups = new Map<string, { no: string; list: { at: number; row: RawRow }[] }>(), items: ShipItem[] = [], unknown = new Set<string>(), fresh = new Set<string>(), missing = new Map<string, ShipPlan['missing'][number]>(), nocode = new Map<string, ShipPlan['codes'][number]>()
+  let repeated = 0, flat = 0
   rows.forEach((row, i) => { const no = cell(row, 'no'); if (!no) { if (Object.values(cols).some(c => c && String(row[c] ?? '').trim())) items.push({ no: '', rows: [i + 1], status: 'hata', message: 'Sevkiyat no boş' }); return } const k = fold(no); let g = groups.get(k); if (!g) groups.set(k, g = { no, list: [] }); g.list.push({ at: i + 1, row }) })
   const read = (no: string, list: { at: number; row: RawRow }[]): Draft => {
-    const seen = new Set<string>(), old = have.get(fold(no)), first = list[0].row, legs = new Map<string, { leg: DraftLeg; tons: number; mode: Mode }>(), things = new Set<string>()
+    const seen = new Set<string>(), old = have.get(fold(no)), prev = old && draftOf(s, old), first = list[0].row, legs = new Map<string, { leg: DraftLeg; tons: number }>(), things = new Set<string>(), weights: number[] = []
+    const word = cell(first, 'direction'), text = cell(first, 'party'), partnerId = partner(text), where = cell(first, 'site'), toText = cell(first, 'toSite'), toSite = site(toText), told = word ? direction(fold(word)) : null
+    if (word && !told) throw `Yön tanınmadı: "${word}"`
+    if (where && !site(where)) throw `Tesis ana veride yok: "${where}"`
+    // Başka tesisimize giden teslimat müşteriye satış değildir
+    const moved = toSite && site(where) && toSite !== site(where) && told !== 'gelen', hint = moved ? 'tesisler' : told ?? fixed.direction, home = siteName(site(where) || fixed.site), other = moved ? siteName(toSite) : s.partners.find(x => x.id === partnerId)?.name || text
     for (const { row } of list) {
       const print = JSON.stringify(Object.values(cols).map(c => c && String(row[c] ?? '')))
-      if (seen.has(print)) { repeated++; continue }
-      seen.add(print); things.add(cell(row, 'item'))
-      const w = number(row, 'weight', 'Ağırlık'); if (!w) throw 'Ağırlık boş'
+      if (seen.has(print) && !row[CHILD]) { repeated++; continue }
+      seen.add(print)
+      const w = number(row, 'weight', 'Ağırlık')
+      // Parti bölünmesinde ana kalem sıfır ağırlıkla durur, ağırlık alt kalemlerdedir
+      if (!w) { if (w === 0 && list.length > 1) continue; throw 'Ağırlık boş' }
+      things.add(cell(row, 'item')); weights.push(w)
       const unit = cell(row, 'unit') || headUnit(cols.weight) || fixed.unit; if (!unit) throw 'Ağırlığın birimini seçin'
       const tons = convert(w, unit, 't'); if (tons == null) throw `Ağırlık birimi tanınmadı: "${unit}"`
-      const code = cell(row, 'route'), known = code ? codes.get(fold(code)) : undefined, origin = cell(row, 'origin') || known?.origin || '', destination = cell(row, 'destination') || known?.destination || ''
-      if (code && !known && !origin) throw `Güzergâh ana veride yok: "${code}"`
+      const code = cell(row, 'route'), typed = m.routes?.[fold(code)], master = code ? codes.get(fold(code)) : undefined, known = master ?? (typed?.origin?.trim() && typed.destination?.trim() && typed.km! > 0 ? { origin: typed.origin.trim(), destination: typed.destination.trim(), km: typed.km!, mode: typed.mode ?? 'kara' as Mode } : undefined)
+      let origin = cell(row, 'origin') || known?.origin || '', destination = cell(row, 'destination') || known?.destination || ''
+      if (code && !known && !origin) { const x = nocode.get(fold(code)); if (x) x.count++; else nocode.set(fold(code), { code, count: 1, site: home, inbound: hint === 'gelen' }); throw `Güzergâh ana veride yok: "${code}"` }
+      // Güzergâhı olmayan teslimatta yol, tesis ile karşı taraf arasıdır
+      if ((!origin || !destination) && home && other && hint) { const [a, b] = hint === 'gelen' ? [other, home] : [home, other]; origin ||= a; destination ||= b }
       if (!origin || !destination) throw 'Nereden ve nereye gittiği yazmıyor'
-      const text = cell(row, 'vehicle'), vehicleId = text ? m.vehicles[text] || guessVehicle(text, vehicles) : fixed.vehicle, v = vehicleId ? modes.get(vehicleId) : undefined
-      if (!v) { if (text) unknown.add(text); throw text ? `Araç tipi tanınmadı: "${text}"` : 'Araç tipi yok' }
-      const own = yes(fold(cell(row, 'own'))); if (own === null) throw `"Kendi aracımız" evet ya da hayır olmalı: "${cell(row, 'own')}"`
-      const who = cell(row, 'carrier'), carrierId = carrier(who); if (who && !carrierId) throw `Nakliyeci ana veride yok: "${who}"`
-      const ft = cell(row, 'fuelType'), fuel = number(row, 'fuel', 'Harcanan yakıt'), f = ft ? FUELS.find(x => x.guess.test(fold(ft))) : fuel ? FUELS[0] : undefined; if (ft && fuel && !f) throw `Yakıt türü tanınmadı: "${ft}"`
-      const carrierKg = number(row, 'carrierKg', 'Nakliyecinin değeri'), key = placeKey(origin, destination, v.mode), given = number(row, 'km', 'Mesafe'), km = given || (known && known.mode === v.mode ? known.km : null) || m.km[key] || index.km(origin, destination, v.mode)
+      const was = prev?.legs.find(l => fold(l.origin) === fold(origin) && fold(l.destination) === fold(destination)), car = cell(row, 'vehicle'), plain = opt.conn ? was?.vehicleId ?? fixed.vehicle : fixed.vehicle ?? was?.vehicleId
+      const general = known && vehicles.find(x => x.code === byMode[known.mode])?.id, vehicleId = car ? m.vehicles[car] || guessVehicle(car, vehicles) : plain && (!known || modes.get(plain)?.mode === known.mode) ? plain : general ?? plain, v = vehicleId ? modes.get(vehicleId) : undefined
+      if (!v) { if (car) unknown.add(car); throw car ? `Araç tipi tanınmadı: "${car}"` : 'Araç tipi yok' }
+      const own = cols.own ? yes(fold(cell(row, 'own'))) : !!was?.own; if (own === null) throw `"Kendi aracımız" evet ya da hayır olmalı: "${cell(row, 'own')}"`
+      const firm = cell(row, 'carrier'), carrierId = cols.carrier ? firm ? carrier(firm) ?? NEW + firm : undefined : was?.carrierId
+      const ft = cell(row, 'fuelType'), fuel = cols.fuel ? number(row, 'fuel', 'Harcanan yakıt') : was?.fuel, f = !cols.fuel ? FUELS.find(x => x.id === was?.fuelId) : ft ? FUELS.find(x => x.guess.test(fold(ft))) : fuel ? FUELS[0] : undefined; if (ft && fuel && !f) throw `Yakıt türü tanınmadı: "${ft}"`
+      const carrierKg = cols.carrierKg ? number(row, 'carrierKg', 'Nakliyecinin değeri') : was?.carrierKg, key = placeKey(origin, destination, v.mode), given = number(row, 'km', 'Mesafe'), km = given || (was && modes.get(was.vehicleId)?.mode === v.mode ? was.km : null) || (known && known.mode === v.mode ? known.km : null) || m.km[key] || index.km(origin, destination, v.mode)
       if (!km && !fuel && !carrierKg) { const x = missing.get(key); if (x) x.count++; else missing.set(key, { key, origin, destination, mode: v.mode, count: 1 }) }
-      const id = [key, v.id, carrierId, own].join('|'), was = legs.get(id)
-      if (was) { was.tons += tons; if (fuel) was.leg.fuel = (was.leg.fuel ?? 0) + fuel; if (carrierKg) was.leg.carrierKg = (was.leg.carrierKg ?? 0) + carrierKg; continue }
-      legs.set(id, { tons, mode: v.mode, leg: slim({ id: old?.legs[legs.size]?.id ?? '', origin, destination, km, vehicleId: v.id, carrierId, own: own || undefined, fuelId: fuel ? f!.id : undefined, fuel: fuel || undefined, carrierKg: carrierKg || undefined, carrierFull: carrierKg && old?.legs[legs.size]?.carrierFull || undefined }) as DraftLeg })
+      const id = [key, v.id, carrierId, own].join('|'), at = legs.get(id)
+      if (at) { if (!echoed(row, 'weight')) at.tons += tons; if (cols.fuel && fuel && !echoed(row, 'fuel')) at.leg.fuel = (at.leg.fuel ?? 0) + fuel; if (cols.carrierKg && carrierKg && !echoed(row, 'carrierKg')) at.leg.carrierKg = (at.leg.carrierKg ?? 0) + carrierKg; continue }
+      if (legs.size && (fuel && echoed(row, 'fuel') || carrierKg && echoed(row, 'carrierKg'))) throw 'Yakıt ya da nakliyecinin değeri sevkiyatın tamamı için gelmiş, ayaklara bölünemiyor'
+      legs.set(id, { tons, leg: slim({ id: was?.id ?? prev?.legs[legs.size]?.id ?? '', origin, destination, km, vehicleId: v.id, carrierId, own: own || undefined, fuelId: fuel ? f!.id : undefined, fuel: fuel || undefined, carrierKg: carrierKg || undefined, carrierFull: carrierKg && (was ?? prev?.legs[legs.size])?.carrierFull || undefined, code: code || undefined }) as DraftLeg })
     }
-    const all = [...legs.values()], tons = +all[0].tons.toPrecision(12); if (all.some(l => Math.abs(l.tons / tons - 1) > 1e-6)) throw 'Ayakların ağırlığı birbirinden farklı'
+    const all = [...legs.values()]; if (!all.length) throw 'Ağırlık boş'
+    // Aynı kimlik iki ayağa düşmesin
+    const ids = new Set<string>(); for (const { leg } of all) if (leg.id && ids.has(leg.id)) leg.id = ''; else ids.add(leg.id)
+    const tons = +all[0].tons.toPrecision(12); if (all.some(l => Math.abs(l.tons / tons - 1) > 1e-6)) throw 'Ayakların ağırlığı birbirinden farklı'
     if (all.some(l => !l.leg.km && !l.leg.fuel && !l.leg.carrierKg)) throw 'Mesafe bilinmiyor'
+    if (things.size > 1 && legs.size === 1 && weights.length > 1 && weights.every(w => w === weights[0]) && !list.some(x => echoed(x.row, 'weight'))) flat++
     const date = parseDay(cols.date ? first[cols.date] : null); if (!date) throw `Tarih okunamadı: "${cell(first, 'date')}"`
-    const text = cell(first, 'party'), partnerId = partner(text), from = ours(all[0].leg.origin), to = ours(all.at(-1)!.leg.destination), word = cell(first, 'direction')
-    const dir = word ? direction(fold(word)) : fixed.direction ?? (from && to && !text ? 'tesisler' : to && (partnerId || !from) ? 'gelen' : from ? 'giden' : null); if (!dir) throw word ? `Yön tanınmadı: "${word}"` : 'Yön anlaşılamadı, sütununu ya da değerini seçin'
-    const where = cell(first, 'site'), siteId = where ? site(where) : fixed.site || (dir === 'gelen' ? to : from) || (s.sites.length === 1 ? s.sites[0].id : undefined); if (!siteId) throw where ? `Tesis ana veride yok: "${where}"` : 'Tesis anlaşılamadı, sütununu ya da değerini seçin'
-    const p = cell(first, 'payer'), pays = p ? payer(fold(p)) : 'biz'; if (dir === 'giden' && !pays) throw `Navlunu ödeyen tanınmadı: "${p}"`
-    const thing = things.size === 1 ? [...things][0] : '', supplier = dir !== 'giden' && partnerId
-    return slim({ id: old?.id ?? '', no, date, direction: dir, siteId, partnerId: supplier || undefined, party: supplier ? undefined : text, materialId: material(thing), productId: material(thing) ? undefined : product(thing), tons, payer: dir === 'giden' && pays === 'musteri' ? 'musteri' as const : undefined, note: cell(first, 'note'), source, legs: all.map(l => l.leg) })
+    const from = ours(all[0].leg.origin), to = ours(all.at(-1)!.leg.destination)
+    const dir = hint ?? (from && to && !text ? 'tesisler' : to && (partnerId || !from) ? 'gelen' : from ? 'giden' : null); if (!dir) throw 'Yön anlaşılamadı, sütununu ya da değerini seçin'
+    const siteId = where ? site(where) : fixed.site || (dir === 'gelen' ? to : from) || (s.sites.length === 1 ? s.sites[0].id : undefined); if (!siteId) throw 'Tesis anlaşılamadı, sütununu ya da değerini seçin'
+    const p = cell(first, 'payer'), pays = cols.payer ? p ? payer(fold(p)) : 'biz' : prev?.payer ?? 'biz'; if (dir === 'giden' && !pays) throw `Navlunu ödeyen tanınmadı: "${p}"`
+    const thing = things.size === 1 ? [...things][0] : '', supplier = dir === 'giden' ? undefined : cols.party ? partnerId : prev?.partnerId
+    return slim({ id: old?.id ?? '', no, date, direction: dir, siteId, partnerId: supplier, party: supplier ? undefined : cols.party ? text : prev?.party, materialId: cols.item ? material(thing) : prev?.materialId, productId: cols.item ? material(thing) ? undefined : product(thing) : prev?.productId, tons, payer: dir === 'giden' && pays === 'musteri' ? 'musteri' as const : undefined, note: cols.note ? cell(first, 'note') : prev?.note, source, conn: opt.conn ?? old?.conn, legs: all.map(l => l.leg) })
   }
+  const far = (a: number, b: number) => a > 0 && Math.abs(b / a - 1) > .5, length = (d: Draft) => d.legs.reduce((a, l) => a + (l.km ?? 0), 0)
   for (const { no, list } of groups.values()) {
-    const at = list.map(x => x.at), old = have.get(fold(no))
-    try { const draft = read(no, list); items.push({ no, rows: at, draft, status: !old ? 'yeni' : canon(old, s) === canon(draft, s) ? 'ayni' : 'guncel' }) }
-    catch (e) { if (typeof e !== 'string') throw e; items.push({ no, rows: at, status: 'hata', message: e }) }
+    const at = list.map(x => x.at), old = have.get(fold(no)), foreign = !!opt.conn && !!old && old.conn !== opt.conn
+    if (foreign && !opt.take) { items.push({ no, rows: at, status: 'cakisma', draft: draftOf(s, old) }); continue }
+    try {
+      const draft = read(no, list), was = old && draftOf(s, old)
+      for (const l of draft.legs) if (l.carrierId?.startsWith(NEW)) fresh.add(l.carrierId.slice(NEW.length))
+      items.push({ no, rows: at, draft, status: !old ? 'yeni' : !foreign && canon(old, s) === canon(draft, s) ? 'ayni' : 'guncel', ...(was && (far(was.tons, draft.tons) || far(length(was), length(draft))) && { jump: true }) })
+    } catch (e) { if (typeof e !== 'string') throw e; items.push({ no, rows: at, status: 'hata', message: e }) }
   }
-  return { items, unknown: [...unknown], missing: [...missing.values()], repeated }
+  if (opt.conn && opt.span) for (const x of s.shipments) if (x.conn === opt.conn && x.date >= opt.span[0] && x.date <= opt.span[1] && !groups.has(fold(x.no))) items.push({ no: x.no, rows: [], status: 'silinecek', draft: draftOf(s, x) })
+  return { items, unknown: [...unknown], missing: [...missing.values()], codes: [...nocode.values()], carriers: [...fresh], repeated, flat }
 }
-export const applyShipments = (s: AppState, plan: ShipPlan, uid: () => string) => settle(s, plan.items.filter(x => x.status === 'yeni' || x.status === 'guncel').map(x => x.draft!), uid)
+/** keep: kaynakta artık olmayan sevkiyatlar silinmez, bağlantıdan ayrılıp elle girilmiş gibi kalır */
+export function applyShipments(s: AppState, plan: ShipPlan, uid: () => string, keep = false): AppState {
+  const gone = new Set(plan.items.filter(x => x.status === 'silinecek').map(x => x.draft!.id)), made = new Map(plan.carriers.map((t): [string, Carrier] => [t, { id: uid(), code: t, name: t, country: '' }]))
+  const base = { ...s, carriers: made.size ? [...s.carriers, ...made.values()] : s.carriers, shipments: !gone.size ? s.shipments : keep ? s.shipments.map(x => gone.has(x.id) ? slim({ ...x, conn: undefined }) : x) : s.shipments.filter(x => !gone.has(x.id)) }
+  return settle(base, plan.items.filter(x => x.status === 'yeni' || x.status === 'guncel').map(({ draft: d }) => ({ ...d!, legs: d!.legs.map(l => l.carrierId?.startsWith(NEW) ? { ...l, carrierId: made.get(l.carrierId.slice(NEW.length))!.id } : l) })), uid)
+}
 
 /** Excel çıktısı. İlk sütunlar içeri alınan dosyayla aynıdır, düzeltilip geri yüklenebilir. */
 export function shipmentSheets(s: AppState, factors: Map<string, Factor>, list: Shipment[]) {

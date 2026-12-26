@@ -135,6 +135,8 @@ export interface Shipment {
   payer?: 'musteri'
   source: DataSource
   note?: string
+  /** Getiren bağlantı. Yalnızca o bağlantı günceller */
+  conn?: string
   legs: Leg[]
 }
 
@@ -289,6 +291,10 @@ export interface Schedule {
   /** Veri Supabase'deyken yalnızca takvimi kuran bilgisayar çeker; aynı kayıt iki kez eklenmesin */
   pc?: string
 }
+export type ShipField = 'no' | 'date' | 'direction' | 'site' | 'toSite' | 'party' | 'item' | 'weight' | 'unit' | 'origin' | 'destination' | 'route' | 'vehicle' | 'km' | 'carrier' | 'own' | 'payer' | 'fuelType' | 'fuel' | 'carrierKg' | 'note'
+/** Güzergâh kodunun nereden nereye gittiği; ana veride yoksa eşleme ekranında girilir */
+export interface RouteInfo { origin?: string; destination?: string; km?: number; mode?: Mode }
+export interface ShipMap { cols: Partial<Record<ShipField, string>>; fixed: { direction?: Direction; site?: string; unit?: string; vehicle?: string }; vehicles: Record<string, string>; km: Record<string, number>; routes?: Record<string, RouteInfo> }
 export type RunLevel = 'ok' | 'bekliyor' | 'hata'
 export interface Connection {
   id: string; name: string
@@ -309,6 +315,9 @@ export interface Connection {
   masterFixed?: Record<string, string>
   /** Yalnızca programda kayıtlı kodlar güncellensin */
   masterKnown?: boolean
+  /** Bağlantı sevkiyat getirir */
+  ships?: true
+  shipMap?: ShipMap
   lastRun?: string
   lastStatus?: string
   lastLevel?: RunLevel

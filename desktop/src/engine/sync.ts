@@ -43,7 +43,8 @@ export const hasToken = (c: Connection) => [c.url, c.params, c.queryTemplate].so
 
 /** Bağlantının çağıracağı adres. SAP MII sorgu şablonu Illuminator adresine çevrilir, {baslangic} ve {bitis} doldurulur. */
 export function buildUrl(c: Connection, now = new Date()): string {
-  const w = pullWindow(c.schedule ?? DEFAULT_SCHEDULE, now)
+  // Teslimat tek tek kesinleşir, ayın bitmesi beklenmez. İlk çekmede bir yıl gelir.
+  const sch = c.schedule ?? DEFAULT_SCHEDULE, w = pullWindow(c.ships ? { months: c.shipMap ? sch.months : Math.max(12, sch.months), current: true } : sch, now)
   const fill = (t: string, def: string) => t.replace(TOKEN, (_, k: string, f?: string) => formatDate(k === 'baslangic' ? w.start : w.end, f ?? def))
   if (c.type !== 'mii') {
     const url = fill(c.url, 'yyyy-MM-ddTHH:mm:ss')

@@ -1,5 +1,7 @@
 import { parsePayload, rowsFromJson, type RawRow } from './engine/importer'
 import { applyMaster, decideMaster, describeMaster, flatten, writes } from './engine/master'
+import { applyShipments } from './engine/tasima'
+import { decideShipments, describeShipments, explode, shipWrites } from './engine/tasimaCekme'
 import { applySync, buildUrl, changes, decideAuto, describe, isDue } from './engine/sync'
 import type { Connection, RunLevel } from './engine/types'
 import { sync } from './esitleme'
@@ -42,7 +44,7 @@ async function follow(c: Connection, first: string, text: string): Promise<strin
   return JSON.stringify(all)
 }
 /** Bağlantının satırları; ana veride iç içe alanlar düz sütuna iner. */
-export const rowsOf = (c: Connection, text: string): RawRow[] => { const rows = parsePayload(text, c.rowPath); return c.master ? rows.map(r => flatten(r)) : rows }
+export const rowsOf = (c: Connection, text: string): RawRow[] => { const rows = parsePayload(text, c.rowPath); return c.ships ? explode(rows) : c.master ? rows.map(r => flatten(r)) : rows }
 
 /** Kayıt gelmediyse nedenini söyler: yanlış kayıt yolu en sık karşılaşılan durumdur. */
 export const noRows = (c: Connection, text: string) => c.rowPath?.trim() && parsePayload(text).length
@@ -79,13 +81,22 @@ async function runAuto(c: Connection) {
     if (!now?.schedule) return
     const rows = rowsOf(now, text)
     if (!rows.length) throw new Error(noRows(now, text))
-    const factors = factorMap(s), d = now.master ? decideMaster(s, now, rows, factors) : decideAuto(s, now, rows, factors, new Date())
+    const factors = factorMap(s), d = now.ships ? decideShipments(s, now, rows, new Date()) : now.master ? decideMaster(s, now, rows, factors) : decideAuto(s, now, rows, factors, new Date())
     retry.delete(c.id)
     const done = { lastAuto: new Date().toISOString() }
     if ('hold' in d) {
       await native!.inboxPut(c.id, text, d.hold)
       mark(c.id, true, 'bekliyor', d.hold, done)
       alarm(`${now.name}: ${d.hold}. Sistem bağlantılarından inceleyin.`)
+      return
+    }
+    if ('ships' in d) {
+      const n = shipWrites(d.ships), said = describeShipments(d.ships)
+      if (n) update(x => applyShipments(x, d.ships, uid), undefined, auto(now))
+      if (d.wait) await native!.inboxPut(c.id, text, d.wait)
+      mark(c.id, true, d.wait ? 'bekliyor' : 'ok', d.wait ? `${said}. ${d.wait}` : said, done)
+      if (d.wait) alarm(`${now.name}: ${d.wait}. Sistem bağlantılarından tamamlayın.`)
+      else if (n) toast(`${now.name}: ${said}`)
       return
     }
     if ('plan' in d) {

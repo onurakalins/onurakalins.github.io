@@ -21,7 +21,7 @@ const fresh = (s: AppState): Draft => { const site = s.sites[0]; return { id: ''
 
 export function Shipments({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), year = s.company.year, [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
-  const [q, setQ] = useState(''), [dir, setDir] = useState(''), [site, setSite] = useState(''), [level, setLevel] = useState(''), [page, setPage] = useState(0), [iso, setIso] = useState(remembered), [ask, setAsk] = useState(false)
+  const [q, setQ] = useState(''), [dir, setDir] = useState(''), [site, setSite] = useState(''), [level, setLevel] = useState(''), [page, setPage] = useState(0), [iso, setIso] = useState(remembered), linked = s.connections.some(c => c.ships), [ask, setAsk] = useState(false)
   const [edit, setEdit] = useState<Draft | null>(() => { const x = s.shipments.find(x => x.id === id); return x ? draftOf(s, x) : id === 'yeni' && s.sites.length ? fresh(s) : null })
   const all = useMemo(() => { const calc = freightCalculator(s, factors); return s.shipments.filter(x => x.date.startsWith(String(year))).map(x => ({ x, r: calc(x) })).sort((a, b) => b.x.date.localeCompare(a.x.date) || b.x.no.localeCompare(a.x.no, 'tr')) }, [s, factors, year])
   const names = useMemo(() => new Map([...s.partners, ...s.carriers, ...s.materials, ...s.products, ...s.sites].map(x => [x.id, x.name])), [s.partners, s.carriers, s.materials, s.products, s.sites])
@@ -39,10 +39,11 @@ export function Shipments({ id }: { id?: string }) {
   if (file) return <ShipmentImport key={file.name} file={file} onClose={() => setFile(null)} />
 
   return <Page wide db={['sevkiyatlar', 'sevkiyat_ayaklari', 'guzergahlar', 'arac_tipleri', 'nakliyeciler']} title="Sevkiyatlar" sub={`${year} yılı, ${nf(rows.length)} sevkiyat, ${exact(sum(r => r.tkm))} t.km`} actions={<>
+    <Button onClick={() => go('baglanti', linked ? undefined : 'yeni:sevkiyat')}>SAP'den çek</Button>
     <Button disabled={!rows.length} onClick={() => run(exportSheets(`sevkiyatlar-${year}.xlsx`, shipmentSheets(s, factors, rows.map(o => o.x))))}>Excel'e aktar</Button>{upload}
     <Button kind="primary" icon={<Plus size={16} />} disabled={!s.sites.length} onClick={() => setEdit(fresh(s))}>Sevkiyat ekle</Button></>}>
     {!all.length ? <Panel><Empty title={s.sites.length ? `${year} için sevkiyat yok` : 'Önce bir tesis ekleyin'} action={s.sites.length ? <div className="actions"><Button onClick={sample}>Örnek dosyayı indir</Button><Button kind="primary" onClick={() => setEdit(fresh(s))}>İlk sevkiyatı ekle</Button></div> : <Button kind="primary" onClick={() => go('anaveri', 'tesis')}>Tesis ekle</Button>}>
-      {s.sites.length ? "Gelen hammadde, müşteriye giden ürün ve tesisler arası taşımalar burada durur. Tek tek ekleyin ya da Excel'den alın; kapsamını ve emisyonunu program bulur." : 'Sevkiyatlar bir tesise bağlanır.'}</Empty></Panel> : <>
+      {s.sites.length ? "Gelen hammadde, müşteriye giden ürün ve tesisler arası taşımalar burada durur. SAP'den çekin, Excel'den alın ya da tek tek ekleyin; kapsamını ve emisyonunu program bulur." : 'Sevkiyatlar bir tesise bağlanır.'}</Empty></Panel> : <>
       <div className="stats">
         <Stat label="Toplama giren" value={t(sum(r => r.kg))} note={iso ? `yakıt üretimiyle ${partial ? 'hesaplanamadı' : t(rows.reduce((a, o) => a + o.r.legs.reduce((b, l) => b + (l.leg.own ? 0 : l.full ?? 0), 0), 0))}` : 'Kapsam 3'} />
         <Stat label="4. Yukarı akış taşıma" value={t(sum(r => r.category === 4 ? r.kg : 0))} note="gelen, tesisler arası, navlunu sizde" />
@@ -91,6 +92,7 @@ function ShipmentForm({ value, onClose, iso }: { value: Draft; onClose: () => vo
   const withKm = (l: DraftLeg, was: DraftLeg): DraftLeg => { const known = index.km(l.origin, l.destination, mode(l.vehicleId)); return known ? { ...l, km: known } : was.km && was.km === index.km(was.origin, was.destination, mode(was.vehicleId)) ? { ...l, km: null } : l }
   const leg = (i: number, p: Partial<DraftLeg>) => setD(o => ({ ...o, legs: o.legs.map((l, k) => { if (k !== i) return l; const x = { ...l, ...p }; return 'origin' in p || 'destination' in p || 'vehicleId' in p ? withKm(x, l) : x }) }))
   const err = draftProblem(d, s), result = useMemo(() => { const next = settle({ ...s, shipments: [] }, [d], uid); return freightCalculator(next, factors)(next.shipments[0]) }, [s, d, factors]), own = result.legs.every(l => l.leg.own)
+  const from = d.conn ? s.connections.find(c => c.id === d.conn) : undefined
   const save = () => { update(x => settle(x, [{ ...d, no: d.no.trim(), party: d.partnerId ? undefined : d.party?.trim() }], uid)); onClose() }
   const item = d.materialId ? `m:${d.materialId}` : d.productId ? `u:${d.productId}` : ''
   const known = [...new Set([...s.sites.map(x => x.name), ...s.routes.flatMap(r => [r.origin, r.destination])])]
@@ -126,6 +128,7 @@ function ShipmentForm({ value, onClose, iso }: { value: Draft; onClose: () => vo
         </div></details></fieldset> })}
       <div><Button icon={<Plus size={15} />} onClick={() => setD(o => ({ ...o, legs: o.direction === 'gelen' && o.legs.length ? [...o.legs.slice(0, -1), { ...o.legs.at(-1)!, destination: '', km: null }, blankLeg('', o.legs.at(-1)!.destination)] : [...o.legs, blankLeg(o.legs.at(-1)?.destination)] }))}>Ayak ekle</Button> <small className="muted">Kamyon, gemi, kamyon gibi araç değişen yollar için</small></div>
       <Text label="Not" value={d.note ?? ''} onChange={note => set({ note })} />
+      {from && <p className="muted">{from.name} bağlantısından geldi. SAP'den gelen alanlar sonraki çekmede SAP'deki değere döner; bağlantıda eşlenmeyen alanlara yazdıklarınız kalır.</p>}
       <p className="calc">{own ? <>Kendi aracınız: <b>{t(result.ownKg)} t CO₂e</b>, Kapsam 1<small>Yakıtı Faaliyet verilerindeki araç yakıtı kaydında sayılır. Burada bilgi olarak durur, toplama yeniden eklenmez.</small></>
         : <><b>{t(result.kg)} t CO₂e</b>, Kapsam 3, {result.category}. {S3_CATEGORIES[result.category]}{iso && <>. Yakıt üretimiyle {t(result.full)} t CO₂e</>}<small>{d.direction === 'giden' ? d.payer ? 'Navlunu müşteri ödediği için aşağı akış sayılır.' : 'Navlunu siz ödediğiniz için yukarı akış sayılır.' : `${REASON[d.direction]} yukarı akış sayılır.`}{!!result.ownKg && ` Kendi aracınızın ${t(result.ownKg)} t CO₂e'si Kapsam 1'de sayılır.`}</small></>}</p>
     </div></Modal>
