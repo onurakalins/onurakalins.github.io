@@ -12,6 +12,7 @@ import { choose, exact, go, nf, num, run, uid, update, useApp, useFactors } from
 import { Button, Empty, LongTable, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
 import { useFactorOptions } from './Activities'
 import { NameMeters } from './Readings'
+import { RoutesMap } from './RoutesMap'
 
 const unitOptions = UNITS.map(x => ({ value: x, label: x }))
 
@@ -30,6 +31,7 @@ export function Master({ id }: { id?: string }) {
     <Segmented label="Ana veri türü" value={kind} onChange={k => { setQ(''); go(freight ? 'tasimaveri' : 'anaveri', k) }} options={(freight ? FREIGHT_KINDS : KINDS.filter(k => !isFreight(k))).map(k => ({ value: k, label: `${MASTER[k].title} ${nf(records(s, k).length)}` }))} />
     {!!stray.length && <Panel title={`${nf(stray.length)} sayaç ana veride yok`} sub="Okumalarda ya da enerji akışlarında geçiyor." actions={<>{sure.length < stray.length && <Button kind="primary" onClick={() => setNaming(true)}>Önerilen adlarla ekle</Button>}{!!sure.length && <Button onClick={() => update(x => sure.reduce((a, r) => saveRecord(a, 'sayac', strip(r)), x), `${nf(sure.length)} sayaç eklendi`)}>{sure.length === stray.length ? 'Hepsini ekle' : `Akıştaki ${nf(sure.length)} sayacı ekle`}</Button>}</>}>
       <div className="actions">{stray.slice(0, 30).map(r => <Button key={String(r.tag)} icon={<Plus size={14} />} onClick={() => setEdit({ ...r, sure: undefined })}>{String(r.tag)}</Button>)}</div></Panel>}
+    {kind === 'guzergah' && !!all.length && <RoutesMap onEdit={id => setEdit(all.find(r => r.id === id) ?? null)} />}
     <Panel title={d.title} sub={d.sub} actions={<>
       {all.length > 8 && <input aria-label={`${d.title} içinde ara`} placeholder="Ara" value={q} onChange={e => setQ(e.target.value)} />}
       <Button onClick={() => go('baglanti', `yeni:${kind}`)}>SAP'den çek</Button>

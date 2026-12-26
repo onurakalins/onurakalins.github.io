@@ -181,8 +181,10 @@ export function problem(s: AppState, k: MasterKind, r: Rec): string | null {
 }
 
 /** Kaydeder ve adı, birimi değişen kaydı kullanan akış adımlarını günceller. */
+/** Yer adı değişen güzergâhta haritada seçilmiş eski konum kalmaz */
+const settled = (k: MasterKind, r: Rec, old?: Rec): Rec => { if (k !== 'guzergah' || !old) return r; const x = { ...r }; if (old.origin !== r.origin) delete x.originAt; if (old.destination !== r.destination) delete x.destinationAt; return x }
 export function saveRecord(s: AppState, k: MasterKind, given: Rec): AppState {
-  const r = { ...given, ...MASTER[k].auto?.(given) }, list = MASTER[k].list, old = records(s, k).find(x => x.id === r.id)
+  const list = MASTER[k].list, old = records(s, k).find(x => x.id === given.id), r = settled(k, { ...given, ...MASTER[k].auto?.(given) }, old)
   const next = { ...s, [list]: store(k, old ? records(s, k).map(x => x.id === r.id ? r : x) : [...records(s, k), r]) } as AppState
   if (k !== 'sayac' && k !== 'ekipman') return next
   const hit = (n: AppState['flows'][0]['nodes'][0]) => k === 'sayac' ? n.kind === 'sayac' && n.tag === r.tag : n.assetId === r.id
@@ -316,7 +318,7 @@ export function applyMaster(s: AppState, k: MasterKind, plan: MasterRow[], uid: 
   // Ekipman ve sayaç değişikliği akışlara da yansır
   if (k === 'sayac' || k === 'ekipman') return w.reduce((a, p) => saveRecord(a, k, { ...p.rec!, id: p.rec!.id || uid() }), s)
   const upd = new Map(w.filter(p => p.rec!.id).map(p => [p.rec!.id, p.rec!]))
-  return { ...s, [MASTER[k].list]: store(k, [...records(s, k).map(r => upd.get(r.id) ?? r), ...w.filter(p => !p.rec!.id).map(p => ({ ...p.rec!, id: uid() }))]) } as AppState
+  return { ...s, [MASTER[k].list]: store(k, [...records(s, k).map(r => { const u = upd.get(r.id); return u ? settled(k, u, r) : r }), ...w.filter(p => !p.rec!.id).map(p => ({ ...p.rec!, id: uid() }))]) } as AppState
 }
 
 /* ---------- SAP'den otomatik çekme ---------- */

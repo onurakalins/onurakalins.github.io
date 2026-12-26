@@ -85,7 +85,7 @@ export function toTables(s: AppState, factors: Map<string, Factor>): Tables {
       besikten_kapiya_kg: n(x.gate), besikten_mezara_kg: n(x.grave), tedarikci_verisi_yuzde: x.real == null ? null : n(x.real * 100) } })),
     arac_tipleri: vehiclesOf(s).map(x => ({ id: x.id, kod: text(x.code), ad: text(x.name), tasima_yolu: MODES[x.mode], yakma_kg_co2e_tkm: m(x.burn), uretim_kg_co2e_tkm: m(x.upstream), kaynak: text(x.source), kutuphane: yes(libraryVehicle(x.id) === x) })),
     nakliyeciler: s.carriers.map(x => ({ id: x.id, kod: text(x.code), ad: text(x.name), ulke: text(x.country), iletisim: text(x.contact) })),
-    guzergahlar: s.routes.map(x => ({ id: x.id, kod: text(x.code), nereden: text(x.origin), nereye: text(x.destination), tasima_yolu: MODES[x.mode], mesafe_km: m(x.km) })),
+    guzergahlar: s.routes.map(x => ({ id: x.id, kod: text(x.code), nereden: text(x.origin), nereye: text(x.destination), tasima_yolu: MODES[x.mode], mesafe_km: m(x.km), nereden_boylam: m(x.originAt?.[0]), nereden_enlem: m(x.originAt?.[1]), nereye_boylam: m(x.destinationAt?.[0]), nereye_enlem: m(x.destinationAt?.[1]) })),
     sevkiyatlar: s.shipments.map(x => { const r = sent.get(x.id)!; return { id: x.id, sevkiyat_no: text(x.no), tarih: x.date, ...when(x.date.slice(0, 7)), yon: DIRECTIONS[x.direction], tesis_id: site(x.siteId), tedarikci_id: partner(x.partnerId), karsi_taraf: text(x.party), malzeme_id: material(x.materialId), urun_id: product(x.productId), agirlik_t: m(x.tons), navlunu_odeyen: x.direction !== 'giden' ? null : x.payer ? 'Müşteri' : 'Biz',
       ton_km: n(r.tkm), kg_co2e: n(r.kg), kg_co2e_uretim_dahil: n(r.full), veri_kaynagi: SOURCE[x.source], aciklama: text(x.note), baglanti_id: text(x.conn) } }),
     sevkiyat_ayaklari: s.shipments.flatMap(x => { const r = sent.get(x.id)!; return r.legs.map((l, i) => ({ id: `${x.id}|${l.leg.id}`, sira: i + 1, sevkiyat_id: x.id, guzergah_id: route(l.leg.routeId), arac_tipi_id: vehicle(l.leg.vehicleId), nakliyeci_id: carrier(l.leg.carrierId), kendi_aracimiz: yes(l.leg.own), gercek_mesafe_km: m(l.leg.km), yakit_id: factor(l.leg.fuelId), yakit_miktari: m(l.leg.fuel), nakliyeci_kg_co2e: m(l.leg.carrierKg), nakliyeci_uretim_dahil: yes(l.leg.carrierFull),
@@ -154,6 +154,8 @@ export const countChanges = (ch: Changes) => Object.values(ch).reduce((a, c) => 
 /* ---------- Tablolardan programa ---------- */
 const str = (v: Cell | undefined) => v == null ? '' : String(v)
 const opt = (v: Cell | undefined) => v == null || v === '' ? undefined : String(v)
+/** Boylam ve enlemin ikisi de doluysa haritadaki konum */
+const point = <K extends string>(k: K, x: Cell | undefined, y: Cell | undefined) => x == null || y == null || x === '' || y === '' ? {} : { [k]: [num(x), num(y)] } as Record<K, [number, number]>
 const num = (v: Cell | undefined, or = 0) => { const x = v == null || v === '' ? NaN : Number(v); return Number.isFinite(x) ? x : or }
 const maybe = (v: Cell | undefined) => { const x = v == null || v === '' ? NaN : Number(v); return Number.isFinite(x) ? x : null }
 const obj = (v: Cell | undefined): Line => v && typeof v === 'object' && !Array.isArray(v) ? v as Line : {}
@@ -253,7 +255,7 @@ export function fromTables(t: Partial<Tables>, cur: AppState | null, curTables: 
     readings: flat('sayac_okumalari', e.readings, r => { const tag = opt(r.etiket) ?? opt(rows('sayaclar').find(x => x.id === r.sayac_id)?.etiket); return tag && PERIOD.test(str(r.donem)) ? slim({ id: r.id as string, tag, period: str(r.donem), value: num(r.deger), source: back(SOURCE, r.veri_kaynagi, 'elle'), batchId: opt(r.aktarim_id), conn: opt(r.baglanti_id), partial: r.gecici === true || undefined }) : null }, 'donem'),
     vehicles, shipments: each(shipments, fullShipment, e.shipments),
     carriers: flat('nakliyeciler', e.carriers, r => slim({ id: r.id as string, code: str(r.kod), name: str(r.ad), country: str(r.ulke), contact: opt(r.iletisim) })),
-    routes: flat('guzergahlar', e.routes, r => ({ id: r.id as string, code: str(r.kod), name: `${str(r.nereden)} → ${str(r.nereye)}`, origin: str(r.nereden), destination: str(r.nereye), mode: back(MODES, r.tasima_yolu, 'kara'), km: num(r.mesafe_km) })),
+    routes: flat('guzergahlar', e.routes, r => ({ id: r.id as string, code: str(r.kod), name: `${str(r.nereden)} → ${str(r.nereye)}`, origin: str(r.nereden), destination: str(r.nereye), mode: back(MODES, r.tasima_yolu, 'kara'), km: num(r.mesafe_km), ...point('originAt', r.nereden_boylam, r.nereden_enlem), ...point('destinationAt', r.nereye_boylam, r.nereye_enlem) })),
     flows: each(flows, fullFlow, e.flows), products: each(products, fullProduct, e.products),
     // Adreste gizli anahtar varsa tabloda gizlenir; bu bilgisayardaki tam adres korunur
     connections: flat<Connection>('baglantilar', e.connections, (r, was) => {

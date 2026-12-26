@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.30.0",
+    "date": "2026-12-26",
+    "items": [
+      "Güzergâhlar artık haritada. Çizginin rengi taşıma yolunu, kalınlığı o yılki emisyonu gösterir.",
+      "Yurt içi seçilince Türkiye 81 iliyle açılır, yurt dışı seçilince dünya haritası görünür. Harita internetsiz çalışır.",
+      "Yerler adından kendiliğinden bulunur. Bulunamayan ya da yanlış yerde duran bir yeri haritada basarak düzeltirsiniz.",
+      "Yazılan mesafe iki yerin kuş uçuşu arasından kısaysa program uyarır."
+    ]
+  },
+  {
     "version": "0.29.0",
     "date": "2026-12-26",
     "items": [

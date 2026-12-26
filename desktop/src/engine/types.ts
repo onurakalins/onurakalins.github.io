@@ -102,7 +102,7 @@ export interface Vehicle {
   source: string
 }
 export interface Carrier { id: string; code: string; name: string; country: string; contact?: string }
-export interface Route { id: string; code: string; name: string; origin: string; destination: string; mode: Mode; km: number }
+export interface Route { id: string; code: string; name: string; origin: string; destination: string; mode: Mode; km: number; /** Haritada elle düzeltilen konum, [boylam, enlem]. Boşsa yer adından bulunur */ originAt?: [number, number]; destinationAt?: [number, number] }
 /** Sevkiyatın bir ayağı. Emisyon sırasıyla harcanan yakıttan, nakliyecinin değerinden, araç tipinin ortalamasından bulunur. */
 export interface Leg {
   id: string; routeId: string; vehicleId: string

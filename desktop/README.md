@@ -138,6 +138,14 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 - Kendi araçlar toplamda yoktur; kutu işaretlenirse yalnızca dökümlere girer.
 - Güzergâh, nakliyeci ve araç tipleri ana veridir ama menüde Taşıma bölümünde durur (`FREIGHT_KINDS`).
 
+### Güzergâh haritası
+
+- `src/engine/harita.ts` güzergâhın iki ucunu yer adından bulur (`findPlace`), çizgiyi hazırlar (`routeMap`). Ekran: `src/ui/pages/RoutesMap.tsx`, harita: `src/ui/charts/WorldMap.tsx`. Dışarıya istek gitmez.
+- Elle düzeltilen konum `Route.originAt` ve `destinationAt` alanlarında, Supabase'de `guzergahlar` tablosunun `nereden_boylam`, `nereden_enlem`, `nereye_boylam`, `nereye_enlem` sütunlarında durur. Boşsa konum addan bulunur.
+- Harita emisyon hesabını değiştirmez. Kara, demir ve hava yolu iki yeri birleştirir; deniz hattı çeyrek derecelik deniz ızgarasında en kısa yoldur (`seaPath`), denizcilikte kullanılmaz.
+
+**Harita verisi.** `src/data/harita.json` ve `src/data/yerler.json` dosyalarını `node tools/harita.mjs <klasör>` üretir. Kaynaklar: Natural Earth 1:10m (kamu malı, ülke sınırları Türkiye'nin görüşüne göre olan `ne_10m_admin_0_countries_tur`) ve GeoNames (CC BY 4.0, npm `all-the-cities` ile `cities.json`). Klasörde `dunya.topo.json` (mapshaper ile `ulke` ve `il` katmanları, Web Mercator, sadeleştirilmiş), `yer.json`, `liman.json`, `admin1.json` ve `all-the-cities/` bulunur.
+
 ### SAP'den sevkiyat
 
 - Bağlantıda "Ne gelecek?" alanı Sevkiyatlar olur (`Connection.ships`). Program S/4HANA'nın standart servis adresini yazar: `API_OUTBOUND_DELIVERY_SRV/A_OutbDeliveryHeader` ve `API_INBOUND_DELIVERY_SRV/A_InbDeliveryHeader`. Yalnızca mal hareketi yapılmış teslimatlar istenir. Alan adları SAP'nin yayımladığı SDK paketinden alındı, gerçek bir S/4HANA'da denenmedi. Transportation Management ve ECC için hazır adres yoktur, kuruluşun OData ya da MII sorgusu yazılır.

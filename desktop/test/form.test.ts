@@ -93,8 +93,8 @@ describe("tedarikçi API'si", () => {
     expect(checkDraft(state(), factors, r.drafts[0], '2026-12').co2e).toBeCloseTo(2100)
   })
   it('sunucuda okunabilir veri ve anahtar durmaz', async () => {
-    const { p, key } = await opened(); await api(key, { items: [val] }); const dump = JSON.stringify([await q('select * from yaprak.api_anahtarlari'), await q('select * from yaprak.api_gonderimleri')])
-    for (const x of ['Rulo', 'Demo', '100200', 'R-1', key.slice(7)]) { expect(dump).not.toContain(x) } expect(JSON.stringify(p.file())).not.toContain(key.slice(7)); expect(dump).not.toContain(apiParts(key.slice(7)).key.toString('base64url'))
+    const { p, key } = await opened(); await api(key, { items: [{ ...val, documentNo: 'BELGE-NO-4711' }] }); const dump = JSON.stringify([await q('select * from yaprak.api_anahtarlari'), await q('select * from yaprak.api_gonderimleri')])
+    for (const x of ['Rulo', 'Demo', '100200', 'BELGE-NO-4711', key.slice(7)]) { expect(dump).not.toContain(x) } expect(JSON.stringify(p.file())).not.toContain(key.slice(7)); expect(dump).not.toContain(apiParts(key.slice(7)).key.toString('base64url'))
   })
   it('hatalı veri alan alan söylenir ve hiçbir satır kaydedilmez', async () => {
     const { key } = await opened(), bad = async (it: unknown) => { const r = await api(key, { items: [val, it] }); expect(r.status).toBe(422); return r.problems.map((x: { path: string }) => x.path) }, v = { ...val, validFrom: '2025-01', validUntil: '2025-12' }
