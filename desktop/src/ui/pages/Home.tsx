@@ -4,7 +4,7 @@ import { computeRows, sumRows } from '../../engine/calc'
 import { needsYou } from '../../scheduler'
 import { computeCbam } from '../../engine/cbam'
 import { computeFlow } from '../../engine/flow'
-import { KINDS, records } from '../../engine/master'
+import { countRecords } from '../../engine/master'
 import { computePcf } from '../../engine/product'
 import { expiring, purchaseShare, sentState } from '../../engine/tedarikci'
 import { currentPeriod } from '../../engine/sync'
@@ -84,7 +84,7 @@ export function HomePage() {
       <Tile page="aktarim" title="Excel aktarımı" sub="Dosyayı yükleyin, sütunları eşleyin" value={nf(s.batches.length)} unit="aktarım" />
       <Tile page="tedarikci" title="Tedarikçi verisi" sub={news ? `${nf(news)} tedarikçi cevabı onayınızı bekliyor` : 'Form gönderin, dönen değerleri onaylayın'} value={d.buys.share == null ? nf(s.customFactors.filter(f => f.supplier).length) : pct(d.buys.share, 0)} unit={due ? `${d.buys.share == null ? 'onaylı değer' : 'gerçek veri'}, ${nf(due)} belgenin süresi doluyor` : d.buys.share == null ? 'onaylı değer' : 'satın almada gerçek veri'} />
       <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit={attention ? `bağlantı, ${attention} tanesi sizi bekliyor` : 'bağlantı'} />
-      <Tile page="anaveri" title="Ana veri kayıtları" sub="Tesis, ürün, malzeme, sayaç, ekipman, tedarikçi" value={nf(KINDS.reduce((a, k) => a + records(s, k).length, 0))} unit={bare ? `kayıt, ${bare} malzemenin faktörü eksik` : 'kayıt'} />
+      <Tile page="anaveri" title="Ana veri kayıtları" sub="Tesis, ürün, malzeme, sayaç, tedarikçi, güzergâh" value={nf(countRecords(s))} unit={bare ? `kayıt, ${bare} malzemenin faktörü eksik` : 'kayıt'} />
       <Tile page="faktor" title="Emisyon faktörleri" sub="IPCC, DEFRA ve kendi değerleriniz" value={nf(unverified)} unit="kullanılan faktör doğrulanmalı" />
     </div>
     <h2>Raporlama</h2>

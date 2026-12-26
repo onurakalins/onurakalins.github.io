@@ -387,7 +387,7 @@ export function checkDraft(s: AppState, factors: Map<string, Factor>, d: Draft, 
 }
 /** Gelen nakliye o yıl ayrıca giriliyor mu: faaliyet kaydı ya da malzemeyi kullanan üründe taşıma kalemi */
 const transportTwice = (s: AppState, factors: Map<string, Factor>, materialId: string, year: number) =>
-  s.activities.some(a => a.period.startsWith(String(year)) && factors.get(a.factorId)?.s3cat === 4) || s.products.some(p => p.lines.some(l => l.materialId === materialId) && p.lines.some(l => l.stage === 'tasima'))
+  s.activities.some(a => a.period.startsWith(String(year)) && factors.get(a.factorId)?.s3cat === 4) || s.shipments.some(x => x.direction === 'gelen' && x.materialId === materialId && x.date.startsWith(String(year))) || s.products.some(p => p.lines.some(l => l.materialId === materialId) && p.lines.some(l => l.stage === 'tasima'))
 
 /* ---------- Onay ---------- */
 const GROUP = 'Tedarikçi değerleri'

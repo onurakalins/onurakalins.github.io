@@ -1,25 +1,30 @@
 import { fold, parseNumber, detectDecimal, type RawRow } from './importer'
 import { convert, normUnit } from './units'
 import { rowLimitHit } from './sync'
-import type { AppState, Connection, Factor, MasterKind, Material, StageLine } from './types'
+import { libraryVehicle, MODES, vehiclesOf } from './tasima'
+import type { AppState, Connection, Factor, MasterKind, Material, StageLine, Vehicle } from './types'
 
 export type { MasterKind }
-export type ListKey = 'sites' | 'products' | 'materials' | 'meters' | 'assets' | 'partners'
+export type ListKey = 'sites' | 'products' | 'materials' | 'meters' | 'assets' | 'partners' | 'vehicles' | 'carriers' | 'routes'
 export type Rec = { id: string } & Record<string, unknown>
 export interface MasterField {
   key: string; label: string
-  type: 'metin' | 'sayi' | 'birim' | 'tesis' | 'faktor' | 'tedarikci' | 'tur'
+  type: 'metin' | 'sayi' | 'birim' | 'tesis' | 'faktor' | 'tedarikci' | 'tur' | 'yol'
   required?: boolean
   hint?: string
   suffix?: string
   /** Listede gösterilmez, yalnızca formda ve Excel'de */
   detail?: boolean
+  /** Boş bırakılabilen sayı */
+  nullable?: boolean
+  /** Emisyon faktörü gibi küçük sayılar beş haneyle gösterilir */
+  fine?: boolean
   /** Yalnızca aktarımda okunur, kayda yazılmaz */
   virtual?: boolean
   /** Sütun başlığı tahmini; SAP alan adları dahil */
   guess: string[]
 }
-export interface MasterDef { list: ListKey; title: string; one: string; sub: string; code: string; fields: MasterField[]; blank: Record<string, unknown> }
+export interface MasterDef { list: ListKey; title: string; one: string; sub: string; code: string; fields: MasterField[]; blank: Record<string, unknown>; /** Diğer alanlardan bulunanlar */ auto?: (r: Rec) => Partial<Rec> }
 
 export const ASSET_KINDS = { hat: 'Üretim adımı', altyapi: 'Altyapı' } as const
 
@@ -77,9 +82,42 @@ export const MASTER: Record<MasterKind, MasterDef> = {
       { key: 'country', label: 'Ülke', type: 'metin', guess: ['land1', 'country'] }, { key: 'contact', label: 'İletişim', type: 'metin', guess: ['smtp_addr', 'email', 'e-posta', 'contact'] },
     ],
   },
+  nakliyeci: {
+    list: 'carriers', title: 'Nakliyeciler', one: 'Nakliyeci', code: 'code', sub: 'Sevkiyatları taşıyan lojistik firmaları.',
+    blank: { code: '', name: '', country: '', contact: '' },
+    fields: [
+      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['tdlnr', 'carrier', 'nakliyeci', 'nakliyeci kodu', 'tasiyici'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['carriername', 'nakliyeci adi', 'tasiyici adi', 'name1', 'unvan'] },
+      { key: 'country', label: 'Ülke', type: 'metin', guess: ['land1', 'country'] }, { key: 'contact', label: 'İletişim', type: 'metin', guess: ['smtp_addr', 'email', 'e-posta', 'contact'] },
+    ],
+  },
+  guzergah: {
+    list: 'routes', title: 'Güzergâhlar', one: 'Güzergâh', code: 'code', sub: 'Mesafe bir kez girilir, aynı yolu kullanan sevkiyatlarda kendiliğinden gelir. Sevkiyatta yazdığınız yeni güzergâh da buraya eklenir.',
+    blank: { code: '', name: '', origin: '', destination: '', mode: 'kara', km: 0 }, auto: r => ({ name: `${String(r.origin ?? '').trim()} → ${String(r.destination ?? '').trim()}` }),
+    fields: [
+      { key: 'code', label: 'Güzergâh kodu', type: 'metin', required: true, guess: ['route', 'guzergah', 'guzergah no'] }, { key: 'origin', label: 'Nereden', type: 'metin', required: true, guess: ['cikis', 'cikis yeri', 'origin', 'departure', 'yukleme yeri'] }, { key: 'destination', label: 'Nereye', type: 'metin', required: true, guess: ['varis', 'varis yeri', 'destination', 'teslim yeri'] },
+      { key: 'mode', label: 'Taşıma yolu', type: 'yol', guess: ['vsart', 'transportmode', 'tasima turu', 'tasima sekli'] }, { key: 'km', label: 'Mesafe', type: 'sayi', suffix: 'km', required: true, guess: ['distz', 'distance', 'km', 'mesafe km'] },
+    ],
+  },
+  arac: {
+    list: 'vehicles', title: 'Araç tipleri', one: 'Araç tipi', code: 'code', sub: 'Bir ton yükü bir kilometre taşımanın emisyonu. Hazır tipler DEFRA 2026 değerleridir; kendi ölçtüğünüz değeri yazabilir, yeni tip ekleyebilirsiniz.',
+    blank: { code: '', name: '', mode: 'kara', burn: 0, upstream: null, source: '' },
+    // Hazır tipin değeri değiştirilince kaynağı DEFRA olarak kalmasın
+    auto: r => { const l = libraryVehicle(r.id); return l && r.source === l.source && (r.burn !== l.burn || r.upstream !== l.upstream) ? { source: 'Kuruluşun değeri' } : {} },
+    fields: [
+      { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['vehicletype', 'arac kodu', 'arac tipi kodu'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['arac tipi', 'arac adi', 'vehicletypename'] }, { key: 'mode', label: 'Taşıma yolu', type: 'yol', guess: ['tasima turu', 'transportmode'] },
+      { key: 'burn', label: 'Yakılan yakıt', type: 'sayi', suffix: 'kg CO₂e / t.km', fine: true, hint: 'GRI toplamına giren değer', guess: ['kg co2e / t.km', 'ttw'] }, { key: 'upstream', label: 'Yakıtın üretimi', type: 'sayi', suffix: 'kg CO₂e / t.km', fine: true, nullable: true, hint: 'ISO 14083 sütununda kullanılır, bilmiyorsanız boş bırakın', guess: ['wtt'] },
+      { key: 'source', label: 'Kaynak', type: 'metin', hint: 'Değerin geldiği belge ve yılı', guess: ['kaynak', 'source'] },
+    ],
+  },
 }
 export const KINDS = Object.keys(MASTER) as MasterKind[]
-export const records = (s: AppState, k: MasterKind) => s[MASTER[k].list] as unknown as Rec[]
+export const records = (s: AppState, k: MasterKind) => (k === 'arac' ? vehiclesOf(s) : s[MASTER[k].list]) as unknown as Rec[]
+/** Hazır araç tipleri veride durmaz, yalnızca değiştirilenler ve eklenenler yazılır */
+const store = (k: MasterKind, list: Rec[]) => k === 'arac' ? list.filter(r => libraryVehicle(r.id) !== r as unknown as Vehicle) : list
+/** Kuruluşun kendi girdiği kayıtlar */
+export const countRecords = (s: AppState) => KINDS.reduce((a, k) => a + s[MASTER[k].list].length, 0)
+/** Kodun yanında eşlenmesi gereken sütunlar */
+export const mustMap = (k: MasterKind) => MASTER[k].fields.filter(f => f.required && f.type === 'metin').map(f => f.key)
 
 /** SAP kodlarındaki baştaki sıfırlar Excel'de düşebilir. Sayaç etiketi ise okumalarla birebir karşılaştırılır. */
 export const codeKey = (v: unknown) => { const t = fold(String(v ?? '')); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t }
@@ -110,21 +148,27 @@ export const MAT = 'mat:'
 
 /* ---------- Kullanım, kayıt, silme ---------- */
 export function usage(s: AppState, k: MasterKind, r: Rec): string[] {
-  const nodes = s.flows.flatMap(f => f.nodes), n = (c: number, t: string) => c ? [`${c} ${t}`] : []
+  const sent = (hit: (x: AppState['shipments'][0]) => boolean) => n(s.shipments.filter(hit).length, 'sevkiyat'), nodes = s.flows.flatMap(f => f.nodes), n = (c: number, t: string) => c ? [`${c} ${t}`] : []
   switch (k) {
-    case 'tesis': return [...n(s.activities.filter(a => a.siteId === r.id).length, 'faaliyet kaydı'), ...n(s.products.filter(p => p.siteId === r.id).length, 'ürün'), ...n(s.flows.filter(f => f.siteId === r.id).length, 'akış'), ...n(s.meters.filter(m => m.siteId === r.id).length, 'sayaç'), ...n(s.assets.filter(a => a.siteId === r.id).length, 'ekipman'), ...(s.cbam.installationSiteId === r.id ? ['CBAM tesisi'] : [])]
-    case 'urun': return [...n(nodes.filter(x => x.productIds?.includes(r.id)).length, 'üretim adımı'), ...n(s.cbam.goods.filter(g => g.productId === r.id).length, 'CBAM kaydı')]
-    case 'malzeme': return [...n(s.products.filter(p => p.lines.some(l => l.materialId === r.id)).length, 'ürün'), ...n(s.activities.filter(a => a.materialId === r.id).length, 'faaliyet kaydı'), ...n(s.connections.filter(c => Object.values(c.mapping?.values.factor ?? {}).includes(MAT + r.id) || c.mapping?.fixed.factor === MAT + r.id).length, 'bağlantı'), ...n(s.customFactors.filter(f => f.supplier?.materialId === r.id).length, 'tedarikçi değeri')]
+    case 'tesis': return [...n(s.activities.filter(a => a.siteId === r.id).length, 'faaliyet kaydı'), ...n(s.products.filter(p => p.siteId === r.id).length, 'ürün'), ...n(s.flows.filter(f => f.siteId === r.id).length, 'akış'), ...n(s.meters.filter(m => m.siteId === r.id).length, 'sayaç'), ...n(s.assets.filter(a => a.siteId === r.id).length, 'ekipman'), ...sent(x => x.siteId === r.id), ...(s.cbam.installationSiteId === r.id ? ['CBAM tesisi'] : [])]
+    case 'urun': return [...n(nodes.filter(x => x.productIds?.includes(r.id)).length, 'üretim adımı'), ...n(s.cbam.goods.filter(g => g.productId === r.id).length, 'CBAM kaydı'), ...sent(x => x.productId === r.id)]
+    case 'malzeme': return [...n(s.products.filter(p => p.lines.some(l => l.materialId === r.id)).length, 'ürün'), ...n(s.activities.filter(a => a.materialId === r.id).length, 'faaliyet kaydı'), ...n(s.connections.filter(c => Object.values(c.mapping?.values.factor ?? {}).includes(MAT + r.id) || c.mapping?.fixed.factor === MAT + r.id).length, 'bağlantı'), ...n(s.customFactors.filter(f => f.supplier?.materialId === r.id).length, 'tedarikçi değeri'), ...sent(x => x.materialId === r.id)]
     case 'sayac': return [...n(nodes.filter(x => x.kind === 'sayac' && x.tag === r.tag).length, 'akış adımı'), ...n(s.readings.filter(x => x.tag === r.tag).length, 'okuma')]
     case 'ekipman': return n(nodes.filter(x => x.assetId === r.id).length, 'akış adımı')
-    case 'tedarikci': return [...n(s.materials.filter(m => m.partnerId === r.id).length, 'malzeme'), ...n(s.activities.filter(a => a.partnerId === r.id).length, 'faaliyet kaydı'), ...n(s.customFactors.filter(f => f.supplier?.partnerId === r.id).length, 'onaylı değer')]
+    case 'tedarikci': return [...n(s.materials.filter(m => m.partnerId === r.id).length, 'malzeme'), ...n(s.activities.filter(a => a.partnerId === r.id).length, 'faaliyet kaydı'), ...n(s.customFactors.filter(f => f.supplier?.partnerId === r.id).length, 'onaylı değer'), ...sent(x => x.partnerId === r.id)]
+    case 'nakliyeci': return sent(x => x.legs.some(l => l.carrierId === r.id))
+    case 'guzergah': return sent(x => x.legs.some(l => l.routeId === r.id))
+    case 'arac': return sent(x => x.legs.some(l => l.vehicleId === r.id))
   }
 }
 
 export function problem(s: AppState, k: MasterKind, r: Rec): string | null {
   const d = MASTER[k], miss = d.fields.find(f => f.required && !String(r[f.key] ?? '').trim())
   if (miss) return `${miss.label} boş olamaz.`
+  if (k === 'guzergah' && !(Number(r.km) > 0)) return 'Mesafe sıfırdan büyük olmalı.'
   const old = records(s, k).find(x => x.id === r.id)
+  // Mesafe taşıma yoluna aittir; kullanılan güzergâhta değişirse sevkiyatın aracıyla çelişir
+  if (old && (k === 'guzergah' || k === 'arac') && old.mode !== r.mode && usage(s, k, old).length) return 'Sevkiyatta kullanılan kaydın taşıma yolu değişmez.'
   if (old && k === 'ekipman' && old.kind !== r.kind && usage(s, k, old).length) return 'Akışta kullanılan ekipmanın türü değişmez.'
   if (old && k === 'sayac' && old.tag !== r.tag && usage(s, k, old).length) return 'Okuması ya da akışı olan sayacın etiketi değişmez.'
   const other = findByCode(s, k, r[d.code])
@@ -133,16 +177,16 @@ export function problem(s: AppState, k: MasterKind, r: Rec): string | null {
 }
 
 /** Kaydeder ve adı, birimi değişen kaydı kullanan akış adımlarını günceller. */
-export function saveRecord(s: AppState, k: MasterKind, r: Rec): AppState {
-  const list = MASTER[k].list, old = records(s, k).find(x => x.id === r.id)
-  const next = { ...s, [list]: old ? records(s, k).map(x => x.id === r.id ? r : x) : [...records(s, k), r] } as AppState
+export function saveRecord(s: AppState, k: MasterKind, given: Rec): AppState {
+  const r = { ...given, ...MASTER[k].auto?.(given) }, list = MASTER[k].list, old = records(s, k).find(x => x.id === r.id)
+  const next = { ...s, [list]: store(k, old ? records(s, k).map(x => x.id === r.id ? r : x) : [...records(s, k), r]) } as AppState
   if (k !== 'sayac' && k !== 'ekipman') return next
   const hit = (n: AppState['flows'][0]['nodes'][0]) => k === 'sayac' ? n.kind === 'sayac' && n.tag === r.tag : n.assetId === r.id
   if (!next.flows.some(f => f.nodes.some(hit))) return next
   // Yeni kaydedilen sayaçta tuvaldeki ad korunur, yalnızca birim ana veriden gelir
   return { ...next, flows: next.flows.map(f => f.nodes.some(hit) ? { ...f, nodes: f.nodes.map(n => hit(n) ? { ...n, ...(k === 'ekipman' || old && old.name !== r.name ? { name: String(r.name) } : {}), ...(k === 'sayac' ? { unit: String(r.unit) } : {}) } : n) } : f) }
 }
-export const removeRecord = (s: AppState, k: MasterKind, id: string): AppState => ({ ...s, [MASTER[k].list]: records(s, k).filter(x => x.id !== id) }) as AppState
+export const removeRecord = (s: AppState, k: MasterKind, id: string): AppState => ({ ...s, [MASTER[k].list]: store(k, records(s, k).filter(x => x.id !== id)) }) as AppState
 
 /** Okumalarda ya da akışlarda geçen ama ana veride olmayan etiketler */
 export function unregisteredMeters(s: AppState): Rec[] {
@@ -179,6 +223,7 @@ export const cellOut = (s: AppState, factors: Map<string, Factor>, f: MasterFiel
   if (f.type === 'tedarikci') return s.partners.find(x => x.id === v)?.code ?? ''
   if (f.type === 'faktor') return factors.get(String(v))?.name ?? ''
   if (f.type === 'tur') return ASSET_KINDS[v as 'hat'] ?? ''
+  if (f.type === 'yol') return MODES[v as 'kara'] ?? ''
   return String(v)
 }
 export function guessColumns(k: MasterKind, columns: string[]): Record<string, string> {
@@ -187,10 +232,10 @@ export function guessColumns(k: MasterKind, columns: string[]): Record<string, s
   for (const t of tests) for (const f of MASTER[k].fields) if (!out[f.key]) { const h = cols.find(([c, x]) => !used.has(c) && t(f, x)); if (h) { out[f.key] = h[0]; used.add(h[0]) } }
   return out
 }
-const STEM: Record<MasterKind, RegExp> = { tesis: /tesis|plant/, urun: /urun|product/, malzeme: /malzeme|material/, sayac: /sayac|meter/, ekipman: /ekipman|workcenter|equipment/, tedarikci: /tedarikci|supplier|vendor/ }
+const STEM: Record<MasterKind, RegExp> = { tesis: /tesis|plant/, urun: /urun|product/, malzeme: /malzeme|material/, sayac: /sayac|meter/, ekipman: /ekipman|workcenter|equipment/, tedarikci: /tedarikci|supplier|vendor/, arac: /arac|vehicle/, nakliyeci: /nakliyeci|carrier|forwarder/, guzergah: /guzergah|route/ }
 /** Gelen sütunlar hangi ana veriye benziyor? Önce adresin son parçasına, sonra dolan alan sayısına bakar. Eşitlikte tahmin etmez. */
 export function guessKind(columns: string[], address = ''): MasterKind | undefined {
-  const fit = KINDS.map(k => ({ k, g: guessColumns(k, columns) })).filter(({ k, g }) => g[MASTER[k].code] && g.name).map(({ k, g }) => ({ k, n: Object.keys(g).length }))
+  const fit = KINDS.map(k => ({ k, g: guessColumns(k, columns) })).filter(({ k, g }) => mustMap(k).every(f => g[f])).map(({ k, g }) => ({ k, n: Object.keys(g).length }))
   const last = fold(address.split('?')[0].split('/').filter(Boolean).at(-1) ?? ''), named = fit.filter(({ k }) => STEM[k].test(last))
   if (named.length === 1) return named[0].k
   const top = Math.max(...fit.map(x => x.n)), best = fit.filter(x => x.n === top)
@@ -210,7 +255,7 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
   const dec = Object.fromEntries(d.fields.filter(f => f.type === 'sayi' && cols[f.key]).map(f => [f.key, detectDecimal(rows.map(r => r[cols[f.key]])) ?? (opt.dot ? '.' : null)]))
   return rows.map((raw, i): MasterRow => {
     const cell = (key: string) => cols[key] ? String(raw[cols[key]] ?? '').trim() : ''
-    const base = { row: i + 1, code: cell(d.code), name: cell('name') }, bad = (message: string): MasterRow => ({ ...base, status: 'hata', message })
+    const base = { row: i + 1, code: cell(d.code), name: cell('name') || [cell('origin'), cell('destination')].filter(Boolean).join(' → ') }, bad = (message: string): MasterRow => ({ ...base, status: 'hata', message })
     if (!base.code) return bad('Kod boş')
     const id = keyOf(k, base.code), print = JSON.stringify(d.fields.map(f => cell(f.key)))
     if (seen.has(id)) return seen.get(id) === print ? { ...base, status: 'atla', message: 'Aynı satır yineleniyor' } : bad('Aynı kod farklı bilgilerle ikinci kez geçiyor')
@@ -241,6 +286,7 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
         if (kg == null) return bad(`Kütle birimi tanınmadı: "${mu}"`)
         rec.massKg = +kg.toPrecision(12); mass = true
       } else if (f.type === 'tur') { const x = fold(t); if (/altyapi|kazan|kompresor|sogutma|utility/.test(x)) rec[f.key] = 'altyapi'; else if (/uretim|hat|line|production/.test(x)) rec[f.key] = 'hat'; else return bad(`Tür "Üretim adımı" ya da "Altyapı" olmalı: "${t}"`) }
+      else if (f.type === 'yol') { const x = fold(t), m = /deniz|gemi|sea|ship|vessel/.test(x) ? 'deniz' : /demir|tren|rail/.test(x) ? 'demir' : /hava|ucak|air/.test(x) ? 'hava' : /kara|kamyon|tir|road|truck/.test(x) ? 'kara' : null; if (!m) return bad(`Taşıma yolu tanınmadı: "${t}"`); rec[f.key] = m }
       else if (f.type === 'faktor') {
         // Aynı kod ya da ad birden çok pakette olabilir: önce kaydın şu anki faktörü, sonra en yeni yıl
         const h = facCodes.get(codeKey(t)) ?? facs.get(fold(t)) ?? [], top = Math.max(...h.map(x => Number(x.year))), last = h.filter(x => x.year === top), pick = h.find(x => x.id === rec[f.key]) ?? (last.length === 1 && (h.length === 1 || facCodes.has(codeKey(t))) ? last[0] : undefined)
@@ -253,6 +299,9 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
     if ('siteId' in rec && !rec.siteId && s.sites.length === 1) rec.siteId = s.sites[0].id
     const miss = fields.find(f => f.required && !String(rec[f.key] ?? '').trim())
     if (miss) return bad(`${miss.label} boş olamaz.`)
+    if (k === 'guzergah' && !(Number(rec.km) > 0)) return bad('Mesafe boş ya da sıfır')
+    if (old && (k === 'guzergah' || k === 'arac') && old.mode !== rec.mode && usage(s, k, old).length) return bad('Sevkiyatta kullanılan kaydın taşıma yolu değişmez.')
+    Object.assign(rec, d.auto?.(rec))
     if (old && k === 'ekipman' && old.kind !== rec.kind && usage(s, k, old).length) return bad('Akışta kullanılan ekipmanın türü değişmez.')
     return { ...base, name: String(rec.name), rec, old, status: !old ? 'yeni' : fields.every(f => (old[f.key] ?? '') === (rec[f.key] ?? '')) ? 'ayni' : 'guncel' }
   })
@@ -263,12 +312,12 @@ export function applyMaster(s: AppState, k: MasterKind, plan: MasterRow[], uid: 
   // Ekipman ve sayaç değişikliği akışlara da yansır
   if (k === 'sayac' || k === 'ekipman') return w.reduce((a, p) => saveRecord(a, k, { ...p.rec!, id: p.rec!.id || uid() }), s)
   const upd = new Map(w.filter(p => p.rec!.id).map(p => [p.rec!.id, p.rec!]))
-  return { ...s, [MASTER[k].list]: [...records(s, k).map(r => upd.get(r.id) ?? r), ...w.filter(p => !p.rec!.id).map(p => ({ ...p.rec!, id: uid() }))] } as AppState
+  return { ...s, [MASTER[k].list]: store(k, [...records(s, k).map(r => upd.get(r.id) ?? r), ...w.filter(p => !p.rec!.id).map(p => ({ ...p.rec!, id: uid() }))]) } as AppState
 }
 
 /* ---------- SAP'den otomatik çekme ---------- */
 /** Kullanılan kayıtta değişince geçmiş ya da güncel hesabı değiştiren alanlar */
-const CALC = ['unit', 'massKg', 'siteId', 'share', 'factorId', 'perUnit']
+const CALC = ['unit', 'massKg', 'siteId', 'share', 'factorId', 'perUnit', 'km', 'burn', 'mode']
 export function describeMaster(plan: MasterRow[]): string {
   const c = (x: MasterRow['status']) => plan.filter(p => p.status === x).length, bad = plan.find(p => p.status === 'hata')
   const parts = [[c('yeni'), 'yeni kayıt'], [c('guncel'), 'güncellendi']].filter(([n]) => n).map(([n, t]) => `${n} ${t}`)

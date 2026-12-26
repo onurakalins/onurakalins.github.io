@@ -98,4 +98,4 @@ export const VERIF: Record<string, { label: string; tip: string }> = {
   kullanici: { label: 'Sizin değeriniz', tip: 'Kuruluşunuzca girildi' },
 }
 /** Kaynak adı yılı zaten içeriyorsa tekrarlamaz */
-export const sourceLabel = (f: { source: string; year: number }) => f.source.includes(String(f.year)) ? f.source : `${f.source}, ${f.year}`
+export const sourceLabel = (f: { source: string; year: number }) => !f.year || f.source.includes(String(f.year)) ? f.source : `${f.source}, ${f.year}`

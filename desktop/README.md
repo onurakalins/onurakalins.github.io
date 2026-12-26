@@ -120,6 +120,17 @@ Bağlantı formunda *Ne gelecek?* alanından bir ana veri türü seçilir. Takvi
 
 OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün sayfaları birleştirir, biri alınamazsa ya da sunucunun bildirdiği sayı tutmazsa hiçbirini yazmaz. Sayfa bağlantısı başka bir sunucuyu gösterse de istek yalnızca tanımlı sunucuya gider.
 
+## Sevkiyatlar
+
+Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; araç tipi, nakliyeci ve güzergâh ana veridir. Hesap `src/engine/tasima.ts`, ekran `src/ui/pages/Shipments.tsx`.
+
+- Sevkiyat faaliyet kaydına kopyalanmaz. `computeRows` satırlarını sevkiyatlardan her seferinde türetir, bu yüzden pano, GRI raporu ve sevkiyat ekranı aynı tutarı gösterir.
+- Kapsamı kullanıcı seçmez. Gelen, tesisler arası ve navlununu kuruluşun ödediği giden sevkiyat Kapsam 3 kategori 4, navlununu müşterinin ödediği kategori 9'dur. Kendi aracın yakıtı faaliyet verilerinde sayılır, sevkiyatta yalnızca bilgi olarak durur ve toplanmaz.
+- Hesabın sırası: harcanan yakıt, nakliyecinin verdiği değer, araç tipi ortalaması (t.km × faktör).
+- Hazır araç tipleri `src/data/araclar.ts` dosyasındadır: DEFRA/DESNZ 2026 "Freighting goods" (yakma) ve "WTT- delivery vehs & freight" (yakıtın üretimi). GRI toplamına yalnızca yakma girer; yakıt üretimi dahil değer ISO 14083'ün istediği sınırdır ve ayrı sütunda durur. Program ISO 14083 uygunluğu iddia etmez.
+- Mesafe güzergâhtadır. Sevkiyatta yazılan yeni güzergâh ana veriye `G-001` biçiminde eklenir.
+- Excel'de aynı numaralı satırlar tek sevkiyatın ayaklarıdır. Var olan numara güncellenir. SAP sütun adları (TKNUM, WADAT_IST, BTGEW, ROUTE, VSART, INCO1) tanınır.
+
 ## Dışarıdan veri
 
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.

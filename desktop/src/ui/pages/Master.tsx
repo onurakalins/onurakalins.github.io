@@ -1,25 +1,26 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { ASSET_KINDS, applyMaster, cellOut, dotted, guessColumns, KINDS, MASTER, materialRate, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
+import { ASSET_KINDS, applyMaster, cellOut, dotted, guessColumns, KINDS, MASTER, materialRate, mustMap, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
+import { libraryVehicle, MODES } from '../../engine/tasima'
 import { UNITS } from '../../engine/units'
 import { fold, type RawRow } from '../../engine/importer'
 import { rowLimitHit } from '../../engine/sync'
 import type { Connection } from '../../engine/types'
 import type { TableName } from '../../engine/veritabani'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
-import { choose, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
+import { choose, exact, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, LongTable, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
 import { useFactorOptions } from './Activities'
 import { NameMeters } from './Readings'
 
 const unitOptions = UNITS.map(x => ({ value: x, label: x }))
 
-const TABLE: Record<MasterKind, TableName> = { tesis: 'tesisler', urun: 'urunler', malzeme: 'malzemeler', sayac: 'sayaclar', ekipman: 'ekipmanlar', tedarikci: 'tedarikciler' }
+const TABLE: Record<MasterKind, TableName> = { tesis: 'tesisler', urun: 'urunler', malzeme: 'malzemeler', sayac: 'sayaclar', ekipman: 'ekipmanlar', tedarikci: 'tedarikciler', nakliyeci: 'nakliyeciler', guzergah: 'guzergahlar', arac: 'arac_tipleri' }
 export function Master({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind]
   const [naming, setNaming] = useState(false), [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
   const all = records(s, kind), list = all.filter(r => !q || fold(d.fields.map(f => cellOut(s, factors, f, r)).join(' ')).includes(fold(q)))
-  const cols = d.fields.filter(f => !f.detail && !f.virtual), out = d.fields.filter(f => !f.virtual), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
+  const cols = d.fields.filter(f => !f.detail && !f.virtual), open = kind === 'guzergah' ? 'origin' : 'name', out = d.fields.filter(f => !f.virtual), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
   const blank = (): Rec => ({ ...structuredClone(d.blank), id: '', ...('siteId' in d.blank && { siteId: s.sites[0]?.id ?? '' }) })
   const exp = () => run(exportTable(`${kind}-ana-veri.xlsx`, d.title, out.map(f => f.label), all.map(r => out.map(f => cellOut(s, factors, f, r)))))
   const read = (f?: File) => f && run(readWorkbook(f).then(sheets => setFile({ name: f.name, sheets })))
@@ -37,8 +38,8 @@ export function Master({ id }: { id?: string }) {
       <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(blank())}>{d.one} ekle</Button></>}>
       {!list.length ? <Empty title={q ? 'Kayıt bulunamadı' : `Henüz ${d.one.toLocaleLowerCase('tr')} yok`}>{q ? 'Aramayı değiştirin.' : 'Tek tek ekleyin ya da listeyi SAP\'den veya Excel\'den alın.'}</Empty> :
         <div className="scroll"><table className="hover"><thead><tr>{cols.map(f => <th key={f.key} className={f.type === 'sayi' ? 'r' : ''}>{f.label}{f.suffix && `, ${f.suffix}`}</th>)}<th>Kullanım</th></tr></thead><tbody>{list.slice(0, 500).map(r => { const u = usage(s, kind, r); return <tr key={r.id}>{cols.map(f => <td key={f.key} className={f.type === 'sayi' ? 'r' : ''}>
-          {f.key === 'name' ? <button type="button" className="linkish" onClick={() => setEdit(r)}>{String(r.name) || 'Adsız'}</button> : f.type === 'tesis' ? s.sites.find(x => x.id === r[f.key])?.name : f.type === 'tedarikci' ? s.partners.find(x => x.id === r[f.key])?.name
-            : f.type === 'faktor' ? factors.get(String(r[f.key]))?.name ?? <span className="state tekrar">Faktör seçilmedi</span> : f.type === 'sayi' ? num(r[f.key] as number) : cellOut(s, factors, f, r)}</td>)}
+          {f.key === open ? <button type="button" className="linkish" onClick={() => setEdit(r)}>{String(r[open] ?? '') || 'Adsız'}</button> : f.type === 'tesis' ? s.sites.find(x => x.id === r[f.key])?.name : f.type === 'tedarikci' ? s.partners.find(x => x.id === r[f.key])?.name
+            : f.type === 'faktor' ? factors.get(String(r[f.key]))?.name ?? <span className="state tekrar">Faktör seçilmedi</span> : f.type === 'sayi' ? f.fine ? fine(r[f.key] as number | null) : f.suffix === 'km' ? exact(r[f.key] as number) : num(r[f.key] as number) : cellOut(s, factors, f, r)}</td>)}
           <td>{u.length ? u.join(', ') : <span className="muted">Kullanılmıyor</span>}</td></tr> })}</tbody></table></div>}
       {list.length > 500 && <p className="muted">İlk 500 kayıt gösteriliyor, kalan {nf(list.length - 500)} kaydı aramayla bulun.</p>}
     </Panel>
@@ -46,32 +47,35 @@ export function Master({ id }: { id?: string }) {
     {naming && <NameMeters onClose={() => setNaming(false)} />}
   </Page>
 }
+const fine = (v: number | null) => v == null ? '—' : v.toLocaleString('tr-TR', { maximumFractionDigits: 5 })
 const strip = ({ sure: _, ...r }: Rec): Rec => ({ ...r, id: uid() }) as Rec
 
 export function RecordForm({ kind, value, onClose, onSaved }: { kind: MasterKind; value: Rec; onClose: () => void; onSaved?: (r: Rec) => void }) {
   const s = useApp(), factors = useFactors(), factorOptions = useFactorOptions(), d = MASTER[kind]
   const [r, setR] = useState(value), set = (p: object) => setR({ ...r, ...p })
   const used = value.id ? usage(s, kind, value) : [], locked = kind === 'sayac' && !!used.length, err = problem(s, kind, r)
+  const ready = kind === 'arac' ? libraryVehicle(value.id) : undefined
   const factor = kind === 'malzeme' ? factors.get(String(r.factorId)) : undefined, direct = factor && materialRate({ unit: String(r.unit), perUnit: null }, factor)
   // Çevrilebilen birimde elle dönüşüm kullanılmaz
   const save = () => { const rec = { ...r, id: r.id || uid(), ...(kind === 'malzeme' && direct != null && { perUnit: null }) }; for (const f of d.fields) if (typeof rec[f.key as 'id'] === 'string') Object.assign(rec, { [f.key]: String(rec[f.key as 'id']).trim() }); update(x => saveRecord(x, kind, rec)); onSaved?.(rec); onClose() }
   const input = (f: MasterField) => {
     const v = String(r[f.key] ?? ''), p = { label: f.label, value: v, hint: f.hint, onChange: (x: string) => set({ [f.key]: x }) }
     if (f.key === 'perUnit') return factor && direct == null ? <Num key={f.key} nullable label={`1 ${String(r.unit)} kaç ${factor.unit}?`} unit={factor.unit} value={r.perUnit as number | null} onChange={x => set({ perUnit: x })} hint="Faktörün birimi farklı olduğu için gerekli" /> : null
-    if (f.type === 'sayi') return <Num key={f.key} label={f.label} unit={f.suffix} hint={f.hint} value={r[f.key] as number} onChange={x => set({ [f.key]: f.key === 'share' ? Math.min(100, Math.max(0, x ?? 0)) : x ?? 0 })} />
+    if (f.type === 'sayi') return <Num key={f.key} nullable={f.nullable} label={f.label} unit={f.suffix} hint={f.hint} value={r[f.key] as number} onChange={x => set({ [f.key]: f.nullable ? x : f.key === 'share' ? Math.min(100, Math.max(0, x ?? 0)) : x ?? 0 })} />
     if (f.type === 'birim') return <Select key={f.key} {...p} options={v && !UNITS.includes(v) ? [{ value: v, label: v }, ...unitOptions] : unitOptions} empty="Seçin" />
     if (f.type === 'tesis') return <Select key={f.key} {...p} options={s.sites.map(x => ({ value: x.id, label: `${x.code} ${x.name}` }))} empty="Seçin" />
     if (f.type === 'tedarikci') return <Select key={f.key} {...p} options={s.partners.map(x => ({ value: x.id, label: `${x.code} ${x.name}` }))} empty="Yok" />
     if (f.type === 'tur') return <Select key={f.key} {...p} options={Object.entries(ASSET_KINDS).map(([value, label]) => ({ value, label }))} />
+    if (f.type === 'yol') return <Select key={f.key} {...p} options={Object.entries(MODES).map(([value, label]) => ({ value, label }))} />
     if (f.type === 'faktor') return <Select key={f.key} {...p} onChange={x => choose(x, id => setR(o => ({ ...o, [f.key]: id })), { query: String(r.name ?? '') })} span={2} options={factorOptions} empty="Henüz seçilmedi" hint="Değişiklik ürün ayak izlerine hemen yansır. Önceki faaliyet kayıtları kendi faktörünü korur." />
     if (f.key === 'tag' && locked) return <Text key={f.key} {...p} disabled hint="Okuması ya da akışı olan sayacın etiketi değişmez" />
     return <Text key={f.key} {...p} />
   }
   return <Modal title={value.id ? String(value.name) : `${d.one} ekle`} onClose={onClose} footer={<>
-    {value.id && <Button kind="danger" disabled={!!used.length} title={used.length ? 'Kullanımda olan kayıt silinemez' : undefined} onClick={() => { update(x => removeRecord(x, kind, value.id), `${d.one} silindi`); onClose() }}>Sil</Button>}<span className="grow" />
+    {ready ? value !== ready as unknown && <Button onClick={() => { update(x => removeRecord(x, kind, value.id), 'Hazır değere dönüldü'); onClose() }}>Hazır değere dön</Button> : value.id && <Button kind="danger" disabled={!!used.length} title={used.length ? 'Kullanımda olan kayıt silinemez' : undefined} onClick={() => { update(x => removeRecord(x, kind, value.id), `${d.one} silindi`); onClose() }}>Sil</Button>}<span className="grow" />
     <Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!!err} onClick={save}>Kaydet</Button></>}>
     <div className="form">{d.fields.filter(f => !f.virtual).map(input)}</div>
-    {err && String(r[d.code] ?? '').trim() && String(r.name ?? '').trim() ? <Notes items={[{ level: 'uyari', text: err }]} /> : null}
+    {err && mustMap(kind).every(k => String(r[k] ?? '').trim()) ? <Notes items={[{ level: 'uyari', text: err }]} /> : null}
     {!!used.length && <p className="muted">Kullanıldığı yerler: {used.join(', ')}</p>}
     {kind === 'urun' && value.id && <Button kind="ghost" onClick={() => go('urun', value.id)}>Ayak izini aç</Button>}</Modal>
 }
@@ -88,7 +92,7 @@ export interface MasterMap { cols: Record<string, string>; fixed: Record<string,
 /** Sütun eşleme ve önizleme; Excel dosyasında ve sistem bağlantısında ortak. */
 export function MasterMapper({ kind, rows, columns, value: m, onChange, onDone, conn, src }: { src?: string; kind: MasterKind; rows: RawRow[]; columns: string[]; value: MasterMap; onChange: (m: MasterMap) => void; onDone: (n?: number) => void; conn?: Connection }) {
   const s = useApp(), factors = useFactors(), d = MASTER[kind], { cols, fixed } = m
-  const need = [d.code, 'name'].filter(k => !cols[k])
+  const need = mustMap(kind).filter(k => !cols[k])
   const plan = useMemo(() => cols[d.code] ? planMaster(s, factors, kind, rows, cols, { fixed, knownOnly: m.known, dot: dotted(conn) }) : [], [s, factors, kind, rows, cols, fixed, m.known, d.code, conn])
   const c = (x: string) => plan.filter(p => p.status === x).length, n = c('yeni') + c('guncel'), limit = conn ? rowLimitHit(conn, rows.length) : null
   const reasons = [...plan.filter(p => p.status === 'hata').reduce((a, p) => a.set(p.message!, [...(a.get(p.message!) ?? []), p.row]), new Map<string, number[]>())].slice(0, 8)
@@ -100,7 +104,7 @@ export function MasterMapper({ kind, rows, columns, value: m, onChange, onDone, 
       {f.type === 'tesis' && !cols[f.key] ? <select aria-label="Yeni kayıtların tesisi" value={fixed[f.key] ?? ''} onChange={e => onChange({ ...m, fixed: { ...fixed, [f.key]: e.target.value } })}><option value="">ya da yeni kayıtlar için seçin</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.code} {x.name}</option>)}</select>
         : <span className="sample">{cols[f.key] && rows.slice(0, 3).map(r => String(r[cols[f.key]] ?? '')).filter(Boolean).join(', ')}</span>}</div>)}</div>
       <label className="check"><input type="checkbox" checked={!!m.known} onChange={e => onChange({ ...m, known: e.target.checked })} />Yalnızca programda kayıtlı kodları güncelle, yeni kayıt ekleme</label></Panel>
-    <Panel title="Önizleme" sub={need.length ? 'Kod ve ad sütunlarını seçin' : `${nf(c('yeni'))} yeni, ${nf(c('guncel'))} güncellenecek, ${nf(c('ayni'))} aynı, ${c('atla') ? `${nf(c('atla'))} atlanacak, ` : ''}${nf(c('hata'))} hatalı`}
+    <Panel title="Önizleme" sub={need.length ? `Şu sütunları seçin: ${need.map(k => d.fields.find(f => f.key === k)!.label.toLocaleLowerCase('tr')).join(', ')}` : `${nf(c('yeni'))} yeni, ${nf(c('guncel'))} güncellenecek, ${nf(c('ayni'))} aynı, ${c('atla') ? `${nf(c('atla'))} atlanacak, ` : ''}${nf(c('hata'))} hatalı`}
       actions={<Button kind="primary" disabled={!!need.length || !conn && !n} onClick={() => { if (n) update(x => applyMaster(x, kind, plan, uid), `${nf(n)} kayıt aktarıldı`, { src: conn?.name ?? src }); onDone(n) }}>{n ? `${nf(n)} kaydı aktar` : conn ? 'Eşlemeyi kaydet' : 'Aktar'}</Button>}>
       <Notes items={[...(limit ? [{ level: 'uyari' as const, text: `Yanıt ${nf(limit)} satırlık sınıra dayandı, eksik olabilir. Bağlantının parametrelerine daha büyük bir RowCount ekleyin.` }] : []), ...reasons.map(([t, r]) => ({ level: 'hata' as const, text: `${t} (satır ${r.slice(0, 5).join(', ')}${r.length > 5 ? ` ve ${nf(r.length - 5)} satır daha` : ''})` })), ...(bare ? [{ level: 'uyari' as const, text: `${nf(bare)} yeni malzemenin emisyon faktörü yok. Aktardıktan sonra listeden seçin.` }] : [])]} />
       {!!plan.length && <LongTable label="Önizleme" rows={[...plan].sort((a, b) => order[a.status] - order[b.status] || a.row - b.row)} head={<><th>Satır</th><th>Durum</th><th>Kod</th><th>Ad</th><th>Açıklama</th></>} row={p => <tr key={p.row}><td>{p.row}</td><td><span className={`state ${p.status === 'hata' ? 'hata' : p.status === 'atla' ? 'tekrar' : 'ok'}`}>{{ yeni: 'Yeni', guncel: 'Güncellenecek', ayni: 'Aynı', hata: 'Hatalı', atla: 'Atlanacak' }[p.status]}</span></td><td>{p.code}</td><td>{p.name}</td><td>{diff(p)}</td></tr>} />}</Panel>

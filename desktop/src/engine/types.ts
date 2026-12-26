@@ -91,6 +91,53 @@ export interface Material {
 export interface Meter { id: string; tag: string; name: string; siteId: string; medium?: string; unit: string }
 export interface Asset { id: string; code: string; name: string; siteId: string; kind: 'altyapi' | 'hat' }
 
+/* ---------- Taşıma ---------- */
+export type Mode = 'kara' | 'deniz' | 'demir' | 'hava'
+export interface Vehicle {
+  id: string; code: string; name: string; mode: Mode
+  /** Aracın yaktığı yakıt, kg CO2e / t.km */
+  burn: number
+  /** O yakıtın üretimi ve dağıtımı, kg CO2e / t.km; bilinmiyorsa null */
+  upstream: number | null
+  source: string
+}
+export interface Carrier { id: string; code: string; name: string; country: string; contact?: string }
+export interface Route { id: string; code: string; name: string; origin: string; destination: string; mode: Mode; km: number }
+/** Sevkiyatın bir ayağı. Emisyon sırasıyla harcanan yakıttan, nakliyecinin değerinden, araç tipinin ortalamasından bulunur. */
+export interface Leg {
+  id: string; routeId: string; vehicleId: string
+  /** Güzergâh kaydındakinden farklıysa gerçek mesafe */
+  km?: number
+  carrierId?: string
+  /** Kendi aracımız: yakıtı Kapsam 1'de sayıldığı için toplama yeniden girmez */
+  own?: boolean
+  fuelId?: string
+  /** Bu sevkiyat için harcanan miktar, FUELS içindeki birimle */
+  fuel?: number
+  /** Nakliyecinin verdiği değer, kg CO2e */
+  carrierKg?: number
+  /** Nakliyecinin değerinde yakıtın üretimi de var */
+  carrierFull?: boolean
+}
+export type Direction = 'gelen' | 'giden' | 'tesisler'
+export interface Shipment {
+  id: string; no: string
+  /** YYYY-MM-DD */
+  date: string
+  direction: Direction
+  siteId: string
+  partnerId?: string
+  /** Müşteri ya da ana veride olmayan karşı taraf */
+  party?: string
+  materialId?: string; productId?: string
+  tons: number
+  /** Giden sevkiyatta navlunu müşteri ödüyorsa; boşsa biz ödüyoruz */
+  payer?: 'musteri'
+  source: DataSource
+  note?: string
+  legs: Leg[]
+}
+
 export type DataSource = 'elle' | 'excel' | 'api'
 export interface Activity {
   id: string
@@ -225,7 +272,7 @@ export interface Mapping {
   fixed: Record<string, string>
   decimal: 'auto' | ',' | '.'
 }
-export type MasterKind = 'tesis' | 'urun' | 'malzeme' | 'sayac' | 'ekipman' | 'tedarikci'
+export type MasterKind = 'tesis' | 'urun' | 'malzeme' | 'sayac' | 'ekipman' | 'tedarikci' | 'arac' | 'nakliyeci' | 'guzergah'
 export interface Schedule {
   every: 'saat' | 'gun' | 'hafta' | 'ay'
   /** SS:DD */
@@ -292,6 +339,11 @@ export interface AppState {
   products: Product[]
   flows: Flow[]
   readings: MeterReading[]
+  /** Yalnızca kuruluşun eklediği ya da değiştirdiği araç tipleri; hazır olanlar src/data/araclar.ts içindedir */
+  vehicles: Vehicle[]
+  carriers: Carrier[]
+  routes: Route[]
+  shipments: Shipment[]
   cbam: CbamState
   connections: Connection[]
   mappings: { id: string; name: string; columns: string[]; mapping: Mapping }[]

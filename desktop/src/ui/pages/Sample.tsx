@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, ExternalLink, Play } from 'lucide-react'
 import { addFlow, addRecipes, approved, expected, finishedSample, hasFlow, hasRecipes, isSample, MASTER_IDS, MONTH_IDS, pointTo, REPLIES, results, sampleAnswer, sampleBody, sampleForm, sampleRows, startSample, takeRows, YEAR, type Reply } from '../../data/ornek'
-import { KINDS, records } from '../../engine/master'
+import { countRecords } from '../../engine/master'
 import type { AppState } from '../../engine/types'
 import { pullText, rowsOf } from '../../scheduler'
 import { factorMap, getState, go, loadForms, native, nf, replaceState, run, toast, uid, update, useApp, useFactors, useForms, type PageId } from '../../store'
@@ -39,7 +39,7 @@ export function SamplePage() {
   useEffect(() => { void loadForms().catch(() => {}) }, [])
   if (!isSample(s)) return <Page title="Örnek süreç" sub="Örnek şirket açık değil."><Panel><p>Örnek şirketi Kuruluş ayarlarındaki "Yedek ve sıfırlama" bölümünden açabilirsiniz.</p></Panel></Page>
   const act = (key: string, fn: () => Promise<string[] | void>) => { setBusy(key); run(fn().then(t => { if (t) setSaid(x => ({ ...x, [key]: t })) }).finally(() => setBusy(''))) }
-  const master = KINDS.reduce((a, k) => a + records(s, k).length, 0), months = new Set(s.activities.filter(a => a.period.startsWith(String(YEAR))).map(a => a.period)).size
+  const master = countRecords(s), months = new Set(s.activities.filter(a => a.period.startsWith(String(YEAR))).map(a => a.period)).size
   const okays = REPLIES.filter(r => approved(s, r)), answered = (r: Reply) => forms.items.some(i => i.answered && !i.seen && i.form.partner.code === r.code), sent = (r: Reply) => forms.items.find(i => !i.answered && Date.parse(i.expires) > Date.now() && i.form.partner.code === r.code && i.form.note.startsWith('Bu bir denemedir'))
   const made = s.materials.length > 0 && s.products.length > 0 && s.meters.length > 0, done = [made, made && months === 12 && s.readings.length > 0 && s.products.some(p => p.production[YEAR]), okays.length === REPLIES.length || REPLIES.every(r => approved(s, r) || answered(r)), okays.length === REPLIES.length, hasFlow(s), hasRecipes(s)]
   const now = results(s, factors), goal = expected(), same = now.every((r, i) => Math.abs(r.value - goal[i].value) <= Math.max(.005, Math.abs(goal[i].value) * 1e-9)), at = [...done, same].findIndex(x => !x)

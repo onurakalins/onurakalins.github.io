@@ -25,7 +25,7 @@ export const MASTER_IDS = SETS.filter(x => x.master).map(x => idOf(x.set)), MONT
 /** Durum adım adım gidilen örnek şirket mi */
 export const isSample = (s: AppState) => s.demo && s.connections.some(c => c.id.startsWith(PRE))
 /** Henüz veri girilmemiş program: örnek şirket önerilir */
-export const isBlank = (s: AppState) => !s.activities.length && !s.products.length && !s.materials.length && !s.connections.length && !s.readings.length && !s.flows.length
+export const isBlank = (s: AppState) => !s.activities.length && !s.products.length && !s.materials.length && !s.connections.length && !s.readings.length && !s.flows.length && !s.shipments.length
 
 /** İlk adım: şirket kartı ve bağlantılar hazır, ana veri ve tüketim boş */
 export function startSample(base: string): AppState {

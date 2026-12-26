@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { emptyState } from '../src/data/bos'
 import { FACTORS } from '../src/data/factors'
 import { finishedSample, results } from '../src/data/ornek'
+import { computeRows, sumRows } from '../src/engine/calc'
 import { applyChanges, countChanges, diffTables, fromTables, received, TABLE_NAMES, toTables, type Tables } from '../src/engine/veritabani'
 import type { AppState, Factor } from '../src/engine/types'
 // @ts-expect-error düz JavaScript modülü
@@ -55,6 +56,10 @@ const full = (): AppState => {
     factorOverrides: { 'ng-m3': { basis: { kind: 'fuel', ncv: 0.036, co2: 56.1, ch4: 1, n2o: 0.1 }, source: 'Fatura', year: 2026, verification: 'kullanici' } },
     activities: s.activities.map((a, i) => i ? a : { ...a, note: 'not', ref: 'F-1', marketFactor: 0, batchId: 'b1', conn: 'c1', partial: true }), readings: s.readings.map((a, i) => i ? a : { ...a, batchId: 'b1', conn: 'c1', partial: true, source: 'excel' }),
     flows: s.flows.map(f => ({ ...f, nodes: f.nodes.map((x, i) => i ? x : { ...x, manualKg: 0, quantity: 5, qtyMode: 'elle' as const, icon: 'flame' }) })),
+    vehicles: [{ id: 'arac-tren', code: 'TREN', name: 'Yük treni', mode: 'demir', burn: 0.02, upstream: null, source: 'Kuruluşun değeri' }, { id: 'av', code: 'E-1', name: 'Elektrikli tır', mode: 'kara', burn: 0, upstream: 0.03, source: 'Ölçüm 2026' }], carriers: [{ id: 'nk', code: '900', name: 'Lojistik', country: 'TR', contact: 'a@ornek.invalid' }],
+    routes: [{ id: 'g1', code: 'G-001', name: 'Gebze → Ambarlı', origin: 'Gebze', destination: 'Ambarlı', mode: 'kara', km: 75.5 }, { id: 'g2', code: 'G-002', name: 'Ambarlı → Hamburg', origin: 'Ambarlı', destination: 'Hamburg', mode: 'deniz', km: 5900 }],
+    shipments: [{ id: 'sv1', no: 'S-1', date: '2026-03-04', direction: 'giden', siteId: s.sites[0].id, party: 'Müşteri', productId: s.products[0].id, tons: 22.5, payer: 'musteri', source: 'excel', note: 'not', legs: [{ id: 'a1', routeId: 'g1', vehicleId: 'av', km: 80, own: true, fuelId: 'diesel-car', fuel: 30 }, { id: 'a2', routeId: 'g2', vehicleId: 'arac-gemi-knt', carrierId: 'nk', carrierKg: 2000, carrierFull: true }] },
+      { id: 'sv2', no: 'S-2', date: '2026-04-05', direction: 'gelen', siteId: s.sites[0].id, partnerId: s.partners[0].id, materialId: m0.id, tons: 10, source: 'elle', legs: [{ id: 'a3', routeId: 'g1', vehicleId: 'arac-tir-33p' }] }],
     cbam: { operator: 'İşletmeci', regNo: '1', installationSiteId: s.sites[0].id, registryId: 'R', verifier: 'D', certPrice: 70.25, gridFactor: 0, goods: s.cbam.goods.map(g => ({ ...g, exportedT: 5, defaultValue: 0, benchmark: 1.5, carbonPricePaid: 3, nameEn: 'Profile', routeEn: 'Extrusion', precursors: [{ id: 'p1', name: 'Kütük', nameEn: 'Billet', cn: '7601', country: 'DE', ratio: 1.05, seeDirect: 1, seeIndirect: 0.5, basis: 'gercek', installation: 'X' }, { id: 'p2', name: 'Levha', cn: '7606', country: 'TR', ratio: 0, seeDirect: 0, seeIndirect: 0, basis: 'varsayilan' }] })) },
     connections: [...s.connections, { id: 'mi', name: 'MII', type: 'mii', url: 'https://mii.local', queryTemplate: 'P/Q', params: 'Param.1=1\nRowCount=5', auth: 'basic', username: 'u', rowPath: 'd.results', mapping: map, lastRun: '2026-02-03T04:05:06.000Z', lastStatus: 'tamam', lastLevel: 'ok', lastAuto: '2026-02-03T04:05:06.000Z', paused: 'şifre', masterKnown: true, schedule: { every: 'gun', at: '06:30', day: 1, months: 3, current: false, approve: true, since: '2026-01-01T00:00:00.000Z', pc: 'x' }, log: [{ at: '2026-02-03T04:05:06.000Z', auto: true, level: 'ok', text: 't' }] }],
     mappings: [{ id: 'es', name: 'dosya', columns: ['B', 'A'], mapping: map }], batches: [{ id: 'b2', at: '2026-03-01T00:00:00.000Z', name: 'yeni', source: 'excel', target: 'okuma', rows: 1, skipped: 0 }, { id: 'b1', at: '2026-02-01T00:00:00.000Z', name: 'eski', source: 'api', target: 'faaliyet', rows: 3, skipped: 2 }],
@@ -63,7 +68,7 @@ const full = (): AppState => {
 
 describe('tablolar ile program arasındaki çeviri', () => {
   it.each([['örnek', sample], ['bütün alanlar dolu', full], ['boş', emptyState]])('hiçbir bilgi kaybolmaz: %s', async (_, make) => {
-    const s = make(), t = JSON.parse(JSON.stringify(tables(s))) as Tables; const back = fromTables(t, null), sorted = (x: AppState) => { const c = clean(x); for (const k of ['sites', 'materials', 'meters', 'assets', 'partners', 'customFactors', 'activities', 'products', 'flows', 'readings', 'connections', 'mappings', 'batches']) c[k].sort((a: any, b: any) => a.id < b.id ? -1 : 1); for (const p of c.products) for (const l of p.lines) if (l.materialId) delete l.factorId; return c }
+    const s = make(), t = JSON.parse(JSON.stringify(tables(s))) as Tables; const back = fromTables(t, null), sorted = (x: AppState) => { const c = clean(x); for (const k of ['sites', 'materials', 'meters', 'assets', 'partners', 'customFactors', 'activities', 'products', 'flows', 'readings', 'connections', 'mappings', 'batches', 'vehicles', 'carriers', 'routes', 'shipments']) c[k].sort((a: any, b: any) => a.id < b.id ? -1 : 1); for (const p of c.products) for (const l of p.lines) if (l.materialId) delete l.factorId; return c }
     expect(sorted(back)).toEqual(sorted(s)); expect(countChanges(diffTables(t, tables(back)))).toBe(0); if (s.activities.length) expect(results(back, fmap(back))).toEqual(results(s, fmap(s)))
     // Değişen bir şey yoksa programdaki nesne aynen kalır
     expect(fromTables(t, s, tables(s))).toBe(s)
@@ -87,6 +92,13 @@ describe('Supabase ile eşitleme', () => {
     for (const n of TABLE_NAMES) expect((await q(`select count(*)::int n from public.${n}`))[0].n, n).toBe(t[n].length)
     const o = await pc(BOX[0], sample()); await o.sync(true); const r = Object.fromEntries(results(o.get(), fmap(o.get())).map(x => [x.key, x.value])), [y] = await q('select * from public.yillik_emisyonlar where sirket_id = $1', [o.get().sirket])
     expect([y.kapsam1_ton, y.kapsam2_ton, y.kapsam3_ton, y.toplam_ton].map(Number)).toEqual([r.s1, r.s2, r.s3, r.toplam].map(v => +v.toFixed(2)))
+  })
+  it('sevkiyatlar hazır özetlere girer, kendi aracı girmez; panelde değişen mesafe emisyonu değiştirir', async () => {
+    const a = await pc(BOX[0], { ...sample(), ...(({ vehicles, carriers, routes, shipments }) => ({ vehicles, carriers, routes, shipments }))(full()) }); await a.sync(true); const total = () => sumRows(computeRows(a.get(), fmap(a.get()), { year: 2026 })), view = async () => (await q('select kapsam1_ton::float a, kapsam3_ton::float b from public.yillik_emisyonlar where yil = 2026'))[0]
+    const t = total(); expect(await view()).toEqual({ a: +(t.s1 / 1000).toFixed(2), b: +(t.s3 / 1000).toFixed(2) }); expect((await q(`select kapsam, toplama_girer from public.sevkiyat_ayaklari where id = 'sv1|a1'`))[0]).toEqual({ kapsam: 1, toplama_girer: false })
+    const before = a.get().shipments; await q(`update public.guzergahlar set mesafe_km = 1000 where id = 'g1'`); await q(`update public.sevkiyatlar set tarih = '2026-05-09' where id = 'sv2'`); await a.sync(true); expect(a.get().shipments.find(x => x.id === 'sv1')).toBe(before.find(x => x.id === 'sv1')); expect(a.get().shipments.find(x => x.id === 'sv2')!.date).toBe('2026-05-09')
+    expect(+(await q(`select kg_co2e from public.sevkiyat_ayaklari where id = 'sv2|a3'`))[0].kg_co2e).toBeCloseTo(10 * 1000 * .07835, 6); expect((await q(`select donem from public.sevkiyatlar where id = 'sv2'`))[0].donem).toBe('2026-05'); expect(await a.sync(true)).toBe(0)
+    await q(`update public.arac_tipleri set yakma_kg_co2e_tkm = 0.5, kutuphane = null where id = 'arac-tir-33p'`); await a.sync(true); expect(a.get().vehicles.find(v => v.id === 'arac-tir-33p')!.burn).toBe(.5); expect(await a.sync(true)).toBe(0)
   })
   it('ikinci bilgisayar aynı şirketi açar, veri birebir aynı', async () => {
     const a = await pc(BOX[0], full()); await a.sync(true); const b = await pc(BOX[1], null, {}), list = await b.store.native!.dataList(); expect(list).toMatchObject([{ id: a.get().sirket, kayit: 253 }])

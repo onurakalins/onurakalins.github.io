@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-26",
+    "items": [
+      "Yeni ekran: Sevkiyatlar. Tedarikçiden gelen, müşteriye giden ve tesisler arası taşımaları tek tek ekleyebilir ya da Excel'den alabilirsiniz. Kamyon, gemi, kamyon gibi araç değişen yollar tek sevkiyatta durur.",
+      "Kapsamı program bulur: navlununu sizin ödediğiniz taşıma 4. kategoriye, müşterinin ödediği 9. kategoriye girer. Kendi aracınızın yakıtı iki kez sayılmaz.",
+      "Hesap önce harcanan yakıta, sonra nakliyecinin verdiği değere, ikisi de yoksa araç tipinin ortalamasına dayanır. Hangisinin kullanıldığı her satırda yazar.",
+      "Yakıtın üretimini de içeren, ISO 14083'ün istediği değer ayrı bir sütunda görünür. GRI toplamına girmez.",
+      "Ana veriye nakliyeciler, güzergâhlar ve 17 hazır araç tipi eklendi. Mesafe bir kez girilir, aynı yolda kendiliğinden gelir."
+    ]
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-26",
     "items": [

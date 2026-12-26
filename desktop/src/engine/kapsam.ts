@@ -12,8 +12,8 @@ const S1: [string, string, string, string][] = [
   ['1.kacak', 'Kaçak (fugitif) emisyonlar', 'Soğutucu gaz ve şalt gazı kaçakları', 'Kaçak gazlar'],
 ]
 const S3_HINT: Record<number, string> = {
-  1: 'Hammadde, ambalaj, kimyasal, su', 2: 'Makine, bina, araç alımı', 3: 'Yakıt ve elektriğin size ulaşana kadarki emisyonu', 4: 'Tedarikçiden fabrikaya nakliye', 5: 'Bertaraf edilen ve geri kazanılan atık',
-  6: 'Uçak, tren, taksi, konaklama', 7: 'Personel servisi ve özel araç', 8: 'Kiraladığınız bina ve araçlar', 9: 'Ürünün müşteriye sevkiyatı', 10: 'Yarı mamulün müşteride işlenmesi',
+  1: 'Hammadde, ambalaj, kimyasal, su', 2: 'Makine, bina, araç alımı', 3: 'Yakıt ve elektriğin size ulaşana kadarki emisyonu', 4: 'Tedarikçiden fabrikaya, tesisler arası ve navlununu sizin ödediğiniz sevkiyat', 5: 'Bertaraf edilen ve geri kazanılan atık',
+  6: 'Uçak, tren, taksi, konaklama', 7: 'Personel servisi ve özel araç', 8: 'Kiraladığınız bina ve araçlar', 9: 'Navlununu müşterinin ödediği sevkiyat', 10: 'Yarı mamulün müşteride işlenmesi',
   11: 'Enerji tüketen ürünün kullanım ömrü', 12: 'Ürünün geri dönüşümü ya da depolanması', 13: 'Kiraya verdiğiniz bina ve araçlar', 14: 'Franchise işletmelerin emisyonu', 15: 'Ortaklık ve yatırımların emisyonu',
 }
 export const SCOPE_TITLE = { 1: 'Doğrudan emisyonlar', 2: 'Satın alınan enerjiden dolaylı emisyonlar', 3: 'Değer zincirindeki diğer dolaylı emisyonlar' } as const

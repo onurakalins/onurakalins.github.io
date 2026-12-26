@@ -1,3 +1,4 @@
+import { shipmentEntries } from './tasima'
 import type { Activity, AppState, Factor, GasKey, GwpSet, Scope } from './types'
 
 /**
@@ -58,6 +59,8 @@ export interface Row {
   biogenicKg: number
   gj: number
   gases: Partial<Record<GasKey, number>>
+  /** Satır bir sevkiyattan geliyorsa onun kimliği; kayıt listesinde değil Sevkiyatlar ekranında değiştirilir */
+  shipmentId?: string
 }
 
 export interface Totals {
@@ -87,11 +90,7 @@ export function computeRows(state: AppState, factors: Map<string, Factor>, filte
   const out: Row[] = []
   const cache = new Map<string, UnitEmission>()
   const shares = new Map(state.sites.map(s => [s.id, siteShare(state, s.id)]))
-  for (const a of state.activities) {
-    if (filter.year && !a.period.startsWith(String(filter.year))) continue
-    if (filter.siteId && a.siteId !== filter.siteId) continue
-    const f = factors.get(a.factorId)
-    if (!f) continue
+  const put = (a: Activity, f: Factor, shipmentId?: string) => {
     let u = cache.get(f.id)
     if (!u) { u = unitEmission(f, state.company.gwp); cache.set(f.id, u) }
     const q = a.quantity * (shares.get(a.siteId) ?? 0)
@@ -101,9 +100,16 @@ export function computeRows(state: AppState, factors: Map<string, Factor>, filte
     out.push({
       activity: a, factor: f, scope: f.scope, kg,
       marketKg: f.scope === 2 && a.marketFactor != null ? q * a.marketFactor : kg,
-      biogenicKg: q * u.biogenic, gj: f.energy ? q * u.gj : 0, gases,
+      biogenicKg: q * u.biogenic, gj: f.energy ? q * u.gj : 0, gases, ...(shipmentId && { shipmentId }),
     })
   }
+  for (const a of state.activities) {
+    if (filter.year && !a.period.startsWith(String(filter.year))) continue
+    if (filter.siteId && a.siteId !== filter.siteId) continue
+    const f = factors.get(a.factorId)
+    if (f) put(a, f)
+  }
+  for (const x of shipmentEntries(state, factors, filter)) put(x.activity, x.factor, x.shipmentId)
   return out
 }
 
