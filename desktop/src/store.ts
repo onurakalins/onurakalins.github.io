@@ -231,7 +231,7 @@ export const SEARCH = 'ara:'
 export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'ornek' | 'veritabani' | 'pano' | 'faaliyet' | 'aktarim' | 'sevkiyat' | 'tedarikci' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
+export type PageId = 'ana' | 'ornek' | 'veritabani' | 'pano' | 'faaliyet' | 'aktarim' | 'tasima' | 'sevkiyat' | 'tasimaveri' | 'tedarikci' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }

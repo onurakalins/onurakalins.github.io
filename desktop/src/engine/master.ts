@@ -115,7 +115,11 @@ export const records = (s: AppState, k: MasterKind) => (k === 'arac' ? vehiclesO
 /** Hazır araç tipleri veride durmaz, yalnızca değiştirilenler ve eklenenler yazılır */
 const store = (k: MasterKind, list: Rec[]) => k === 'arac' ? list.filter(r => libraryVehicle(r.id) !== r as unknown as Vehicle) : list
 /** Kuruluşun kendi girdiği kayıtlar */
-export const countRecords = (s: AppState) => KINDS.reduce((a, k) => a + s[MASTER[k].list].length, 0)
+/** Menüde Taşıma bölümünde duran ana veriler */
+export const FREIGHT_KINDS: MasterKind[] = ['guzergah', 'nakliyeci', 'arac']
+export const isFreight = (k?: string) => FREIGHT_KINDS.includes(k as MasterKind)
+/** Ana veri kayıtları sayfasındaki kayıt sayısı */
+export const countRecords = (s: AppState) => KINDS.filter(k => !isFreight(k)).reduce((a, k) => a + s[MASTER[k].list].length, 0)
 /** Kodun yanında eşlenmesi gereken sütunlar */
 export const mustMap = (k: MasterKind) => MASTER[k].fields.filter(f => f.required && f.type === 'metin').map(f => f.key)
 

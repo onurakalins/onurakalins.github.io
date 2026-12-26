@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-26",
+    "items": [
+      "Menüde yeni bölüm: Taşıma. Sevkiyatlar, güzergâhlar, nakliyeciler ve araç tipleri artık bir arada.",
+      "Yeni ekran: Taşıma özeti. Emisyonu aylara, güzergâhlara, nakliyecilere ve taşıma yollarına göre grafikle ya da tabloyla gösterir. Excel'e aktarılır.",
+      "1 ton yükü 1 km taşımanın kaç gram CO₂e çıkardığını ve hesabın ne kadarının gerçek yakıt verisine dayandığını görürsünüz.",
+      "Güzergâh, nakliyeci ve araç tipleri Ana veri kayıtlarından Taşıma bölümündeki Güzergâh ve araçlar sayfasına geçti. Kayıtlarınız aynı."
+    ]
+  },
+  {
     "version": "0.28.1",
     "date": "2026-12-26",
     "items": [

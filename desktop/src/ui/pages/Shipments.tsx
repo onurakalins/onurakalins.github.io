@@ -4,7 +4,7 @@ import { S3_CATEGORIES } from '../../engine/calc'
 import { fold } from '../../engine/importer'
 import { categoryOf } from '../../engine/kapsam'
 import { DIRECTIONS, draftOf, draftProblem, freightCalculator, freightWarnings, FUELS, LEVELS, MODES, routeIndex, settle, shipmentSheets, shipmentTemplate, vehiclesOf, type Draft, type DraftLeg, type ShipmentResult } from '../../engine/tasima'
-import type { AppState, Direction, Mode, Shipment } from '../../engine/types'
+import type { AppState, Direction, Shipment } from '../../engine/types'
 import { exportSheets, exportTable, readWorkbook, type SheetData } from '../../excel'
 import { exact, go, nf, rate, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, ScopeTag, Segmented, Select, Text, type Opt } from '../kit'
@@ -21,7 +21,7 @@ const fresh = (s: AppState): Draft => { const site = s.sites[0]; return { id: ''
 
 export function Shipments({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), year = s.company.year, [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
-  const [q, setQ] = useState(''), [dir, setDir] = useState(''), [site, setSite] = useState(''), [level, setLevel] = useState(''), [page, setPage] = useState(0), [iso, setIso] = useState(remembered), linked = s.connections.some(c => c.ships), [ask, setAsk] = useState(false)
+  const [q, setQ] = useState(''), [dir, setDir] = useState(''), [site, setSite] = useState(''), [level, setLevel] = useState(id === 'eksik' ? id : ''), [page, setPage] = useState(0), [iso, setIso] = useState(remembered), linked = s.connections.some(c => c.ships), [ask, setAsk] = useState(false)
   const [edit, setEdit] = useState<Draft | null>(() => { const x = s.shipments.find(x => x.id === id); return x ? draftOf(s, x) : id === 'yeni' && s.sites.length ? fresh(s) : null })
   const all = useMemo(() => { const calc = freightCalculator(s, factors); return s.shipments.filter(x => x.date.startsWith(String(year))).map(x => ({ x, r: calc(x) })).sort((a, b) => b.x.date.localeCompare(a.x.date) || b.x.no.localeCompare(a.x.no, 'tr')) }, [s, factors, year])
   const names = useMemo(() => new Map([...s.partners, ...s.carriers, ...s.materials, ...s.products, ...s.sites].map(x => [x.id, x.name])), [s.partners, s.carriers, s.materials, s.products, s.sites])
@@ -30,7 +30,6 @@ export function Shipments({ id }: { id?: string }) {
     && (!q || fold([x.no, who(x), what(x), path(r), x.note, ...r.legs.map(l => `${l.vehicle?.name} ${names.get(l.leg.carrierId ?? '') ?? ''}`)].join(' ')).includes(fold(q)))), [all, dir, site, level, q, names])
   const warnings = useMemo(() => freightWarnings(s, factors, year, f => categoryOf(f) === '1.hareketli'), [s, factors, year])
   const sum = (pick: (r: ShipmentResult) => number) => rows.reduce((a, o) => a + pick(o.r), 0), bad = rows.filter(o => o.r.error).length, partial = rows.some(o => o.r.full == null), filtered = !!(q || dir || site || level)
-  const modes = (Object.keys(MODES) as Mode[]).map(m => { const legs = rows.flatMap(o => o.r.legs).filter(l => l.vehicle?.mode === m); return { m, legs, tkm: legs.reduce((a, l) => a + l.tkm, 0), kg: legs.reduce((a, l) => a + l.kg, 0), full: legs.some(l => l.full == null) ? null : legs.reduce((a, l) => a + l.full!, 0) } }).filter(o => o.legs.length)
   const last = Math.max(0, Math.ceil(rows.length / PAGE) - 1), p = Math.min(page, last)
   const read = (f?: File) => f && run(readWorkbook(f).then(sheets => setFile({ name: f.name, sheets })))
   const upload = <label className="btn plain">Excel'den al<input type="file" accept=".xlsx,.csv,.txt" hidden onChange={e => { read(e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -39,6 +38,7 @@ export function Shipments({ id }: { id?: string }) {
   if (file) return <ShipmentImport key={file.name} file={file} onClose={() => setFile(null)} />
 
   return <Page wide db={['sevkiyatlar', 'sevkiyat_ayaklari', 'guzergahlar', 'arac_tipleri', 'nakliyeciler']} title="Sevkiyatlar" sub={`${year} yılı, ${nf(rows.length)} sevkiyat, ${exact(sum(r => r.tkm))} t.km`} actions={<>
+    <Button onClick={() => go('tasima')}>Özeti aç</Button>
     <Button onClick={() => go('baglanti', linked ? undefined : 'yeni:sevkiyat')}>SAP'den çek</Button>
     <Button disabled={!rows.length} onClick={() => run(exportSheets(`sevkiyatlar-${year}.xlsx`, shipmentSheets(s, factors, rows.map(o => o.x))))}>Excel'e aktar</Button>{upload}
     <Button kind="primary" icon={<Plus size={16} />} disabled={!s.sites.length} onClick={() => setEdit(fresh(s))}>Sevkiyat ekle</Button></>}>
@@ -69,11 +69,8 @@ export function Shipments({ id }: { id?: string }) {
         {last > 0 && <div className="pager"><Button disabled={!p} onClick={() => setPage(p - 1)}>Önceki</Button><span>{p + 1} / {last + 1}</span><Button disabled={p === last} onClick={() => setPage(p + 1)}>Sonraki</Button></div>}
         {filtered && <p className="rowcount"><button type="button" className="linkish" onClick={() => setAsk(true)}>Listedeki {nf(rows.length)} sevkiyatı sil</button></p>}</>}
       </Panel>
-      {!!modes.length && <Panel title="Taşıma yoluna göre" sub="Kendi aracınız da dahil. Son sütun bir ton yükü bir kilometre taşımanın emisyonudur."><table><thead><tr><th>Taşıma yolu</th><th className="r">Ayak</th><th className="r">t.km</th><th className="r">t CO₂e</th>{iso && <th className="r">Yakıt üretimiyle t CO₂e</th>}<th className="r">kg CO₂e / t.km</th></tr></thead>
-        <tbody>{modes.map(o => <tr key={o.m}><td>{MODES[o.m]}</td><td className="r">{nf(o.legs.length)}</td><td className="r">{exact(o.tkm)}</td><td className="r">{t(o.kg)}</td>{iso && <td className="r">{t(o.full)}</td>}<td className="r">{o.tkm ? rate(o.kg / o.tkm) : '—'}</td></tr>)}</tbody></table>
-        {iso && <p className="muted">"Yakıt üretimiyle" sütunu, ISO 14083'ün istediği gibi yakıtın çıkarılıp araca ulaşana kadarki emisyonunu da ekler. Hazır hava yolu değerlerine yüksek irtifanın ısınma etkisi dahildir. Bilgi amaçlıdır: GRI raporuna girmez ve ISO 14083'e uygunluk belgesi yerine geçmez.</p>}</Panel>}
     </>}
-    {edit && <ShipmentForm value={edit} iso={iso} onClose={() => { setEdit(null); if (id) go('sevkiyat') }} />}
+    {edit && <ShipmentForm value={edit} iso={iso} onClose={() => { setEdit(null); if (id && id !== 'eksik') go('sevkiyat') }} />}
     {ask && <Modal title={`${nf(rows.length)} sevkiyat silinsin mi?`} onClose={() => setAsk(false)} footer={<><Button onClick={() => setAsk(false)}>Vazgeç</Button><Button kind="danger" onClick={() => { const gone = new Set(rows.map(o => o.x.id)); update(x => ({ ...x, shipments: x.shipments.filter(o => !gone.has(o.id)) }), `${nf(gone.size)} sevkiyat silindi`); setAsk(false) }}>Sevkiyatları sil</Button></>}><p>Şu an listede görünen bütün sevkiyatlar silinir. Güzergâh, araç tipi ve nakliyeci kayıtları kalır.</p></Modal>}
   </Page>
 }

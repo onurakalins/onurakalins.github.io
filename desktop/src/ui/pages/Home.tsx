@@ -32,11 +32,11 @@ export const ScopeBar = ({ v }: { v: [number, number, number] }) => {
 export function HomePage() {
   const s = useApp(), factors = useFactors(), year = s.company.year
   const d = useMemo(() => {
-    const rows = computeRows(s, factors, { year }), t = sumRows(rows), prev = sumRows(computeRows(s, factors, { year: year - 1 }))
+    const rows = computeRows(s, factors, { year }), freight = rows.reduce((a, r) => a + (r.shipmentId ? r.kg : 0), 0), t = sumRows(rows), prev = sumRows(computeRows(s, factors, { year: year - 1 }))
     const months = Array.from({ length: 12 }, (_, m) => ({ label: monthName(m), value: rows.reduce((a, r) => +r.activity.period.slice(5) === m + 1 ? a + r.kg / 1000 : a, 0) }))
     const have = new Set(rows.map(r => r.activity.period))
     const prevSame = sumRows(computeRows(s, factors, { year: year - 1 }).filter(r => have.has(`${year}${r.activity.period.slice(4)}`)))
-    return { buys: purchaseShare(rows), t, prev, months, count: have.size, delta: prevSame.total ? t.total / prevSame.total - 1 : null }
+    return { buys: purchaseShare(rows), freight, t, prev, months, count: have.size, delta: prevSame.total ? t.total / prevSame.total - 1 : null }
   }, [s, factors, year])
   const flow = s.flows[0], fr = useMemo(() => flow && computeFlow(s, flow, factors, s.company.gwp), [s, factors, flow])
   const product = s.products[0], pcf = product && computePcf(s, factors, product, year)
@@ -78,13 +78,19 @@ export function HomePage() {
       <Tile page="urun" title="Ürün ayak izi" sub={product ? product.name : 'Beşikten kapıya ve mezara'} value={pcf ? num(pcf.gate) : '0'} unit={product ? `kg CO₂e / ${product.unit}, beşikten kapıya` : 'ürün'} />
       <Tile page="cbam" title="CBAM" sub={cbam.length ? cbam[0].productName : 'AB ihracatı için gömülü emisyon'} value={cbam.length ? num(cbam[0].seeRelevant) : '0'} unit={cbam.length ? 't CO₂e / t ürün' : 'ürün'} />
     </div>
+    <h2>Taşıma</h2>
+    <div className="tiles">
+      <Tile page="tasima" title="Taşıma özeti" sub="Güzergâh, nakliyeci ve taşıma yoluna göre" wide value={tons(d.freight)} unit={`t CO₂e, ${year}`} />
+      <Tile page="sevkiyat" title="Sevkiyatlar" sub="SAP'den, Excel'den ya da elle" value={nf(s.shipments.filter(x => x.date.startsWith(String(year))).length)} unit={`sevkiyat, ${year}`} />
+      <Tile page="tasimaveri" title="Güzergâh ve araçlar" sub="Güzergâh, nakliyeci, araç tipi" value={nf(s.routes.length)} unit="güzergâh" />
+    </div>
     <h2>Veri</h2>
     <div className="tiles">
-      <Tile page="faaliyet" title="Faaliyet verileri" sub="Yakıt, elektrik, malzeme, taşıma" value={nf(s.activities.filter(a => a.period.startsWith(String(year))).length)} unit={`kayıt, ${year}`} />
+      <Tile page="faaliyet" title="Faaliyet verileri" sub="Yakıt, elektrik, malzeme, atık" value={nf(s.activities.filter(a => a.period.startsWith(String(year))).length)} unit={`kayıt, ${year}`} />
       <Tile page="aktarim" title="Excel aktarımı" sub="Dosyayı yükleyin, sütunları eşleyin" value={nf(s.batches.length)} unit="aktarım" />
       <Tile page="tedarikci" title="Tedarikçi verisi" sub={news ? `${nf(news)} tedarikçi cevabı onayınızı bekliyor` : 'Form gönderin, dönen değerleri onaylayın'} value={d.buys.share == null ? nf(s.customFactors.filter(f => f.supplier).length) : pct(d.buys.share, 0)} unit={due ? `${d.buys.share == null ? 'onaylı değer' : 'gerçek veri'}, ${nf(due)} belgenin süresi doluyor` : d.buys.share == null ? 'onaylı değer' : 'satın almada gerçek veri'} />
       <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit={attention ? `bağlantı, ${attention} tanesi sizi bekliyor` : 'bağlantı'} />
-      <Tile page="anaveri" title="Ana veri kayıtları" sub="Tesis, ürün, malzeme, sayaç, tedarikçi, güzergâh" value={nf(countRecords(s))} unit={bare ? `kayıt, ${bare} malzemenin faktörü eksik` : 'kayıt'} />
+      <Tile page="anaveri" title="Ana veri kayıtları" sub="Tesis, ürün, malzeme, sayaç, tedarikçi, ekipman" value={nf(countRecords(s))} unit={bare ? `kayıt, ${bare} malzemenin faktörü eksik` : 'kayıt'} />
       <Tile page="faktor" title="Emisyon faktörleri" sub="IPCC, DEFRA ve kendi değerleriniz" value={nf(unverified)} unit="kullanılan faktör doğrulanmalı" />
     </div>
     <h2>Raporlama</h2>

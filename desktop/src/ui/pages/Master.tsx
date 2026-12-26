@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { ASSET_KINDS, applyMaster, cellOut, dotted, guessColumns, KINDS, MASTER, materialRate, mustMap, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
+import { ASSET_KINDS, applyMaster, cellOut, dotted, guessColumns, FREIGHT_KINDS, isFreight, KINDS, MASTER, materialRate, mustMap, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
 import { libraryVehicle, MODES } from '../../engine/tasima'
 import { UNITS } from '../../engine/units'
 import { fold, type RawRow } from '../../engine/importer'
@@ -17,7 +17,7 @@ const unitOptions = UNITS.map(x => ({ value: x, label: x }))
 
 const TABLE: Record<MasterKind, TableName> = { tesis: 'tesisler', urun: 'urunler', malzeme: 'malzemeler', sayac: 'sayaclar', ekipman: 'ekipmanlar', tedarikci: 'tedarikciler', nakliyeci: 'nakliyeciler', guzergah: 'guzergahlar', arac: 'arac_tipleri' }
 export function Master({ id }: { id?: string }) {
-  const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind]
+  const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind], freight = isFreight(kind)
   const [naming, setNaming] = useState(false), [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
   const all = records(s, kind), list = all.filter(r => !q || fold(d.fields.map(f => cellOut(s, factors, f, r)).join(' ')).includes(fold(q)))
   const cols = d.fields.filter(f => !f.detail && !f.virtual), open = kind === 'guzergah' ? 'origin' : 'name', out = d.fields.filter(f => !f.virtual), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
@@ -26,8 +26,8 @@ export function Master({ id }: { id?: string }) {
   const read = (f?: File) => f && run(readWorkbook(f).then(sheets => setFile({ name: f.name, sheets })))
   if (file) return <MasterImport key={file.name} kind={kind} file={file} onClose={() => setFile(null)} />
 
-  return <Page db={[TABLE[kind]]} title="Ana veri kayıtları" sub="Hesapların, akışların ve aktarımların ortak kullandığı kayıtlar. Burada yaptığınız değişiklik kullanıldığı her yere yansır.">
-    <Segmented label="Ana veri türü" value={kind} onChange={k => { setQ(''); go('anaveri', k) }} options={KINDS.map(k => ({ value: k, label: `${MASTER[k].title} ${nf(records(s, k).length)}` }))} />
+  return <Page db={[TABLE[kind]]} title={freight ? 'Güzergâh ve araçlar' : 'Ana veri kayıtları'} sub={freight ? 'Sevkiyatların ortak kullandığı kayıtlar. Burada yaptığınız değişiklik kullanıldığı bütün sevkiyatlara yansır.' : <>Hesapların, akışların ve aktarımların ortak kullandığı kayıtlar. Burada yaptığınız değişiklik kullanıldığı her yere yansır. <button type="button" className="linkish" onClick={() => go('tasimaveri')}>Güzergâh, nakliyeci ve araç tipleri</button> Taşıma bölümünde.</>}>
+    <Segmented label="Ana veri türü" value={kind} onChange={k => { setQ(''); go(freight ? 'tasimaveri' : 'anaveri', k) }} options={(freight ? FREIGHT_KINDS : KINDS.filter(k => !isFreight(k))).map(k => ({ value: k, label: `${MASTER[k].title} ${nf(records(s, k).length)}` }))} />
     {!!stray.length && <Panel title={`${nf(stray.length)} sayaç ana veride yok`} sub="Okumalarda ya da enerji akışlarında geçiyor." actions={<>{sure.length < stray.length && <Button kind="primary" onClick={() => setNaming(true)}>Önerilen adlarla ekle</Button>}{!!sure.length && <Button onClick={() => update(x => sure.reduce((a, r) => saveRecord(a, 'sayac', strip(r)), x), `${nf(sure.length)} sayaç eklendi`)}>{sure.length === stray.length ? 'Hepsini ekle' : `Akıştaki ${nf(sure.length)} sayacı ekle`}</Button>}</>}>
       <div className="actions">{stray.slice(0, 30).map(r => <Button key={String(r.tag)} icon={<Plus size={14} />} onClick={() => setEdit({ ...r, sure: undefined })}>{String(r.tag)}</Button>)}</div></Panel>}
     <Panel title={d.title} sub={d.sub} actions={<>

@@ -132,6 +132,12 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 - Mesafe güzergâhtadır. Sevkiyatta yazılan yeni güzergâh ana veriye `G-001` biçiminde eklenir.
 - Excel'de aynı numaralı satırlar tek sevkiyatın ayaklarıdır. Var olan numara güncellenir. SAP sütun adları (TKNUM, WADAT_IST, BTGEW, ROUTE, VSART, INCO1) tanınır.
 
+### Taşıma özeti
+
+- `freightSummary` (`src/engine/tasimaOzet.ts`) sevkiyatları aya, güzergâha, nakliyeciye, taşıma yoluna ve hesabın dayanağına göre toplar. Dökümlerin her biri Kapsam 3'ün 4. ve 9. kategorilerindeki sevkiyat toplamına eşittir, test bunu denetler.
+- Kendi araçlar toplamda yoktur; kutu işaretlenirse yalnızca dökümlere girer.
+- Güzergâh, nakliyeci ve araç tipleri ana veridir ama menüde Taşıma bölümünde durur (`FREIGHT_KINDS`).
+
 ### SAP'den sevkiyat
 
 - Bağlantıda "Ne gelecek?" alanı Sevkiyatlar olur (`Connection.ships`). Program S/4HANA'nın standart servis adresini yazar: `API_OUTBOUND_DELIVERY_SRV/A_OutbDeliveryHeader` ve `API_INBOUND_DELIVERY_SRV/A_InbDeliveryHeader`. Yalnızca mal hareketi yapılmış teslimatlar istenir. Alan adları SAP'nin yayımladığı SDK paketinden alındı, gerçek bir S/4HANA'da denenmedi. Transportation Management ve ECC için hazır adres yoktur, kuruluşun OData ya da MII sorgusu yazılır.

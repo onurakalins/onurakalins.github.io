@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, History, Boxes, Building2, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, X } from 'lucide-react'
+import { BarChart3, ChartPie, Route as RouteIcon, History, Boxes, Building2, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, X } from 'lucide-react'
 import { dismiss, go, native, replaceState, run, uid, update, useApp, useAuth, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { emptyState } from '../data/bos'
 import { isSample } from '../data/ornek'
@@ -24,6 +24,8 @@ import { MailPage } from './pages/Mail'
 import { LogPage } from './pages/Log'
 import { DatabasePage } from './pages/Database'
 import { SampleOffer, SamplePage, useSampleServer } from './pages/Sample'
+import { Freight } from './pages/Freight'
+import { isFreight } from '../engine/master'
 import { Shipments } from './pages/Shipments'
 import { Suppliers } from './pages/Suppliers'
 import { Users } from './pages/Users'
@@ -32,7 +34,8 @@ const I = 18
 export const NAV: { group: string; admin?: boolean; items: { id: PageId; label: string; icon: ReactNode; sample?: boolean }[] }[] = [
   { group: '', items: [{ id: 'ana', label: 'Ana sayfa', icon: <Home size={I} /> }, { id: 'ornek', label: 'Örnek süreç', icon: <ListChecks size={I} />, sample: true }, { id: 'pano', label: 'Karbon panosu', icon: <BarChart3 size={I} /> }] },
   { group: 'Ana veri', items: [{ id: 'anaveri', label: 'Ana veri kayıtları', icon: <Database size={I} /> }, { id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }] },
-  { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'sevkiyat', label: 'Sevkiyatlar', icon: <Truck size={I} /> }, { id: 'tedarikci', label: 'Tedarikçi verisi', icon: <Handshake size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
+  { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'tedarikci', label: 'Tedarikçi verisi', icon: <Handshake size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
+  { group: 'Taşıma', items: [{ id: 'tasima', label: 'Taşıma özeti', icon: <ChartPie size={I} /> }, { id: 'sevkiyat', label: 'Sevkiyatlar', icon: <Truck size={I} /> }, { id: 'tasimaveri', label: 'Güzergâh ve araçlar', icon: <RouteIcon size={I} /> }] },
   { group: 'Ürün ve süreç', items: [{ id: 'akis', label: 'Enerji akışı', icon: <Gauge size={I} /> }, { id: 'urun', label: 'Ürün ayak izi', icon: <Boxes size={I} /> }] },
   { group: 'Raporlar', items: [{ id: 'gri', label: 'GRI raporu', icon: <FileText size={I} /> }, { id: 'cbam', label: 'CBAM', icon: <Ship size={I} /> }, { id: 'gunluk', label: 'İşlem günlüğü', icon: <History size={I} /> }] },
   { group: 'Ayarlar', items: [{ id: 'kurulus', label: 'Kuruluş ayarları', icon: <Building2 size={I} /> }, { id: 'guncelleme', label: 'Güncelleme', icon: <Download size={I} /> }] },
@@ -53,9 +56,11 @@ function Shell() {
   useSampleServer(sample)
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), ...s.shipments.map(x => +x.date.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   const page = {
-    ana: <HomePage />, ornek: <SamplePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, sevkiyat: <Shipments key={route.id} id={route.id} />, tedarikci: <Suppliers />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
+    ana: <HomePage />, ornek: <SamplePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, tasima: <Freight />, tasimaveri: <Master id={route.id ?? 'guzergah'} />, sevkiyat: <Shipments key={route.id} id={route.id} />, tedarikci: <Suppliers />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
     urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, gunluk: <LogPage />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />, kullanicilar: admin ? <Users /> : <HomePage />, eposta: admin ? <MailPage /> : <HomePage />, hesapyeri: admin ? <CloudPage /> : <HomePage />, veritabani: admin ? <DatabasePage /> : <HomePage />,
   }[route.page]
+  // Güzergâh, nakliyeci ve araç tipleri nereden açılırsa açılsın Taşıma bölümünde görünür
+  const here = route.page === 'anaveri' && isFreight(route.id) ? 'tasimaveri' : route.page
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>
     <header className="bar">
       <Button kind="ghost" aria-label="Menüyü daralt ya da genişlet" icon={<PanelLeft size={18} />} onClick={() => setSlim(!slim)} />
@@ -66,7 +71,7 @@ function Shell() {
       {user && <div className="me">{user.offline && <span className="demo">İnternetsiz</span>}<Button kind="ghost" title="Hesabım" icon={<UserRound size={17} />} onClick={() => setChange(true)}>{user.name}</Button><Button kind="ghost" title="Çıkış yap" aria-label="Çıkış yap" icon={<LogOut size={17} />} onClick={() => run(signOut())} /></div>}
     </header>
     <nav aria-label="Ana menü">{NAV.filter(g => !g.admin || admin).map(g => <div key={g.group}>{g.group && <h2>{g.group}</h2>}{g.items.filter(i => !i.sample || sample).map(i =>
-      <button type="button" key={i.id} title={i.label} aria-current={route.page === i.id ? 'page' : undefined} onClick={() => go(i.id)}>{i.icon}<span>{i.label}</span></button>)}</div>)}</nav>
+      <button type="button" key={i.id} title={i.label} aria-current={here === i.id ? 'page' : undefined} onClick={() => go(i.id)}>{i.icon}<span>{i.label}</span></button>)}</div>)}</nav>
     <main>{page}</main>
     <FactorPicker />
     {change && user && <AccountModal user={user} mail={!!auth?.mail} onClose={() => setChange(false)} />}
