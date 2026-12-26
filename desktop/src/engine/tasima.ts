@@ -251,6 +251,8 @@ export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: Ship
   const finder = <T extends { id: string; name: string }>(list: T[], code: (x: T) => string) => { const a = new Map(list.map(x => [bare(code(x)), x.id])), b = new Map(list.map(x => [fold(x.name), x.id])); return (t: string) => t ? a.get(bare(t)) ?? b.get(fold(t)) : undefined }
   const site = finder(s.sites, x => x.code), partner = finder(s.partners, x => x.code), carrier = finder<Carrier>(s.carriers, x => x.code), material = finder(s.materials, x => x.code), product = finder(s.products, x => x.sku)
   const ours = (t: string) => { const x = fold(t); return !x ? undefined : site(t) ?? (x.length > 3 ? s.sites.find(y => fold(y.name).split(/[\s,]+/).includes(x))?.id : undefined) }
+  // Aynı araç adı binlerce satırda geçer, bir kez aranır
+  const cars = new Map<string, string | undefined>(), vehicle = (t: string) => { if (!cars.has(t)) cars.set(t, guessVehicle(t, vehicles)); return cars.get(t) }
   const siteName = (id?: string) => s.sites.find(x => x.id === id)?.name ?? ''
   const dec = Object.fromEntries((['weight', 'km', 'fuel', 'carrierKg'] as const).map(k => [k, cols[k] && !opt.dot ? detectDecimal(rows.map(r => r[cols[k]!])) : '.'])) as Record<string, ',' | '.' | null>
   const number = (r: RawRow, k: 'weight' | 'km' | 'fuel' | 'carrierKg', label: string): number | null => {
@@ -288,7 +290,7 @@ export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: Ship
       if ((!origin || !destination) && home && other && hint) { const [a, b] = hint === 'gelen' ? [other, home] : [home, other]; origin ||= a; destination ||= b }
       if (!origin || !destination) throw 'Nereden ve nereye gittiği yazmıyor'
       const was = prev?.legs.find(l => fold(l.origin) === fold(origin) && fold(l.destination) === fold(destination)), car = cell(row, 'vehicle'), plain = opt.conn ? was?.vehicleId ?? fixed.vehicle : fixed.vehicle ?? was?.vehicleId
-      const general = known && vehicles.find(x => x.code === byMode[known.mode])?.id, vehicleId = car ? m.vehicles[car] || guessVehicle(car, vehicles) : plain && (!known || modes.get(plain)?.mode === known.mode) ? plain : general ?? plain, v = vehicleId ? modes.get(vehicleId) : undefined
+      const general = known && vehicles.find(x => x.code === byMode[known.mode])?.id, vehicleId = car ? m.vehicles[car] || vehicle(car) : plain && (!known || modes.get(plain)?.mode === known.mode) ? plain : general ?? plain, v = vehicleId ? modes.get(vehicleId) : undefined
       if (!v) { if (car) unknown.add(car); throw car ? `Araç tipi tanınmadı: "${car}"` : 'Araç tipi yok' }
       const own = cols.own ? yes(fold(cell(row, 'own'))) : !!was?.own; if (own === null) throw `"Kendi aracımız" evet ya da hayır olmalı: "${cell(row, 'own')}"`
       const firm = cell(row, 'carrier'), carrierId = cols.carrier ? firm ? carrier(firm) ?? NEW + firm : undefined : was?.carrierId
