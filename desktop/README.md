@@ -136,6 +136,7 @@ Program boşken *Ana sayfa* (ilk kurulumda karşılama ekranı) örnek şirketi 
 
 - Kopya tek yönlüdür ve değişiklikten yaklaşık 15 saniye sonra güncellenir. Yalnızca değişen satırlar yazılır, hata olursa tablolar önceki hâlinde kalır.
 - Satır güvenliği açık, Data API yetkileri kapalıdır: tabloları yalnızca projeye girebilenler ve doğrudan veritabanı bağlantısı olanlar okur.
+- Aynı tablolar `yaprak` şemasında da görünüm olarak durur; veri tek yerde, `public` şemasındadır.
 - `yillik_emisyonlar` ve `aylik_emisyonlar` hazır özetlerdir. GRI açıklamaları, CBAM ayarları, bağlantı tanımları, şifreler ve tedarikçi e-postaları yazılmaz.
 - Sütunları `src/engine/veritabani.ts` belirler; tabloyla birlikte değiştirilmelidir.
 

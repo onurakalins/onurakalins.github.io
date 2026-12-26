@@ -66,6 +66,14 @@ describe('Supabase kopyası', () => {
     expect((await q(`select count(*)::int n from pg_tables where schemaname = 'public' and not rowsecurity`))[0].n).toBe(0)
     expect((await q(`select has_function_privilege('anon', 'yaprak.veri_yaz(uuid, jsonb)', 'execute') v`))[0].v).toBe(false)
   })
+  it('yaprak şemasındaki görünümler public ile aynı satırları ve sütunları gösterir, dışarı kapalıdır', async () => {
+    const p = pc(BOX[0]); p.turn(true); await p.save(tables(finishedSample('x')))
+    for (const n of [...names, 'yillik_emisyonlar', 'aylik_emisyonlar']) {
+      const rows = (sch: string) => q(`select to_jsonb(x) j from ${sch}.${n} x order by to_jsonb(x)::text`), a = await rows('public'); expect(a.length, n).toBeGreaterThan(0); expect(await rows('yaprak'), n).toEqual(a)
+      expect((await q(`select has_table_privilege('anon', $1, 'select') or has_table_privilege('authenticated', $1, 'select') v`, [`yaprak.${n}`]))[0].v, n).toBe(false)
+    }
+    await p.remove(); expect(await q('select 1 from yaprak.faaliyetler')).toHaveLength(0)
+  })
   it('olmayan kayda bakan kimlik boş yazılır, boş şirket de geçerlidir', async () => {
     const s = finishedSample('x'), bozuk: AppState = { ...s, partners: [], materials: [], meters: [], assets: [], sites: [] }, p = pc(BOX[0]); p.turn(true); expect(await p.save(tables(bozuk))).toBe(true); expect(await p.save(tables(emptyState()))).toBe(true)
     expect(JSON.stringify(tables({ ...s, partners: s.partners.map(x => ({ ...x, email: 'gizli@ornek.invalid' })) }))).not.toContain('gizli@')
