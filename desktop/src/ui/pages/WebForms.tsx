@@ -41,7 +41,7 @@ export function ApiModal({ api, onClose }: { api: ApiAccess; onClose: () => void
         <small>Anahtarı e-posta metniyle birlikte göndermeyin, telefon ya da mesaj gibi ayrı bir yoldan iletin.</small></div>
       <div className="field"><label>Tedarikçiye gidecek metin</label><pre className="mailtext">{m.body}</pre></div>
       <p className="muted">{nf(form.mats.length)} malzeme için {day(expires)} tarihine kadar geçerli. Gelen değerler siz onaylamadan hesaba girmez.</p>
-      <p><a href={guide} target="_blank" rel="noreferrer">Tedarikçinin göreceği API kılavuzu</a></p></div></Modal>
+      <p><a className="linkish" href={guide} target="_blank" rel="noreferrer">Tedarikçinin göreceği API kılavuzu</a></p></div></Modal>
 }
 
 export function ApiPanel({ onShow }: { onShow: (a: ApiAccess) => void }) {

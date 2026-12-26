@@ -147,6 +147,13 @@ Tedarikçi, `form/` klasöründeki sayfayı (GitHub Pages) kendisine özel bağl
 - Gönderilen formlar `formlar.json` dosyasında, bağlantı anahtarları işletim sisteminin anahtarlığında durur. Yedeğe girmezler.
 - Denemek için `YAPRAK_FORM` ortam değişkeniyle sayfanın adresi değiştirilebilir.
 
+### Tedarikçi API'si
+Tedarikçinin sistemi değerleri `yaprak-tedarikci` işlevine gönderir, kılavuzu `form/api/` sayfasındadır. İnternet formunun bağlantısını kullanır, ek kurulum istemez; işlev `verify_jwt: false` ile yüklenir.
+
+- Her tedarikçinin kendi anahtarı vardır. Anahtar işletim sisteminin anahtarlığında durur, veritabanına yazılmaz.
+- İşlev gelen veriyi istek sırasında denetler, anahtardan çıkan şifreyle kapatıp bekletir. Program beş dakikada bir alır, sonra içerik silinir.
+- Aynı veri arka arkaya gelirse bir kez kaydedilir. Bir anahtar saatte en çok 60 gönderim yapabilir.
+
 ### Otomatik çekme
 
 Bağlantı formunda saatlik, günlük, haftalık veya aylık takvim seçilir. Program açıkken ya da arka plandayken çalışır, tamamen kapalıyken kaçırılan çekme açılışta bir kez yapılır.

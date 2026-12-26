@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-26",
+    "items": [
+      "Tedarikçi API'si: tedarikçinin sistemi karbon ayak izini doğrudan gönderir. Form oluştur penceresinde API'yi seçip tedarikçiye özel anahtar oluşturun.",
+      "API ile gelen değerler form cevapları gibi Tedarikçi verisi sayfasına düşer, siz onaylamadan hesaba girmez.",
+      "Tedarikçiye gidecek e-posta metni ile Türkçe ve İngilizce API kılavuzu hazır.",
+      "Malzeme listesi ve süre, anahtar değişmeden yenilenebilir. Anahtarı sildiğinizde tedarikçinin erişimi hemen kapanır."
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-26",
     "items": [
