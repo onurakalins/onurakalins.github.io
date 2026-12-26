@@ -4,10 +4,10 @@ const data = require('./ornek.json')
 
 const spread = (list, row) => Array.from({ length: 12 }, (_, m) => `${data.yil}-${String(m + 1).padStart(2, '0')}`).flatMap((Donem, m) => list.filter(x => x.Aylar[m]).map(x => row(x, Donem, x.Aylar[m])))
 /** Ayın alımı ya da üretimi yüklere bölünür, her yük bir sevkiyattır */
-const loads = () => data.sevkiyat.flatMap(x => (data.tuketim.find(t => t.Kaynak === x.Matnr) ?? data.uretim.find(u => u.Urun === x.Matnr)).Aylar.flatMap((total, m) => Array.from({ length: Math.ceil(total / x.Yuk) }, (_, i, n = Math.ceil(total / x.Yuk)) => {
-  const mm = String(m + 1).padStart(2, '0')
-  return { Tknum: `${x.No}${mm}${String(i + 1).padStart(3, '0')}`, Wadat: `${data.yil}${mm}${String(1 + Math.floor(i * 28 / n)).padStart(2, '0')}`, Werks: '1010', Yon: x.Yon, Firma: x.Firma, Matnr: x.Matnr, Brgew: Math.round(Math.min(x.Yuk, total - i * x.Yuk) * 1000) / 1000, Gewei: 'TO', Route: x.Route, Vsart: x.Vsart, Tdlnr: x.Tdlnr, Inco1: x.Inco1 }
-}))).sort((a, b) => a.Wadat.localeCompare(b.Wadat) || a.Tknum.localeCompare(b.Tknum))
+const loads = () => data.sevkiyat.flatMap(x => { let k = 0; return (data.tuketim.find(t => t.Kaynak === x.Matnr) ?? data.uretim.find(u => u.Urun === x.Matnr)).Aylar.flatMap((total, m) => { const n = Math.ceil(total / x.Yuk), mm = String(m + 1).padStart(2, '0'); return Array.from({ length: n }, (_, i) => {
+  // Yükler güzergâhlara sırayla dağılır, küçük kalan profil yükü uçakla gider
+  const Brgew = Math.round(Math.min(x.Yuk, total - i * x.Yuk) * 1000) / 1000, Route = x.Acil && Brgew < 10 ? x.Acil : x.Sira[k++ % x.Sira.length], h = data.hat[Route]
+  return { Tknum: `${x.No}${mm}${String(i + 1).padStart(3, '0')}`, Wadat: `${data.yil}${mm}${String(1 + Math.floor(i * 28 / n)).padStart(2, '0')}`, Werks: '1010', Yon: x.Yon, Firma: x.Firma ?? h.Firma, Matnr: x.Matnr, Brgew, Gewei: x.Birim ?? 'TO', Route, Vsart: h.Vsart, Tdlnr: h.Tdlnr, Inco1: h.Inco1 } }) }) }).sort((a, b) => a.Wadat.localeCompare(b.Wadat) || a.Tknum.localeCompare(b.Tknum))
 const SETS = {
   ...Object.fromEntries(Object.entries(data.ana).map(([k, rows]) => [k, () => rows])),
   Tuketim: () => spread(data.tuketim, (x, Donem, Miktar) => ({ Donem, Tesis: x.Tesis, Kaynak: x.Kaynak, Lifnr: x.Lifnr ?? '', Miktar, Birim: x.Birim, BelgeNo: `${x.Tesis}-${Donem}-${x.Belge}` })),

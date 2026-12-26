@@ -41,7 +41,7 @@ let { app, p } = await open()
 await p.waitForSelector('text=Yönetici hesabı'); await p.getByLabel('Şifre', { exact: true }).fill('deneme-sifre-1'); await p.getByLabel('Şifre (tekrar)').fill('deneme-sifre-1'); await btn(p, 'Hesabı aç').click()
 await p.getByLabel('Kodu güvenli').check(); await btn(p, 'Programa gir').click()
 // Kurulu programın içindeki örnek SAP sunucusu: ana veri ve on iki ay gerçekten çekilir
-await btn(p, 'Örnek şirketi adım adım deneyin').click(); await btn(p, 'Ana verileri çek').click(); await p.locator('.steps > li.done').first().waitFor(); await btn(p, '12 ayı çek').click(); await p.getByText('SAP aylık tüketim: 217 yeni kayıt').waitFor(); await p.getByText('SAP sevkiyatlar: 605 yeni sevkiyat').waitFor(); await p.screenshot({ path: `${shots}/0-ornek.png` }); ok('örnek şirketin verisi programın içindeki sunucudan çekildi')
+await btn(p, 'Örnek şirketi adım adım deneyin').click(); await btn(p, 'Ana verileri çek').click(); await p.locator('.steps > li.done').first().waitFor(); await btn(p, '12 ayı çek').click(); await p.getByText('SAP aylık tüketim: 217 yeni kayıt').waitFor(); await p.getByText('SAP sevkiyatlar: 641 yeni sevkiyat').waitFor(); await p.screenshot({ path: `${shots}/0-ornek.png` }); ok('örnek şirketin verisi programın içindeki sunucudan çekildi')
 await page(p); await p.waitForSelector(`text=Yüklü sürüm ${oldV}`); await p.screenshot({ path: `${shots}/1-ayarlar.png` })
 await p.waitForSelector('.panel >> text=/Yayımlanmış bir sürüm bulunamadı|Program güncel|sürümü hazır/'); console.log('GitHub yanıtı:', (await p.locator('.panel').first().innerText()).replace(/\s+/g, ' '))
 await app.close(); kill()

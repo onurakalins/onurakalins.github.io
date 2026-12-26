@@ -15,8 +15,8 @@ const sum = (l: { kg: number }[]) => l.reduce((a, x) => a + x.kg, 0)
 describe('taşıma özeti', () => {
   it('örnek şirkette Kapsam 3 taşıma kategorileriyle aynı toplamı verir, her döküm toplama eşittir', () => {
     const s = finishedSample('http://x'), G = new Map([...FACTORS, ...s.customFactors].map(f => [f.id, f])), f = freightSummary(s, G, 2026), cat = (c: number) => computeRows(s, G, { year: 2026 }).filter(r => r.factor.s3cat === c).reduce((a, r) => a + r.kg, 0)
-    expect(f.shipments).toBe(605); expect(f.up).toBeCloseTo(cat(4), 6); expect(f.down).toBeCloseTo(cat(9), 6); for (const l of [f.routes, f.carriers, f.modes]) expect(sum(l)).toBeCloseTo(f.kg, 6)
-    expect(f.months.reduce((a, m) => a + m.gelen + m.giden + m.tesisler, 0)).toBeCloseTo(f.kg, 6); expect(f.levels.ortalama).toBeCloseTo(f.kg, 6); expect(f.routes.map(r => r.label)).toEqual(['Gebze → Münih', 'Konya → Gebze', 'Gebze → Lizbon']); expect(f.carriers.map(c => c.count).reduce((a, x) => a + x)).toBe(605)
+    expect(f.shipments).toBe(641); expect(f.up).toBeCloseTo(cat(4), 6); expect(f.down).toBeCloseTo(cat(9), 6); for (const l of [f.routes, f.carriers, f.modes]) expect(sum(l)).toBeCloseTo(f.kg, 6)
+    expect(f.months.reduce((a, m) => a + m.gelen + m.giden + m.tesisler, 0)).toBeCloseTo(f.kg, 6); expect(f.levels.ortalama).toBeCloseTo(f.kg, 6); expect(f.routes).toHaveLength(19); expect(f.modes).toHaveLength(4); expect(f.missing).toBe(0); expect(f.routes[0].label).toBe('Konya → Gebze'); expect(f.carriers.map(c => c.count).reduce((a, x) => a + x)).toBe(641)
   })
   it('kendi araç toplama girmez, istenirse dökümde görünür; eksik, başka yıl ve başka tesis ayrılır', () => {
     const s = { ...S, shipments: [ship('a'), ship('b', { direction: 'giden', payer: 'musteri' }, { routeId: 'd', vehicleId: 'arac-gemi-knt', carrierId: undefined }), ship('k', {}, { own: true, carrierId: undefined }), ship('x', {}, { vehicleId: 'yok' }), ship('o', { date: '2025-02-03' }), ship('m', { siteId: 'm' })] }, f = freightSummary(s, F, 2026, 'g'), w = freightSummary(s, F, 2026, 'g', true)

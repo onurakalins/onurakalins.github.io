@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-26",
+    "items": [
+      "Örnek şirketin sevkiyatları 3 yerine 19 güzergâha dağıldı: 11 yurt içi, 8 yurt dışı. Kara, deniz, demir ve hava yolunun hepsi var.",
+      "Örnek şirketi daha önce açtıysanız Örnek süreç sayfasında önce Ana verileri çek, sonra 12 ayı çek düğmesine basın. Örnek şirketin Kapsam 3 toplamı buna göre değişir, kendi verileriniz değişmez.",
+      "Örnek süreç sayfasına Güzergâh haritası düğmesi eklendi."
+    ]
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-26",
     "items": [

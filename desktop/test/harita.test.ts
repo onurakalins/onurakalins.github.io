@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState } from '../src/data/bos'
 import data from '../src/data/harita.json'
+import { finishedSample } from '../src/data/ornek'
 import names from '../src/data/yerler.json'
 import { crow, findPlace, gazetteer, locate, movePlace, openSea, project, routeMap, seaPath, searchPlaces, tooShort, unproject, type MapData, type Point } from '../src/engine/harita'
 import { saveRecord, type Rec } from '../src/engine/master'
@@ -23,6 +24,7 @@ describe('yer adından konum', () => {
   it('aramada önce tam ad ve Türkiye gelir', () => { expect(searchPlaces(G, 'gebz')[0].name).toBe('Gebze'); expect(searchPlaces(G, 'hamb')[0].name).toBe('Hamburg'); expect(searchPlaces(G, 'g')).toEqual([]) })
 })
 describe('harita çizgileri', () => {
+  it('örnek şirketin güzergâhları eksiksiz çizilir, mesafeler kuş uçuşundan uzundur', () => { const m = routeMap(finishedSample('x'), G, S, M.w); expect(m.lost).toEqual([]); expect(m.lines).toHaveLength(19); expect(m.lines.filter(tooShort)).toEqual([]); expect(m.lines.filter(l => l.home)).toHaveLength(11) })
   it('izdüşüm gidip gelir', () => { for (const p of Object.values(COORD)) { const q = unproject(project(p, M.w), M.w); expect(q[0]).toBeCloseTo(p[0], 9); expect(q[1]).toBeCloseTo(p[1], 9) } })
   it('deniz hattı boğazlardan ve Süveyş\'ten geçer, uzunluğu gerçeğe yakındır', () => {
     // Bilinen liman mesafeleri, km (yaklaşık)

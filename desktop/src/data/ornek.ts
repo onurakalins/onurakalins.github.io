@@ -47,8 +47,10 @@ export const pointTo = (s: AppState, base: string): AppState => s.connections.ev
   : { ...s, connections: s.connections.map(c => c.id.startsWith(PRE) ? { ...c, url: base + c.url.replace(/^https?:\/\/[^/]+/, '') } : c) }
 
 /** Ayın alımı ya da üretimi yüklere bölünür, her yük bir sevkiyattır (deneme-sunucusu/ornek.cjs ile aynı) */
-const loads = (): RawRow[] => veri.sevkiyat.flatMap(x => (veri.tuketim.find(t => t.Kaynak === x.Matnr) ?? veri.uretim.find(u => u.Urun === x.Matnr))!.Aylar.flatMap((total, m) => { const n = Math.ceil(total / x.Yuk), mm = String(m + 1).padStart(2, '0'); return Array.from({ length: n }, (_, i) => (
-  { Tknum: `${x.No}${mm}${String(i + 1).padStart(3, '0')}`, Wadat: `${YEAR}${mm}${String(1 + Math.floor(i * 28 / n)).padStart(2, '0')}`, Werks: '1010', Yon: x.Yon, Firma: x.Firma, Matnr: x.Matnr, Brgew: Math.round(Math.min(x.Yuk, total - i * x.Yuk) * 1000) / 1000, Gewei: 'TO', Route: x.Route, Vsart: x.Vsart, Tdlnr: x.Tdlnr, Inco1: x.Inco1 })) })).sort((a, b) => a.Wadat.localeCompare(b.Wadat) || a.Tknum.localeCompare(b.Tknum))
+const loads = (): RawRow[] => veri.sevkiyat.flatMap(x => { let k = 0; return (veri.tuketim.find(t => t.Kaynak === x.Matnr) ?? veri.uretim.find(u => u.Urun === x.Matnr))!.Aylar.flatMap((total, m) => { const n = Math.ceil(total / x.Yuk), mm = String(m + 1).padStart(2, '0'); return Array.from({ length: n }, (_, i) => {
+  // Yükler güzergâhlara sırayla dağılır, küçük kalan profil yükü uçakla gider
+  const Brgew = Math.round(Math.min(x.Yuk, total - i * x.Yuk) * 1000) / 1000, Route = x.Acil && Brgew < 10 ? x.Acil : x.Sira[k++ % x.Sira.length], h: { Vsart: string; Firma?: string; Tdlnr: string; Inco1: string } = veri.hat[Route as 'AB0010']
+  return { Tknum: `${x.No}${mm}${String(i + 1).padStart(3, '0')}`, Wadat: `${YEAR}${mm}${String(1 + Math.floor(i * 28 / n)).padStart(2, '0')}`, Werks: '1010', Yon: x.Yon, Firma: x.Firma ?? h.Firma!, Matnr: x.Matnr, Brgew, Gewei: x.Birim ?? 'TO', Route, Vsart: h.Vsart, Tdlnr: h.Tdlnr, Inco1: h.Inco1 } }) }) }).sort((a, b) => a.Wadat.localeCompare(b.Wadat) || a.Tknum.localeCompare(b.Tknum))
 /** Sunucunun aynı kayıtlardan üreteceği satırlar; tarayıcı önizlemesinde ve hazır sonuçta kullanılır */
 export function sampleRows(id: string): RawRow[] {
   const set = SETS.find(x => idOf(x.set) === id)!.set
@@ -135,7 +137,7 @@ export function addRecipes(s: AppState): AppState {
     return [
       ...Object.entries(RECIPE[sku]).map(([code, qty]): StageLine => { const m = s.materials.find(x => x.code === code); if (!m) throw new Error(`${code} ana veride yok. Önce ana verileri çekin.`); return { id: `${sku}-${code}`, stage: 'hammadde', name: m.name, qty, factorId: m.factorId, materialId: m.id } }),
       row('tasima', 'Metal nakliyesi, 600 km', +(metal * 600).toFixed(2), 'f-hgv-up'),
-      sea ? row('dagitim', 'Müşteriye gemi, 4.200 km', 4200, 'f-sea-down') : row('dagitim', 'Müşteriye tır, 1.900 km', 1900, 'f-hgv-down'),
+      sea ? row('dagitim', 'Portekiz\'deki müşteriye gemi, 4.200 km', 4200, 'f-sea-down') : row('dagitim', 'Almanya\'daki müşteriye tır, 1.900 km', 1900, 'f-hgv-down'),
       row('omursonu', 'Metal geri dönüşüm', .95, 'eol-metal'), row('omursonu', 'Düzenli depolama', .05, 'eol-landfill'),
     ]
   }

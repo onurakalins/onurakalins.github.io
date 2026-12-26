@@ -30,8 +30,8 @@ describe('örnek şirket', () => {
     const s = pulled(), by = (k: string) => { const a = s.activities.find(x => x.ref?.endsWith(k) && x.period === '2026-06'); return a?.factorId }
     expect(Object.fromEntries(['GAZ', 'ELK', 'LPG', 'MTR', 'SGT', 'BYT', 'KLC', 'KRT', 'FLM', 'PLT', '-SU', 'HRD', 'ATK', 'SRV', 'BNZ', 'UCS', 'OTL'].map(k => [k, by(k)]))).toEqual({
       GAZ: 'ng-m3', ELK: 'el-dist', LPG: 'lpg-kg', MTR: 'diesel-car', SGT: 'r410a', BYT: 'm-al-recycled', KLC: 'm-al-primary', KRT: 'm-board', FLM: 'm-ldpe', PLT: 'm-wood', '-SU': 'water', HRD: 'w-metal', ATK: 'w-landfill', SRV: 'c-bus', BNZ: 'petrol-car', UCS: 't-air-short', OTL: 't-hotel' })
-    expect([s.sites, s.partners, s.materials, s.products, s.meters, s.assets, s.activities, s.readings].map(x => x.length)).toEqual([2, 3, 5, 2, 9, 6, 217, 108]); expect([s.carriers.length, s.routes.length]).toEqual([2, 3]); expect(s.shipments.every(x => x.conn === 'ornek-sevkiyat' && x.legs.length === 1 && x.legs[0].carrierId)).toBe(true); expect(s.shipments.reduce((a, x) => a + x.tons, 0)).toBeCloseTo(7100 + 5900 * 1.05 + 1200 * 1.05, 6)
-    expect(s.shipments.filter(x => x.direction === 'gelen').every(x => x.partnerId && x.materialId)).toBe(true); expect(s.shipments.filter(x => x.direction === 'giden').every(x => x.payer === 'musteri' && x.productId)).toBe(true)
+    expect([s.sites, s.partners, s.materials, s.products, s.meters, s.assets, s.activities, s.readings].map(x => x.length)).toEqual([2, 3, 5, 2, 9, 6, 217, 108]); expect([s.carriers.length, s.routes.length]).toEqual([4, 19]); expect(s.shipments.every(x => x.conn === 'ornek-sevkiyat' && x.legs.length === 1 && x.legs[0].carrierId)).toBe(true); expect(s.shipments).toHaveLength(641); expect(s.shipments.reduce((a, x) => a + x.tons, 0)).toBeCloseTo(7100 + 5900 * 1.05 + 1200 * 1.05 + (row('1010', '200301') + row('1010', '200302') + row('1010', '200303')) / 1000, 6)
+    expect(s.shipments.filter(x => x.direction === 'gelen').every(x => x.partnerId && x.materialId)).toBe(true); expect(s.shipments.filter(x => x.direction === 'giden').every(x => x.productId)).toBe(true); const paid = (country: string) => s.shipments.filter(x => x.party === country).every(x => x.payer === 'musteri'); expect([paid('Örnek Fenster GmbH'), paid('Örnek Tubos Lda.'), paid('Örnek Cephe Sistemleri A.Ş.'), paid('Örnek Serramenti S.r.l.')]).toEqual([true, true, false, false])
     expect(new Set(s.activities.map(a => a.period)).size).toBe(12); expect(s.activities.some(a => a.partial)).toBe(false)
     expect(s.products.map(p => p.production['2026'])).toEqual([5900, 1200])
     const again = takeRows(s, F, MONTH_IDS[0], sampleRows(MONTH_IDS[0]), uid); expect(again.state.activities).toHaveLength(217); expect(again.text).toBe('Yeni veri yok'); expect(takeRows(s, F, 'ornek-sevkiyat', sampleRows('ornek-sevkiyat'), uid).text).toBe('Yeni sevkiyat yok')
@@ -41,9 +41,11 @@ describe('örnek şirket', () => {
     const fuel = (ncv: number, co2: number, ch4: number, n2o: number) => ncv * (co2 + ch4 * 29.8 / 1000 + n2o * 273 / 1000) / 1000
     expect(r.s1).toBeCloseTo(both('Doğal gaz') * fuel(.03454, 56.1, 1, .1) + row('1010', 'LPG') * fuel(.0473, 63.1, 1, .1) + row('1010', 'Araç motorin') * fuel(.0359, 74.1, 3.9, 3.9) + row('1020', 'Benzin') * fuel(.033, 69.3, 25, 8) + 8 * (771 + 3740) / 2 / 1000, 6)
     expect(r.s2).toBeCloseTo(both('Elektrik') * .462, 6)
+    // Taşıma: sunucunun verdiği her yük × güzergâhın mesafesi × taşıma yolunun DEFRA 2026 ortalaması
+    const burn: Record<string, number> = { 'Kara yolu': .10356, 'Deniz yolu': .01612, 'Demir yolu': .02583, 'Hava yolu': .89939 }, freight = sum(sampleRows('ornek-sevkiyat').map(x => { const g = veri.ana.Guzergah.find(y => y.Route === x.Route)!; return Number(x.Brgew) / (x.Gewei === 'KG' ? 1000 : 1) * g.Distz * burn[g.Yol] })) / 1000
     const metal = 5900 * .75 + 1200 * .6, prim = 5900 * .3 + 1200 * .45
     expect(r.s3).toBeCloseTo(metal * .72 + prim * 7.9 + (row('1010', '200301') * 1198.23866 + row('1010', '200302') * 2963.59114 + row('1010', '200303') * 269.50416) / 1e6 + row('1010', 'Şebeke suyu') * .1913 / 1000
-      + ((metal + prim) * 600 + 5900 * 1900) * .10356 / 1000 + 1200 * 4200 * .01612 / 1000 + (metal + prim - 7100) * 4.65358 / 1000 + 71 * .52058023 + row('1010', 'Personel servisi (otobüs)') * .03948 / 1000
+      + freight + (metal + prim - 7100) * 4.65358 / 1000 + 71 * .52058023 + row('1010', 'Personel servisi (otobüs)') * .03948 / 1000
       + row('1020', 'Uçuş, kısa mesafe ekonomi') * .12576 / 1000 + row('1020', 'Otel konaklaması (Türkiye)') * .0321, 2)
     expect(r.toplam).toBeCloseTo(r.s1 + r.s2 + r.s3, 6)
   })

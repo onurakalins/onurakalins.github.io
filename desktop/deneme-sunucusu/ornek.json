@@ -1,5 +1,5 @@
 {
-  "not": "Örnek Alüminyum A.Ş. kurgusaldır; kodlar, firmalar ve bütün miktarlar uydurmadır. Aylar dizisi ocaktan aralığa 12 değerdir. Alımlar üretim × reçete ile, sayaçlar üretim × birim tüketimle bulunmuştur. Sevkiyatlar alım ve üretimin 25 tonluk yüklere bölünmüş hâlidir.",
+  "not": "Örnek Alüminyum A.Ş. kurgusaldır; kodlar, firmalar ve bütün miktarlar uydurmadır. Aylar dizisi ocaktan aralığa 12 değerdir. Alımlar üretim × reçete ile, sayaçlar üretim × birim tüketimle bulunmuştur. Sevkiyatlar alım ve üretimin yüklere bölünmüş hâlidir; yükler Sira listesindeki güzergâhlara sırayla dağılır, 10 tondan küçük profil yükü Acil güzergâhından gider.",
   "yil": 2026,
   "ana": {
     "Tesis": [
@@ -43,20 +43,62 @@
     ],
     "Nakliyeci": [
       {"Tdlnr": "400010", "Name1": "Örnek Lojistik A.Ş.", "Land1": "Türkiye", "Email": "lojistik@ornek.invalid"},
-      {"Tdlnr": "400020", "Name1": "Örnek Denizcilik A.Ş.", "Land1": "Türkiye", "Email": "denizcilik@ornek.invalid"}
+      {"Tdlnr": "400020", "Name1": "Örnek Denizcilik A.Ş.", "Land1": "Türkiye", "Email": "denizcilik@ornek.invalid"},
+      {"Tdlnr": "400030", "Name1": "Örnek Demiryolu A.Ş.", "Land1": "Türkiye", "Email": "demiryolu@ornek.invalid"},
+      {"Tdlnr": "400040", "Name1": "Örnek Hava Kargo A.Ş.", "Land1": "Türkiye", "Email": "havakargo@ornek.invalid"}
     ],
     "Guzergah": [
       {"Route": "TR0010", "Cikis": "Konya", "Varis": "Gebze", "Yol": "Kara yolu", "Distz": 600},
+      {"Route": "TR0020", "Cikis": "Eskişehir", "Varis": "Gebze", "Yol": "Kara yolu", "Distz": 265},
+      {"Route": "TR0030", "Cikis": "Manisa", "Varis": "Gebze", "Yol": "Kara yolu", "Distz": 420},
+      {"Route": "TR0040", "Cikis": "Bolu", "Varis": "Gebze", "Yol": "Kara yolu", "Distz": 215},
+      {"Route": "TR0110", "Cikis": "Gebze", "Varis": "Bursa", "Yol": "Kara yolu", "Distz": 130},
+      {"Route": "TR0120", "Cikis": "Gebze", "Varis": "Ankara", "Yol": "Kara yolu", "Distz": 400},
+      {"Route": "TR0130", "Cikis": "Gebze", "Varis": "İzmir", "Yol": "Kara yolu", "Distz": 440},
+      {"Route": "TR0140", "Cikis": "Gebze", "Varis": "Kayseri", "Yol": "Kara yolu", "Distz": 730},
+      {"Route": "TR0150", "Cikis": "Gebze", "Varis": "Gaziantep", "Yol": "Kara yolu", "Distz": 1110},
+      {"Route": "TR0160", "Cikis": "Gebze", "Varis": "Antalya", "Yol": "Kara yolu", "Distz": 690},
+      {"Route": "TR0170", "Cikis": "Gebze", "Varis": "Trabzon", "Yol": "Kara yolu", "Distz": 1030},
       {"Route": "AB0010", "Cikis": "Gebze", "Varis": "Münih", "Yol": "Kara yolu", "Distz": 1900},
-      {"Route": "AB0020", "Cikis": "Gebze", "Varis": "Lizbon", "Yol": "Deniz yolu", "Distz": 4200}
+      {"Route": "AB0020", "Cikis": "Gebze", "Varis": "Lizbon", "Yol": "Deniz yolu", "Distz": 4200},
+      {"Route": "AB0030", "Cikis": "Gebze", "Varis": "Milano", "Yol": "Kara yolu", "Distz": 1950},
+      {"Route": "AB0040", "Cikis": "Gebze", "Varis": "Stuttgart", "Yol": "Demir yolu", "Distz": 2300},
+      {"Route": "AB0050", "Cikis": "Gebze", "Varis": "Hamburg", "Yol": "Deniz yolu", "Distz": 6100},
+      {"Route": "DN0010", "Cikis": "Gebze", "Varis": "İskenderiye", "Yol": "Deniz yolu", "Distz": 1350},
+      {"Route": "DN0020", "Cikis": "Gebze", "Varis": "Dubai", "Yol": "Deniz yolu", "Distz": 6900},
+      {"Route": "DN0030", "Cikis": "İstanbul Havalimanı", "Varis": "New York", "Yol": "Hava yolu", "Distz": 8060}
     ]
   },
   "sevkiyat": [
-    {"Yon": "Gelen", "No": 180, "Route": "TR0010", "Vsart": "Kara yolu", "Firma": "300010", "Matnr": "100101", "Tdlnr": "400010", "Inco1": "FCA", "Yuk": 25},
-    {"Yon": "Gelen", "No": 181, "Route": "TR0010", "Vsart": "Kara yolu", "Firma": "300020", "Matnr": "100102", "Tdlnr": "400010", "Inco1": "FCA", "Yuk": 25},
-    {"Yon": "Giden", "No": 800, "Route": "AB0010", "Vsart": "Kara yolu", "Firma": "Örnek Fenster GmbH", "Matnr": "PRF-6063", "Tdlnr": "400010", "Inco1": "FCA", "Yuk": 25},
-    {"Yon": "Giden", "No": 801, "Route": "AB0020", "Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Tubos Lda.", "Matnr": "BRU-6060", "Tdlnr": "400020", "Inco1": "FOB", "Yuk": 25}
+    {"Yon": "Gelen", "No": 180, "Matnr": "100101", "Firma": "300010", "Yuk": 25, "Sira": ["TR0010"]},
+    {"Yon": "Gelen", "No": 181, "Matnr": "100102", "Firma": "300020", "Yuk": 25, "Sira": ["TR0010"]},
+    {"Yon": "Gelen", "No": 182, "Matnr": "200301", "Firma": "300030", "Yuk": 10000, "Birim": "KG", "Sira": ["TR0020"]},
+    {"Yon": "Gelen", "No": 183, "Matnr": "200302", "Firma": "300030", "Yuk": 10000, "Birim": "KG", "Sira": ["TR0030"]},
+    {"Yon": "Gelen", "No": 184, "Matnr": "200303", "Firma": "300030", "Yuk": 10000, "Birim": "KG", "Sira": ["TR0040"]},
+    {"Yon": "Giden", "No": 800, "Matnr": "PRF-6063", "Yuk": 25, "Acil": "DN0030", "Sira": ["AB0010", "TR0110", "AB0030", "TR0120", "AB0010", "TR0130", "AB0040", "TR0140", "AB0010", "TR0150", "TR0160", "TR0170"]},
+    {"Yon": "Giden", "No": 801, "Matnr": "BRU-6060", "Yuk": 25, "Sira": ["AB0020", "DN0020", "AB0050", "DN0010", "TR0120"]}
   ],
+  "hat": {
+    "TR0010": {"Vsart": "Kara yolu", "Tdlnr": "400010", "Inco1": "FCA"},
+    "TR0020": {"Vsart": "Kara yolu", "Tdlnr": "400010", "Inco1": "FCA"},
+    "TR0030": {"Vsart": "Kara yolu", "Tdlnr": "400010", "Inco1": "FCA"},
+    "TR0040": {"Vsart": "Kara yolu", "Tdlnr": "400010", "Inco1": "FCA"},
+    "TR0110": {"Vsart": "Kara yolu", "Firma": "Örnek Otomotiv Yan Sanayi A.Ş.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "TR0120": {"Vsart": "Kara yolu", "Firma": "Örnek Cephe Sistemleri A.Ş.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "TR0130": {"Vsart": "Kara yolu", "Firma": "Örnek Pencere San. A.Ş.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "TR0140": {"Vsart": "Kara yolu", "Firma": "Örnek Mobilya A.Ş.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "TR0150": {"Vsart": "Kara yolu", "Firma": "Örnek Yapı Malzemeleri Ltd.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "TR0160": {"Vsart": "Kara yolu", "Firma": "Örnek Sera Sistemleri Ltd.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "TR0170": {"Vsart": "Kara yolu", "Firma": "Örnek İnşaat Malzemeleri Ltd.", "Tdlnr": "400010", "Inco1": "CPT"},
+    "AB0010": {"Vsart": "Kara yolu", "Firma": "Örnek Fenster GmbH", "Tdlnr": "400010", "Inco1": "FCA"},
+    "AB0020": {"Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Tubos Lda.", "Tdlnr": "400020", "Inco1": "FOB"},
+    "AB0030": {"Vsart": "Kara yolu", "Firma": "Örnek Serramenti S.r.l.", "Tdlnr": "400010", "Inco1": "DAP"},
+    "AB0040": {"Vsart": "Demir yolu", "Firma": "Örnek Fahrzeugbau GmbH", "Tdlnr": "400030", "Inco1": "CPT"},
+    "AB0050": {"Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Rohrhandel GmbH", "Tdlnr": "400020", "Inco1": "FOB"},
+    "DN0010": {"Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Trading Co.", "Tdlnr": "400020", "Inco1": "FOB"},
+    "DN0020": {"Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Building Products FZE", "Tdlnr": "400020", "Inco1": "CFR"},
+    "DN0030": {"Vsart": "Hava yolu", "Firma": "Örnek Extrusions Inc.", "Tdlnr": "400040", "Inco1": "CPT"}
+  },
   "tuketim": [
     {"Tesis": "1010", "Kaynak": "Doğal gaz", "Birim": "m3", "Belge": "GAZ", "Aylar": [86100, 83175, 87725, 79900, 78025, 74300, 77325, 53550, 79850, 85550, 87325, 80975]},
     {"Tesis": "1010", "Kaynak": "Elektrik", "Birim": "MWh", "Belge": "ELK", "Aylar": [487.2, 474.6, 525, 504, 516.6, 504, 525, 361.2, 537.6, 546, 525, 457.8]},
