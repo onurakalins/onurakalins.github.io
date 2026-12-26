@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-26",
+    "items": [
+      "Yeni ekran: Tedarikçi verisi. Tedarikçi için Türkçe ya da İngilizce Excel formu oluşturun, dolu gelen formu bırakın, değerleri onaylayın.",
+      "Karbon ayak izini bilmeyen tedarikçi üretim verisini yazar, değeri program hesaplar.",
+      "Aynı malzeme iki tedarikçiden geliyorsa her alım kendi tedarikçisinin değeriyle hesaplanır. Değer yoksa ortalama faktör kullanılır ve kayıtta yazar.",
+      "Yeni belge geçerli olduğu aydan başlar, önceki aylar değişmez. Süresi dolan belge için uyarı gelir.",
+      "Excel aktarımına ve sistem bağlantılarına Tedarikçi sütunu eklendi.",
+      "Ürün ayak izi, malzemenin o yılki ağırlıklı ortalamasını kullanır. Pano ve GRI raporu tedarikçi verisinin payını gösterir."
+    ]
+  },
+  {
     "version": "0.18.2",
     "date": "2026-12-25",
     "items": [

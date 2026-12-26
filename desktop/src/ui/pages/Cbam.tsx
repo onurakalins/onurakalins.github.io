@@ -4,7 +4,7 @@ import { cbamFactor, computeCbam, markup, sectorOf, SECTORS, type CbamResult, ty
 import { cbamSheets, TEXT, untranslated } from '../../engine/cbamText'
 import type { CbamGood, CbamSector, CbamState, Precursor } from '../../engine/types'
 import { exportSheets } from '../../excel'
-import { go, nf, num, pct, run, uid, update, useApp, useFactors } from '../../store'
+import { go, nf, num, pct, periodLabel, run, uid, update, useApp, useFactors } from '../../store'
 import { Bars } from '../charts'
 import { Button, Empty, Notes, Num, NumInput, Page, Panel, Segmented, Select, Text } from '../kit'
 import { CbamReport } from './CbamReport'
@@ -47,6 +47,8 @@ function Good({ r, set, remove }: { r: CbamResult; set: (p: Partial<CbamGood>) =
   const s = useApp(), g = r.good, year = s.company.year, sec = SECTORS[g.sector]
   const setPre = (id: string, p: Partial<Precursor>) => set({ precursors: g.precursors.map(x => x.id === id ? { ...x, ...p } : x) })
   const pick = (productId: string) => { const cn = s.products.find(p => p.id === productId)?.cn ?? ''; set({ productId, cn, sector: sectorOf(cn) ?? g.sector }) }
+  const known = s.customFactors.filter(f => f.supplier?.seeDirect != null)
+  const take = (id: string) => { const f = known.find(x => x.id === id)?.supplier; if (f) set({ precursors: [...g.precursors, { id: uid(), name: s.materials.find(m => m.id === f.materialId)?.name ?? '', cn: f.cn ?? '', country: f.country ?? '', installation: f.installation, ratio: 0, seeDirect: f.seeDirect!, seeIndirect: f.seeIndirect ?? 0, basis: 'gercek' }] }) }
   return <Panel title={`${r.productName}, CN ${g.cn || 'girilmedi'}`} sub={`${sec.label}. Yükümlülük: ${sec.indirect ? 'doğrudan ve dolaylı' : 'yalnızca doğrudan'} emisyonlar`} actions={<Button kind="ghost" aria-label="Malı sil" icon={<Trash2 size={16} />} onClick={remove} />}>
     <div className="cbamgood">
       <div><p className="big">{see(r.seeRelevant)}<small> t CO₂e / t ürün</small></p>
@@ -69,6 +71,7 @@ function Good({ r, set, remove }: { r: CbamResult; set: (p: Partial<CbamGood>) =
       <td><select aria-label="Dayanak" value={p.basis} onChange={e => setPre(p.id, { basis: e.target.value as Precursor['basis'] })}><option value="gercek">Gerçek veri</option><option value="varsayilan">Varsayılan</option></select></td>
       <td><Button kind="ghost" aria-label={`${p.name} öncülünü sil`} icon={<Trash2 size={15} />} onClick={() => set({ precursors: g.precursors.filter(x => x.id !== p.id) })} /></td></tr>)}</tbody></table></div>
     <Button kind="ghost" icon={<Plus size={15} />} onClick={() => set({ precursors: [...g.precursors, { id: uid(), name: '', cn: '', country: 'TR', ratio: 0, seeDirect: 0, seeIndirect: 0, basis: 'gercek' }] })}>Öncül ekle</Button>
+    {!!known.length && <select aria-label="Tedarikçi verisinden öncül ekle" value="" onChange={e => take(e.target.value)}><option value="">Tedarikçi verisinden ekle</option>{known.map(f => <option key={f.id} value={f.id}>{f.name} ({periodLabel(f.supplier!.from)})</option>)}</select>}
     <Notes items={r.warnings.map(text => ({ level: 'uyari', text }))} />
   </Panel>
 }

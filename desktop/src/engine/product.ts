@@ -1,6 +1,6 @@
 import { unitEmission } from './calc'
 import { computeFlow, flowByProduct } from './flow'
-import { resolveLine } from './master'
+import { yearLine } from './tedarikci'
 import type { AppState, Factor, Product, StageKey } from './types'
 
 export const STAGES: { key: StageKey; label: string; gate: boolean }[] = [
@@ -12,24 +12,29 @@ export const STAGES: { key: StageKey; label: string; gate: boolean }[] = [
   { key: 'omursonu', label: 'Ömür sonu', gate: false },
 ]
 export type Boundary = 'kapi' | 'mezar'
-export interface PcfItem { stage: StageKey; name: string; kg: number; origin: 'satir' | 'akis'; factorId?: string }
+export interface PcfItem { stage: StageKey; name: string; kg: number; origin: 'satir' | 'akis'; factor?: Factor }
 export interface Pcf {
   /** kg CO2e / ürün birimi */
   stages: Record<StageKey, number>
   gate: number; grave: number
   items: PcfItem[]
+  /** Hammadde emisyonunun tedarikçi verisine dayanan payı; hammadde yoksa null */
+  real: number | null
   warnings: string[]
 }
 
 export function computePcf(state: AppState, factors: Map<string, Factor>, p: Product, year: number): Pcf {
   const stages = Object.fromEntries(STAGES.map(s => [s.key, 0])) as Record<StageKey, number>
   const items: PcfItem[] = [], warnings: string[] = []
+  let real = 0
   for (const l of p.lines) {
-    const r = resolveLine(state, factors, l), f = r.factor
+    const r = yearLine(state, factors, l, year), f = r.factor
     if (!f) { warnings.push(r.error); continue }
     const kg = l.qty * r.rate * unitEmission(f, state.company.gwp).co2e
     stages[l.stage] += kg
-    items.push({ stage: l.stage, name: l.name, kg, origin: 'satir', factorId: f.id })
+    if (l.stage === 'hammadde') real += kg * (r.real ?? 0)
+    if (f.supplier?.transport && p.lines.some(x => x.stage === 'tasima')) warnings.push(`${l.name || f.name}: tedarikçinin değeri nakliyeyi içeriyor. Tedarik taşımasında yeniden saymayın.`)
+    items.push({ stage: l.stage, name: l.name, kg, origin: 'satir', factor: f })
   }
   const flow = state.flows.find(f => f.id === p.flowId)
   if (flow) {
@@ -49,5 +54,5 @@ export function computePcf(state: AppState, factors: Map<string, Factor>, p: Pro
   } else if (!stages.uretim) warnings.push('Üretim aşaması için enerji akışı bağlanmadı.')
   const gate = STAGES.filter(s => s.gate).reduce((a, s) => a + stages[s.key], 0)
   const grave = STAGES.reduce((a, s) => a + stages[s.key], 0)
-  return { stages, gate, grave, items, warnings }
+  return { stages, gate, grave, items, warnings, real: stages.hammadde > 0 ? real / stages.hammadde : null }
 }

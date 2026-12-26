@@ -22,7 +22,27 @@ export interface GasBasis { kind: 'gas'; mix: Partial<Record<string, number>> }
 
 export type GasKey = 'CO2' | 'CH4' | 'N2O' | 'HFC' | 'PFC' | 'SF6' | 'NF3' | 'CO2e'
 export type Basis = FuelBasis | DirectBasis | GasBasis
-export type Verification = 'standart' | 'veritabani' | 'ikincil' | 'kullanici' | 'paket'
+export type Verification = 'standart' | 'veritabani' | 'ikincil' | 'kullanici' | 'paket' | 'tedarikci'
+
+/** Onaylanmış tedarikçi değerinin dayanağı. Değer değişmez; yeni belge yeni faktör olur, eski dönemler eskisini korur. */
+export interface SupplierProof {
+  materialId: string; partnerId: string
+  /** Geçerli olduğu ilk ve son ay, YYYY-MM. to boşsa kaldırılana kadar geçerli */
+  from: string; to?: string
+  /** beyan: tedarikçinin verdiği değer, hesap: üretim verisinden programın hesabı */
+  method: 'beyan' | 'hesap'
+  boundary: 'kapi' | 'kismi'
+  /** Fabrikamıza nakliye değerin içinde mi; boşsa bilinmiyor */
+  transport?: boolean
+  docType: string; docNo: string; verifier?: string
+  country?: string; installation?: string; cn?: string
+  /** CBAM gömülü emisyonları, t CO2e / t. Karbon ayak izinin yerine geçmez */
+  seeDirect?: number; seeIndirect?: number
+  /** Üretim verisinden hesaplandıysa kalemleri */
+  calc?: string
+  file?: string
+  approvedAt: string
+}
 
 export interface Factor {
   id: string
@@ -43,6 +63,8 @@ export interface Factor {
   packId?: string
   /** Paketteki faktör kodu */
   code?: string
+  /** Doluysa bir malzemenin tek tedarikçiye ait onaylı değeridir */
+  supplier?: SupplierProof
 }
 /** Dışarıdan yüklenen faktör listesi. Faktörleri customFactors içinde packId ile durur. */
 export interface FactorPack { id: string; name: string; source: string; year: number; version: string; file: string; at: string }
@@ -78,6 +100,8 @@ export interface Activity {
   factorId: string
   /** Aktarım malzeme koduyla eşlendiyse */
   materialId?: string
+  /** Malzemenin alındığı tedarikçi */
+  partnerId?: string
   quantity: number
   source: DataSource
   ref?: string
@@ -195,8 +219,8 @@ export interface Mapping {
   target: ImportTarget
   /** hedef alan -> kaynak sütun */
   fields: Record<string, string>
-  /** kaynak değer -> factorId ya da mat:malzemeId / siteId / productId */
-  values: { factor: Record<string, string>; site: Record<string, string>; product: Record<string, string> }
+  /** kaynak değer -> factorId ya da mat:malzemeId / siteId / productId / partnerId */
+  values: { factor: Record<string, string>; site: Record<string, string>; product: Record<string, string>; partner?: Record<string, string> }
   /** sütun yoksa sabit değerler */
   fixed: Record<string, string>
   decimal: 'auto' | ',' | '.'

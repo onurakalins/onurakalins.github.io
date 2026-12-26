@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { computeRows, S3_CATEGORIES, sumRows, type Row } from '../../engine/calc'
+import { purchaseShare } from '../../engine/tedarikci'
 import { go, monthName, nf, num, pct, tons, useApp, useFactors } from '../../store'
 import { Bars, Legend, Sankey, StackedColumns, type SLink, type SNode } from '../charts'
 import { Button, Empty, Page, Panel, SCOPE_COLOR, Segmented } from '../kit'
@@ -57,6 +58,7 @@ export function Dashboard() {
   }, [rows])
   const sk = useMemo(() => corporateSankey(rows, s.sites), [rows, s.sites])
 
+  const buys = useMemo(() => purchaseShare(rows), [rows])
   const tile = (label: string, v: number, p: number, scope?: 1 | 2 | 3) => {
     const d = p ? v / p - 1 : null
     return <div className="stat" key={label}><span>{scope && <i style={{ background: SCOPE_COLOR[scope] }} />}{label}</span><b>{tons(v)}<small> t CO₂e</small></b>
@@ -75,7 +77,7 @@ export function Dashboard() {
         <Panel title="Aylık seyir" sub="t CO₂e"><StackedColumns data={months} series={SERIES} /></Panel>
         <div className="two">
           <Panel title="En büyük kaynaklar" sub="t CO₂e"><Legend series={SERIES} /><Bars rows={top} /></Panel>
-          <Panel title="Kapsam 3 kategorileri" sub="GHG Protocol, t CO₂e"><Bars color={SCOPE_COLOR[3]} rows={Object.entries(t.s3cat).map(([k, v]) => ({ key: k, label: `${k}. ${S3_CATEGORIES[+k] ?? 'Kategorisiz'}`, value: v / 1000 })).sort((a, b) => b.value - a.value)} /></Panel>
+          <Panel title="Kapsam 3 kategorileri" sub="GHG Protocol, t CO₂e"><Bars color={SCOPE_COLOR[3]} rows={Object.entries(t.s3cat).map(([k, v]) => ({ key: k, label: `${k}. ${S3_CATEGORIES[+k] ?? 'Kategorisiz'}`, value: v / 1000 })).sort((a, b) => b.value - a.value)} />{buys.share != null && <p className="muted">Satın alma emisyonunda tedarikçi verisinin payı {pct(buys.share, 0)}. Kalanı ortalama faktörle hesaplandı. <button type="button" className="linkish" onClick={() => go('tedarikci')}>Tedarikçi verisini aç</button></p>}</Panel>
         </div></> : <>
         <Panel title="Aylık değerler" sub="t CO₂e"><table><thead><tr><th>Ay</th>{SERIES.map(x => <th key={x.key} className="r">{x.label}</th>)}<th className="r">Toplam</th></tr></thead><tbody>{months.map(m => { const v = [1, 2, 3].map(k => m.values[k] ?? 0); return <tr key={m.label}><td>{m.full}</td>{v.map((x, i) => <td key={i} className="r">{num(x)}</td>)}<td className="r">{num(v[0] + v[1] + v[2])}</td></tr> })}</tbody></table></Panel>
         <Panel title="Kaynaklar" sub="t CO₂e"><SourceTable rows={rows} total={t.total} /></Panel></>}

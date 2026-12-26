@@ -84,7 +84,8 @@ const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Mat
  */
 export function planSync(state: AppState, parsed: Parsed[], connId: string, target: ImportTarget, now: Date, takeCurrent: boolean): SyncItem[] {
   const cur = currentPeriod(now), groups = new Map<string, SyncItem>()
-  const aKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'ref'>) => [a.siteId, a.period, a.factorId, a.ref ?? ''].join('|')
+  // Tedarikçisi yazılı alımlar ayrı durur; sonradan gelen tedarikçi değeri yalnızca kendi kaydına uygulanır
+  const aKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'ref' | 'materialId' | 'partnerId'>) => [a.siteId, a.period, a.factorId, a.ref ?? '', ...(a.partnerId ? [a.partnerId, a.materialId ?? ''] : [])].join('|')
   const rKey = (r: Pick<MeterReading, 'tag' | 'period'>) => `${r.tag}|${r.period}`
   for (const p of parsed) {
     if (p.dup || !(p.activity || p.reading)) continue
@@ -108,7 +109,7 @@ export function planSync(state: AppState, parsed: Parsed[], connId: string, targ
       return { ...item, old, oldId: own.id, status: same(old, g.value) ? 'ayni' : jump ? 'supheli' : 'guncel' }
     }
     // Belge numaraları ayrıysa farklı faturadır, aynı tüketim sayılmaz
-    const clash = g.activity ? (others.get(`${g.activity.siteId}|${g.period}|${g.activity.factorId}`) ?? []).some(o => !o.ref || !g.activity!.ref || o.ref === g.activity!.ref) : otherR.has(key)
+    const clash = g.activity ? (others.get(`${g.activity.siteId}|${g.period}|${g.activity.factorId}`) ?? []).some(o => (!o.ref || !g.activity!.ref || o.ref === g.activity!.ref) && (!o.partnerId || !g.activity!.partnerId || o.partnerId === g.activity!.partnerId)) : otherR.has(key)
     return clash ? { ...item, status: 'cakisma' } : item
   })
   // Aynı ay geldiği halde kaynakta artık olmayan kayıtlar (silinmiş ya da eşlemesi değişmiş)

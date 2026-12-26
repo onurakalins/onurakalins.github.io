@@ -12,9 +12,9 @@ export function useFactorSearch(pool: Factor[]) {
 }
 export function usePackOptions() {
   const s = useApp()
-  return [{ value: 'lib', label: 'Hazır kütüphane' }, ...s.packs.map(p => ({ value: p.id, label: p.name })), ...(s.customFactors.some(f => !f.packId) ? [{ value: 'own', label: 'Elle eklenenler' }] : [])]
+  return [{ value: 'lib', label: 'Hazır kütüphane' }, ...s.packs.map(p => ({ value: p.id, label: p.name })), ...(s.customFactors.some(f => !f.packId && !f.supplier) ? [{ value: 'own', label: 'Elle eklenenler' }] : [])]
 }
-export const inPack = (s: { customFactors: Factor[] }, pack: string) => { const own = new Set(s.customFactors.map(f => f.id)); return (f: Factor) => !pack || (pack === 'lib' ? !own.has(f.id) : pack === 'own' ? own.has(f.id) && !f.packId : f.packId === pack) }
+export const inPack = (s: { customFactors: Factor[] }, pack: string) => { const own = new Set(s.customFactors.map(f => f.id)); return (f: Factor) => !pack || (pack === 'lib' ? !own.has(f.id) : pack === 'own' ? own.has(f.id) && !f.packId && !f.supplier : f.packId === pack) }
 
 export function FactorPicker() {
   const r = usePicker()
@@ -23,7 +23,7 @@ export function FactorPicker() {
 function Body({ r }: { r: PickerRequest }) {
   const s = useApp(), factors = useFactors(), packs = usePackOptions()
   const [pack, setPack] = useState(r.packId ?? ''), [scope, setScope] = useState('')
-  const pool = useMemo(() => { const has = inPack(s, pack); return [...factors.values()].filter(f => has(f) && (!r.scopes || r.scopes.includes(f.scope)) && (!scope || f.scope === +scope)) }, [factors, s.customFactors, pack, scope, r.scopes])
+  const pool = useMemo(() => { const has = inPack(s, pack); return [...factors.values()].filter(f => !f.supplier && has(f) && (!r.scopes || r.scopes.includes(f.scope)) && (!scope || f.scope === +scope)) }, [factors, s.customFactors, pack, scope, r.scopes])
   const search = useFactorSearch(pool)
   // Kaydın adı bir şey bulmuyorsa liste boş açılmasın
   const [q, setQ] = useState(() => r.query && search(r.query).length ? r.query : ''), hits = useMemo(() => search(q), [pool, q])

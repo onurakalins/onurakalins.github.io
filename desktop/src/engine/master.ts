@@ -70,7 +70,7 @@ export const MASTER: Record<MasterKind, MasterDef> = {
     ],
   },
   tedarikci: {
-    list: 'partners', title: 'Tedarikçiler', one: 'Tedarikçi', code: 'code', sub: 'Malzemelerin nereden geldiği. Tedarikçiden faktör aldıysanız "Emisyon faktörleri"ne ekleyip malzemeye bağlayın.',
+    list: 'partners', title: 'Tedarikçiler', one: 'Tedarikçi', code: 'code', sub: 'Malzemelerin nereden geldiği. Karbon ayak izi değerlerini "Tedarikçi verisi" ekranından isteyip onaylarsınız.',
     blank: { code: '', name: '', country: '', contact: '' },
     fields: [
       { key: 'code', label: 'Kod', type: 'metin', required: true, guess: ['lifnr', 'supplier', 'partner', 'vendor', 'satici', 'satici no'] }, { key: 'name', label: 'Ad', type: 'metin', required: true, guess: ['name1', 'suppliername', 'name', 'unvan', 'tedarikci', 'satici adi'] },
@@ -114,10 +114,10 @@ export function usage(s: AppState, k: MasterKind, r: Rec): string[] {
   switch (k) {
     case 'tesis': return [...n(s.activities.filter(a => a.siteId === r.id).length, 'faaliyet kaydı'), ...n(s.products.filter(p => p.siteId === r.id).length, 'ürün'), ...n(s.flows.filter(f => f.siteId === r.id).length, 'akış'), ...n(s.meters.filter(m => m.siteId === r.id).length, 'sayaç'), ...n(s.assets.filter(a => a.siteId === r.id).length, 'ekipman'), ...(s.cbam.installationSiteId === r.id ? ['CBAM tesisi'] : [])]
     case 'urun': return [...n(nodes.filter(x => x.productIds?.includes(r.id)).length, 'üretim adımı'), ...n(s.cbam.goods.filter(g => g.productId === r.id).length, 'CBAM kaydı')]
-    case 'malzeme': return [...n(s.products.filter(p => p.lines.some(l => l.materialId === r.id)).length, 'ürün'), ...n(s.activities.filter(a => a.materialId === r.id).length, 'faaliyet kaydı'), ...n(s.connections.filter(c => Object.values(c.mapping?.values.factor ?? {}).includes(MAT + r.id) || c.mapping?.fixed.factor === MAT + r.id).length, 'bağlantı')]
+    case 'malzeme': return [...n(s.products.filter(p => p.lines.some(l => l.materialId === r.id)).length, 'ürün'), ...n(s.activities.filter(a => a.materialId === r.id).length, 'faaliyet kaydı'), ...n(s.connections.filter(c => Object.values(c.mapping?.values.factor ?? {}).includes(MAT + r.id) || c.mapping?.fixed.factor === MAT + r.id).length, 'bağlantı'), ...n(s.customFactors.filter(f => f.supplier?.materialId === r.id).length, 'tedarikçi değeri')]
     case 'sayac': return [...n(nodes.filter(x => x.kind === 'sayac' && x.tag === r.tag).length, 'akış adımı'), ...n(s.readings.filter(x => x.tag === r.tag).length, 'okuma')]
     case 'ekipman': return n(nodes.filter(x => x.assetId === r.id).length, 'akış adımı')
-    case 'tedarikci': return n(s.materials.filter(m => m.partnerId === r.id).length, 'malzeme')
+    case 'tedarikci': return [...n(s.materials.filter(m => m.partnerId === r.id).length, 'malzeme'), ...n(s.activities.filter(a => a.partnerId === r.id).length, 'faaliyet kaydı'), ...n(s.customFactors.filter(f => f.supplier?.partnerId === r.id).length, 'onaylı değer')]
   }
 }
 

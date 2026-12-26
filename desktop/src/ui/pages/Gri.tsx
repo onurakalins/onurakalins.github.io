@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { computeRows, GWP, S3_CATEGORIES, sumRows, unitEmission, type Totals } from '../../engine/calc'
 import { computePcf } from '../../engine/product'
+import { purchaseShare } from '../../engine/tedarikci'
 import type { GasKey } from '../../engine/types'
 import { exportSheets } from '../../excel'
 import { nf, num, pct, run, savePdf, tons, update, useApp, useFactors } from '../../store'
@@ -50,6 +51,7 @@ export function GriReport() {
   const tgt = s.company.target, siteTable = s.sites.map(x => ({ x, t: sumRows(rows.filter(r => r.activity.siteId === x.id)) }))
   const change = (a: number, b: number) => b ? `${a <= b ? '−' : '+'}${pct(Math.abs(a / b - 1))}` : '—'
   const unver = used.filter(f => f.verification === 'ikincil')
+  const buys = purchaseShare(rows)
   const missing3 = Object.keys(S3_CATEGORIES).filter(k => !t.s3cat[+k])
   const exp = () => exportSheets(`gri-${year}.xlsx`, [
     { name: 'Özet', intro: [`${s.company.name}, ${year}`], head: ['Gösterge', `GRI`, `${year} (t CO2e)`, `${baseYear} temel yıl (t CO2e)`], rows: [['Kapsam 1', C.s1, t.s1 / 1000, base ? base.s1 / 1000 : null], ['Kapsam 2, konuma dayalı', C.s2, t.s2 / 1000, base ? base.s2 / 1000 : null], ['Kapsam 2, pazara dayalı', C.s2, t.s2m / 1000, base ? base.s2m / 1000 : null], ['Kapsam 3', C.s3, t.s3 / 1000, base ? base.s3 / 1000 : null], ['Biyojenik CO2', C.s1, t.biogenic / 1000, null]] },
@@ -80,6 +82,7 @@ export function GriReport() {
         <SourceTable rows={rows.filter(r => r.scope === 1)} total={t.s1} /></section>
       <section><h2>3. Kapsam 2 <span>GRI {C.s2}</span></h2><table><thead><tr><th>Yöntem</th><th className="r">t CO₂e</th></tr></thead><tbody><tr><td>Konuma dayalı (şebeke ortalaması)</td><td className="r">{tons(t.s2)}</td></tr><tr><td>Pazara dayalı (sözleşme ve sertifikalar)</td><td className="r">{tons(t.s2m)}</td></tr></tbody></table><SourceTable rows={rows.filter(r => r.scope === 2)} total={t.s2} /></section>
       <section><h2>4. Kapsam 3 <span>GRI {C.s3}</span></h2><p>Değer zinciri emisyonları toplamı <b>{tons(t.s3)} t CO₂e</b>.</p><Bars color={SCOPE_COLOR[3]} rows={Object.entries(t.s3cat).map(([k, v]) => ({ key: k, label: `${k}. ${S3_CATEGORIES[+k]}`, value: v / 1000 })).sort((a, b) => b.value - a.value)} />
+        {buys.share != null && <p>Satın alınan mal ve hizmetler (kategori 1) emisyonunda tedarikçilerden alınan verinin payı {pct(buys.share, 0)}, ortalama faktörlerin payı {pct(1 - buys.share, 0)}. Belgeler 8. bölümde yazılıdır.</p>}
         <p className="fine">Hesaplanmayan kategoriler: {missing3.map(k => `${k}. ${S3_CATEGORIES[+k]}`).join('; ')}. Dışarıda bırakma gerekçesini rapora ekleyin.</p></section>
       <section><h2>5. Emisyon yoğunluğu <span>GRI {C.int}</span></h2>{hasInt ? <table><thead><tr><th>Payda</th><th className="r">Kapsam 1 ve 2</th><th className="r">Kapsam 3</th><th>Birim</th></tr></thead><tbody>
         {prodT > 0 && <tr><td>Üretim, {nf(prodT)} t</td><td className="r">{num((t.s1 + t.s2) / prodT)}</td><td className="r">{num(t.s3 / prodT)}</td><td>kg CO₂e / t ürün</td></tr>}{rev > 0 && <tr><td>Ciro, {nf(rev)} milyon TL</td><td className="r">{num((t.s1 + t.s2) / 1000 / rev)}</td><td className="r">{num(t.s3 / 1000 / rev)}</td><td>t CO₂e / milyon TL</td></tr>}</tbody></table> : <p className="miss">Üretim miktarı ya da ciro girilmedi.</p>}

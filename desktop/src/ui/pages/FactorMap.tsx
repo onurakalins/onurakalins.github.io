@@ -14,7 +14,7 @@ export function FactorMap({ start }: { start?: string }) {
   const s = useApp(), factors = useFactors(), year = s.company.year, packs = usePackOptions()
   const [view, setView] = useState<MapView>('malzeme'), [pack, setPack] = useState(start && s.packs.some(p => p.id === start) ? start : s.packs.at(-1)?.id ?? ''), [q, setQ] = useState(''), [only, setOnly] = useState(false), [page, setPage] = useState(0), [also, setAlso] = useState(false)
   const targets = useMemo(() => mapTargets(s, factors, view, year), [s, factors, view, year])
-  const suggest = useMemo(() => suggester([...factors.values()].filter(inPack(s, pack)), factors), [factors, s.customFactors, pack])
+  const suggest = useMemo(() => suggester([...factors.values()].filter(f => !f.supplier && inPack(s, pack)(f)), factors), [factors, s.customFactors, pack])
   const auto = useMemo(() => new Map(targets.flatMap((t): [string, Choice][] => { const x = suggest(t); return x ? [[t.key, { factorId: x.factor.id, reason: x.reason, on: REASON[x.reason].sure }]] : [] })), [targets, suggest])
   /** null: kullanıcı öneriyi kaldırdı */
   const [mine, setMine] = useState<Record<string, Choice | null>>({})
@@ -26,7 +26,7 @@ export function FactorMap({ start }: { start?: string }) {
     .sort((a, b) => Number(!!auto.get(b.key)) - Number(!!auto.get(a.key)))
   const picks = targets.flatMap(t => { const c = choice(t); return c?.on ? [pickOf(t, c)] : [] }), ready = picks.filter(p => pickRate(s, factors, p) != null), stuck = picks.length - ready.length
   const bare = targets.filter(t => !t.factorId).length, lost = view === 'faaliyet' ? ready.filter(p => losesEnergy(factors.get(p.target.factorId), factors.get(p.factorId), s.company.gwp)).length : 0
-  const hits = view === 'malzeme' ? s.activities.filter(a => a.period.startsWith(String(year)) && a.materialId && ready.some(p => p.target.materialId === a.materialId)).length : 0
+  const hits = view === 'malzeme' ? s.activities.filter(a => a.period.startsWith(String(year)) && a.materialId && !factors.get(a.factorId)?.supplier && ready.some(p => p.target.materialId === a.materialId)).length : 0
   const auto1 = targets.filter(t => auto.has(t.key) && choice(t) === auto.get(t.key)), soft = auto1.filter(t => !auto.get(t.key)!.on).length
   const last = Math.max(0, Math.ceil(list.length / PAGE) - 1), pg = Math.min(page, last)
   const save = () => { update(x => applyMapping(x, factors, ready, year, also, uid), `${nf(ready.length)} eşleme uygulandı`, { src: 'Faktör eşleme' }); setMine({}) }

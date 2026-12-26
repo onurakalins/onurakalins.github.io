@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { AlertTriangle, CircleX, X } from 'lucide-react'
+import { AlertTriangle, CircleX, Info, X } from 'lucide-react'
 
 export function Button({ kind = 'plain', icon, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'primary' | 'plain' | 'ghost' | 'danger'; icon?: ReactNode }) {
   return <button type="button" {...p} className={`btn ${kind} ${children ? '' : 'only'} ${p.className ?? ''}`}>{icon}{children}</button>
@@ -77,10 +77,10 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return <div className="empty"><h3>{title}</h3>{children && <p>{children}</p>}{action}</div>
 }
-export function Notes({ items }: { items: { level: 'hata' | 'uyari'; text: string; onClick?: () => void }[] }) {
+export function Notes({ items }: { items: { level: 'hata' | 'uyari' | 'bilgi'; text: string; onClick?: () => void }[] }) {
   if (!items.length) return null
   return <ul className="notes">{items.map((i, k) => <li key={k} className={i.level}>
-    {i.level === 'hata' ? <CircleX size={16} aria-label="Hata" /> : <AlertTriangle size={16} aria-label="Uyarı" />}
+    {i.level === 'hata' ? <CircleX size={16} aria-label="Hata" /> : i.level === 'bilgi' ? <Info size={16} aria-label="Bilgi" /> : <AlertTriangle size={16} aria-label="Uyarı" />}
     {i.onClick ? <button type="button" onClick={i.onClick}>{i.text}</button> : <span>{i.text}</span>}
   </li>)}</ul>
 }
@@ -91,6 +91,7 @@ export const VERIF: Record<string, { label: string; tip: string }> = {
   veritabani: { label: 'Veri tabanı', tip: 'Yayımlanmış faktör veri tabanından alındı' },
   ikincil: { label: 'Doğrulanmalı', tip: 'İkincil kaynaktan alındı ya da türetildi. Raporlamadan önce resmi belgeyle karşılaştırın.' },
   paket: { label: 'Paket', tip: 'Yüklediğiniz faktör paketinden geldi' },
+  tedarikci: { label: 'Tedarikçi verisi', tip: 'Tedarikçinin belgesinden ya da üretim verisinden' },
   kullanici: { label: 'Sizin değeriniz', tip: 'Kuruluşunuzca girildi' },
 }
 /** Kaynak adı yılı zaten içeriyorsa tekrarlamaz */

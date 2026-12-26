@@ -27,11 +27,11 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
     setMapping({ ...n, values: suggestValues(rows, n, s, list) })
   }
   const setTarget = (target: ImportTarget) => { const n = { ...m, target, fields: guessFields(columns, target) }; setMapping({ ...n, values: suggestValues(rows, n, s, list) }) }
-  const setValue = (kind: 'factor' | 'site' | 'product', v: string, id: string) => setMapping({ ...m, values: { ...m.values, [kind]: { ...m.values[kind], [v]: id } } })
+  const setValue = (kind: 'factor' | 'site' | 'product' | 'partner', v: string, id: string) => setMapping({ ...m, values: { ...m.values, [kind]: { ...m.values[kind], [v]: id } } })
   const setFixed = (k: string, v: string) => setMapping({ ...m, fixed: { ...m.fixed, [k]: v } })
 
-  const siteOpts = s.sites.map(x => ({ value: x.id, label: `${x.code} ${x.name}` })), prodOpts = s.products.map(p => ({ value: p.id, label: `${p.sku} ${p.name}` }))
-  const pickers = ([['factor', options], ['site', siteOpts], ['product', prodOpts]] as const).filter(([k]) => defs.some(d => d.key === k))
+  const siteOpts = s.sites.map(x => ({ value: x.id, label: `${x.code} ${x.name}` })), prodOpts = s.products.map(p => ({ value: p.id, label: `${p.sku} ${p.name}` })), partnerOpts = s.partners.map(p => ({ value: p.id, label: `${p.code} ${p.name}` }))
+  const pickers = ([['factor', options], ['site', siteOpts], ['product', prodOpts], ['partner', partnerOpts]] as const).filter(([k]) => defs.some(d => d.key === k))
   const qtyCol = m.fields.quantity
   const ambiguous = m.decimal === 'auto' && !!qtyCol && detectDecimal(rows.map(r => r[qtyCol])) === null
   const missing = defs.filter(d => d.required && !m.fields[d.key] && !m.fixed[d.key])
@@ -40,6 +40,8 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
   // Hatalı satırlar üstte, kalanı dosyadaki sırasıyla
   const shown = useMemo(() => [...parsed.filter(p => p.status === 'hata'), ...parsed.filter(p => p.status !== 'hata')], [parsed])
   const totals = [...parsed.reduce((a, p) => { const x = p.production; if (!x) return a; const k = `${x.productId}|${x.year}`; return a.set(k, (a.get(k) ?? 0) + x.qty) }, new Map<string, number>())].slice(0, 3).map(([k, v]) => { const [id, y] = k.split('|'), p = s.products.find(x => x.id === id); return `${y} toplamı ${p?.name ?? ''}: ${exact(v)} ${p?.unit ?? ''}` })
+  // Satın alınan malzemede hangi satırın tedarikçi belgesiyle hesaplandığı
+  const own = parsed.filter(p => p.status === 'ok' && p.activity && factors.get(p.activity.factorId)?.supplier).length, avg = parsed.filter(p => p.status === 'ok' && p.activity?.partnerId != null && !factors.get(p.activity.factorId)?.supplier).length
   const reasons = [...bad.reduce((a, p) => a.set(p.message!, (a.get(p.message!) ?? 0) + 1), new Map<string, number>())].slice(0, 6)
   const sync = conn && m.target !== 'uretim'
   const items = useMemo(() => sync && !missing.length ? planSync(s, parsed, conn.id, m.target, new Date(), true).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.period.localeCompare(b.period)) : [], [sync, parsed, s, m.target, missing.length])
@@ -57,7 +59,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
       <div className="maprows">{defs.map(d => <div key={d.key} className={d.required && !m.fields[d.key] && !m.fixed[d.key] ? 'todo' : ''}>
         <label htmlFor={`m-${d.key}`}>{d.label}{d.required && <abbr title="Zorunlu">*</abbr>}{d.hint && <small>{d.hint}</small>}</label>
         <select id={`m-${d.key}`} value={m.fields[d.key] ?? ''} onChange={e => setField(d.key, e.target.value)}><option value="">{d.required ? 'Sütun seçin' : 'Yok'}</option>{columns.map(c => <option key={c}>{c}</option>)}</select>
-        {!m.fields[d.key] && (d.key === 'site' || d.key === 'factor' || d.key === 'product') ? <select aria-label={`${d.label}, tüm satırlar için`} value={m.fixed[d.key] ?? ''} onChange={e => choose(e.target.value, v => setFixed(d.key, v))}><option value="">ya da tüm satırlar için seçin</option><Options options={d.key === 'site' ? siteOpts : d.key === 'factor' ? options : prodOpts} /></select>
+        {!m.fields[d.key] && (d.key === 'site' || d.key === 'factor' || d.key === 'product' || d.key === 'partner' && !!partnerOpts.length) ? <select aria-label={`${d.label}, tüm satırlar için`} value={m.fixed[d.key] ?? ''} onChange={e => choose(e.target.value, v => setFixed(d.key, v))}><option value="">ya da tüm satırlar için seçin</option><Options options={d.key === 'site' ? siteOpts : d.key === 'factor' ? options : d.key === 'partner' ? partnerOpts : prodOpts} /></select>
           : <span className="sample">{m.fields[d.key] && rows.slice(0, 3).map(r => r[m.fields[d.key]]).map(v => v instanceof Date ? v.toLocaleDateString('tr-TR') : String(v ?? '')).join(', ')}</span>}
       </div>)}
         <div className={ambiguous ? 'todo' : ''}><label htmlFor="m-dec">Ondalık ayracı</label>
@@ -68,10 +70,10 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
     {pickers.map(([kind, opts]) => {
       const vals = distinct(rows, m.fields[kind])
       if (!vals.length) return null
-      const left = vals.filter(v => !m.values[kind][v]).length
-      return <Panel key={kind} title={{ factor: 'Enerji ve malzeme adlarını eşleyin', site: 'Tesisleri eşleyin', product: 'Ürünleri eşleyin' }[kind]} sub={left ? `${left} değer eşlenmedi` : 'Tüm değerler eşlendi'}>
-        <div className="maprows">{vals.slice(0, 200).map((v, i) => <div key={v} className={m.values[kind][v] ? '' : 'todo'}><label htmlFor={`v-${kind}-${i}`}>{v}</label>
-          <select id={`v-${kind}-${i}`} value={m.values[kind][v] ?? ''} onChange={e => choose(e.target.value, id => setValue(kind, v, id), { query: v })}><option value="">Seçin</option><option value={SKIP}>Bu değeri aktarma</option><Options options={opts} /></select>
+      const of = m.values[kind] ?? {}, left = vals.filter(v => !of[v]).length
+      return <Panel key={kind} title={{ factor: 'Enerji ve malzeme adlarını eşleyin', site: 'Tesisleri eşleyin', product: 'Ürünleri eşleyin', partner: 'Tedarikçileri eşleyin' }[kind]} sub={left ? `${left} değer eşlenmedi${kind === 'partner' ? ', bu satırlar ortalama faktörle hesaplanır' : ''}` : 'Tüm değerler eşlendi'}>
+        <div className="maprows">{vals.slice(0, 200).map((v, i) => <div key={v} className={of[v] ? '' : 'todo'}><label htmlFor={`v-${kind}-${i}`}>{v}</label>
+          <select id={`v-${kind}-${i}`} value={of[v] ?? ''} onChange={e => choose(e.target.value, id => setValue(kind, v, id), { query: v })}><option value="">Seçin</option><option value={SKIP}>Bu değeri aktarma</option><Options options={opts} /></select>
           <span className="sample">{nf(rows.filter(r => String(r[m.fields[kind]] ?? '').trim() === v).length)} satır</span></div>)}</div>
       </Panel>
     })}
@@ -79,6 +81,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
       actions={sync ? <Button kind="primary" disabled={!!missing.length || ambiguous} onClick={importNow}>{n ? `${nf(n)} kaydı aktar` : 'Eşlemeyi kaydet'}</Button> : <Button kind="primary" disabled={!ok || ambiguous} onClick={importNow}>{ok ? `${nf(ok)} satırı aktar` : 'Aktar'}</Button>}>
       <Notes items={[...(limit ? [{ level: 'uyari' as const, text: `Yanıt ${nf(limit)} satırlık sınıra dayandı, eksik olabilir. Bağlantının parametrelerine daha büyük bir RowCount ekleyin.` }] : []),
         ...(conn && m.target === 'uretim' ? [{ level: 'uyari' as const, text: 'Buradaki toplam, ürünün o yılki üretim miktarının yerine geçer. Sorgu yılın bütün aylarını döndürmeli.' }] : []),
+        ...(own || avg ? [{ level: 'bilgi' as const, text: `Satın alınan malzemede ${nf(own)} satır tedarikçi verisiyle, ${nf(avg)} satır ortalama faktörle hesaplanacak.` }] : []),
         ...reasons.map(([t, n]) => ({ level: 'hata' as const, text: `${t} (${nf(n)} satır)` }))]} />
       {sync && !!items.length && <LongTable label="Önizleme" rows={items} head={<><th>Durum</th><th>Dönem</th><th>Kayıt</th><th className="r">Şu anki</th><th className="r">Gelen</th><th>Birim</th></>} row={(i, k) => {
         const f = i.activity && factors.get(i.activity.factorId), y = i.reading && s.meters.find(x => x.tag === i.reading!.tag)

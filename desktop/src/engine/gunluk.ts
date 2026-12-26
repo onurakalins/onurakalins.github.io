@@ -36,21 +36,22 @@ const FIELD: Record<string, string> = {
   operator: 'İşletmeci', regNo: 'Sicil no', registryId: 'CBAM Sicil tesis kimliği', verifier: 'Doğrulayıcı kuruluş', certPrice: 'Sertifika fiyatı', gridFactor: 'Şebeke faktörü', route: 'Üretim rotası', exportedT: "AB'ye ihraç edilen, t", precursors: 'Öncül', ratio: 'Oran', seeDirect: 'Doğrudan SEE', seeIndirect: 'Dolaylı SEE', basis: 'Dayanak', installation: 'Tesis adı',
   nameEn: 'İngilizce ad', routeEn: 'İngilizce üretim rotası', defaultValue: 'AB varsayılan değeri', benchmark: 'AB kıyas değeri', carbonPricePaid: 'Ödenen karbon fiyatı',
   url: 'Adres', queryTemplate: 'Sorgu', params: 'Parametreler', auth: 'Kimlik doğrulama', username: 'Kullanıcı adı', rowPath: 'Kayıt yolu', master: 'Ana veri türü', masterCols: 'Sütun', masterFixed: 'Sabit değer', masterKnown: 'Yalnızca kayıtlı kodlar', every: 'Çekme sıklığı', at: 'Çekme saati', day: 'Çekme günü', months: 'Geriye bakılan ay', current: 'Bitmemiş ay da alınsın', approve: 'Onay beklesin',
+  supplier: 'Tedarikçi belgesi', from: 'Geçerlilik başlangıcı', to: 'Geçerlilik bitişi', method: 'Yöntem', boundary: 'Sınır', transport: 'Nakliye dahil', docType: 'Belge türü', docNo: 'Belge no', calc: 'Hesap', partner: 'Tedarikçi eşlemesi',
   fields: 'Sütun', fixed: 'Sabit değer', factor: 'Faktör eşlemesi', site: 'Tesis eşlemesi', product: 'Ürün eşlemesi', decimal: 'Ondalık ayracı', edition: 'GRI sürümü', notes: 'Not',
 }
 /** Hesabı ya da kaydı değiştirmeyen alanlar: kimlikler, ekran konumu ve bağlantının çalışma durumu */
-const SKIP = new Set(['id', 'x', 'y', 'icon', 'conn', 'partial', 'batchId', 'since', 'columns', 'paused', 'log', 'lastRun', 'lastStatus', 'lastLevel', 'lastAuto'])
+const SKIP = new Set(['id', 'x', 'y', 'icon', 'conn', 'partial', 'batchId', 'since', 'columns', 'paused', 'log', 'lastRun', 'lastStatus', 'lastLevel', 'lastAuto', 'approvedAt'])
 const SKIP_IN: Record<string, string[]> = { packs: ['at'], batches: ['at'], company: ['year'], mappings: ['name'], cbam: ['goods'] }
 /** Alt alanları kendi adıyla yazılan kaplar */
-const CLEAR = new Set(['baseline', 'target', 'basis', 'mapping', 'values', 'schedule'])
+const CLEAR = new Set(['baseline', 'target', 'basis', 'mapping', 'values', 'schedule', 'supplier'])
 /** Anahtarı kullanıcının verisi olan kaplar */
-const OPEN = new Set(['production', 'notes', 'masterCols', 'masterFixed', 'fields', 'fixed', 'factor', 'site', 'product', 'mix'])
+const OPEN = new Set(['production', 'notes', 'masterCols', 'masterFixed', 'fields', 'fixed', 'factor', 'site', 'product', 'partner', 'mix'])
 const WORDS: Record<string, string> = {
   operasyonel: 'Operasyonel kontrol', finansal: 'Finansal kontrol', sermaye: 'Sermaye payı', elle: 'Elle', excel: 'Excel', api: 'Sistem', okuma: 'Sayaç okuması', faaliyet: 'Faaliyet verisi', uretim: 'Üretim miktarı', altyapi: 'Altyapı', hat: 'Üretim adımı', kaynak: 'Enerji kaynağı', sayac: 'Sayaç',
-  standart: 'Standart', veritabani: 'Veri tabanı', ikincil: 'Doğrulanmalı', kullanici: 'Kuruluşun değeri', paket: 'Paket', fuel: 'Yakıt', electricity: 'Elektrik', heat: 'Isı', direct: 'Doğrudan', gas: 'Gaz', none: 'Yok', basic: 'Kullanıcı adı ve parola', bearer: 'Bearer anahtarı', saat: 'Saatte bir', gun: 'Her gün', hafta: 'Her hafta', ay: 'Her ay',
+  standart: 'Standart', veritabani: 'Veri tabanı', ikincil: 'Doğrulanmalı', kullanici: 'Kuruluşun değeri', paket: 'Paket', tedarikci: 'Tedarikçi belgesi', beyan: 'Tedarikçinin verdiği değer', hesap: 'Üretim verisinden hesap', kapi: 'Beşikten kapıya', kismi: 'Kısmi', fuel: 'Yakıt', electricity: 'Elektrik', heat: 'Isı', direct: 'Doğrudan', gas: 'Gaz', none: 'Yok', basic: 'Kullanıcı adı ve parola', bearer: 'Bearer anahtarı', saat: 'Saatte bir', gun: 'Her gün', hafta: 'Her hafta', ay: 'Her ay',
   gercek: 'Gerçek', varsayilan: 'Varsayılan', auto: 'Otomatik', mii: 'SAP MII', odata: 'SAP OData', rest: 'REST API', webhook: 'Dışarıdan gönderim', 'demir-celik': 'Demir çelik', aluminyum: 'Alüminyum', cimento: 'Çimento', gubre: 'Gübre', hidrojen: 'Hidrojen',
 }
-const CODED = new Set(['consolidation', 'source', 'qtyMode', 'readingMode', 'kind', 'verification', 'energy', 'auth', 'every', 'basis', 'decimal', 'type', 'sector', 'target'])
+const CODED = new Set(['consolidation', 'source', 'qtyMode', 'readingMode', 'kind', 'verification', 'energy', 'auth', 'every', 'basis', 'decimal', 'type', 'sector', 'target', 'method', 'boundary'])
 
 const NUM = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 10 }), MONTH = new Intl.DateTimeFormat('tr-TR', { month: 'short', year: 'numeric' })
 const month = (p: unknown) => /^\d{4}-\d\d$/.test(String(p)) ? MONTH.format(new Date(`${p}-15T12:00`)) : String(p ?? '')
@@ -88,7 +89,7 @@ function text(key: string, v: unknown, n: Names, owner?: Rec): string {
     return unit ? `${t} ${unit}` : t
   }
   const s = String(v)
-  if (key === 'period') return month(s)
+  if (key === 'period' || key === 'from' || key === 'to') return month(s)
   if (key === 'stage') return STAGES.find(x => x.key === s)?.label ?? s
   if (key === 'master') return MASTER[s as keyof typeof MASTER]?.title ?? s
   if (CODED.has(key)) return WORDS[s] ?? s

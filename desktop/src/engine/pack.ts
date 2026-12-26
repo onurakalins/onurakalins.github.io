@@ -207,7 +207,8 @@ export function applyMapping(s: AppState, factors: Map<string, Factor>, picks: M
   const activities = s.activities.map(a => {
     if (!a.period.startsWith(y)) return a
     if (!a.materialId) { const x = acts.get(a.factorId); return x ? { ...a, factorId: x.to, quantity: scale(a.quantity, x.rate), ...(a.marketFactor != null && { marketFactor: a.marketFactor / x.rate }) } : a }
-    if (!alsoActivities || !mats.has(a.materialId)) return a
+    // Tedarikçinin onaylı değeri ortalama faktörle ezilmez
+    if (!alsoActivities || !mats.has(a.materialId) || factors.get(a.factorId)?.supplier) return a
     // Kayıttaki miktar eski faktörün birimindedir
     const from = factors.get(a.factorId), to = factors.get(newMat.get(a.materialId)!.factorId)!
     const r = from && (convert(1, from.unit, to.unit) ?? ((o, n) => o && n ? n / o : null)(materialRate(oldMat.get(a.materialId)!, from), materialRate(newMat.get(a.materialId)!, to)))

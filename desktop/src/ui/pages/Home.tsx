@@ -6,6 +6,8 @@ import { computeCbam } from '../../engine/cbam'
 import { computeFlow } from '../../engine/flow'
 import { KINDS, records } from '../../engine/master'
 import { computePcf } from '../../engine/product'
+import { expiring, purchaseShare } from '../../engine/tedarikci'
+import { currentPeriod } from '../../engine/sync'
 import { go, monthName, nf, num, pct, tons, update, useApp, useFactors, type PageId } from '../../store'
 import { YearRings } from '../charts'
 import { SCOPE_COLOR } from '../kit'
@@ -30,7 +32,7 @@ export function HomePage() {
     const months = Array.from({ length: 12 }, (_, m) => ({ label: monthName(m), value: rows.reduce((a, r) => +r.activity.period.slice(5) === m + 1 ? a + r.kg / 1000 : a, 0) }))
     const have = new Set(rows.map(r => r.activity.period))
     const prevSame = sumRows(computeRows(s, factors, { year: year - 1 }).filter(r => have.has(`${year}${r.activity.period.slice(4)}`)))
-    return { t, prev, months, count: have.size, delta: prevSame.total ? t.total / prevSame.total - 1 : null }
+    return { buys: purchaseShare(rows), t, prev, months, count: have.size, delta: prevSame.total ? t.total / prevSame.total - 1 : null }
   }, [s, factors, year])
   const flow = s.flows[0], fr = useMemo(() => flow && computeFlow(s, flow, factors, s.company.gwp), [s, factors, flow])
   const product = s.products[0], pcf = product && computePcf(s, factors, product, year)
@@ -39,6 +41,7 @@ export function HomePage() {
   const bare = s.materials.filter(m => !factors.has(m.factorId)).length
   // Bu yıl boşsa verisi olan en yakın yıla geçiş önerilir
   const other = d.count ? undefined : [...new Set(s.activities.map(a => +a.period.slice(0, 4)))].sort((a, b) => Math.abs(a - year) - Math.abs(b - year) || b - a)[0]
+  const due = expiring(factors, currentPeriod(new Date())).length
   const missing = 12 - d.count, attention = needsYou(s.connections)
 
   return <div className="home">
@@ -67,6 +70,7 @@ export function HomePage() {
     <div className="tiles">
       <Tile page="faaliyet" title="Faaliyet verileri" sub="Yakıt, elektrik, malzeme, taşıma" value={nf(s.activities.filter(a => a.period.startsWith(String(year))).length)} unit={`kayıt, ${year}`} />
       <Tile page="aktarim" title="Excel aktarımı" sub="Dosyayı yükleyin, sütunları eşleyin" value={nf(s.batches.length)} unit="aktarım" />
+      <Tile page="tedarikci" title="Tedarikçi verisi" sub="Form gönderin, dönen değerleri onaylayın" value={d.buys.share == null ? nf(s.customFactors.filter(f => f.supplier).length) : pct(d.buys.share, 0)} unit={due ? `${d.buys.share == null ? 'onaylı değer' : 'gerçek veri'}, ${nf(due)} belgenin süresi doluyor` : d.buys.share == null ? 'onaylı değer' : 'satın almada gerçek veri'} />
       <Tile page="baglanti" title="Sistem bağlantıları" sub="SAP MII, OData, REST" value={nf(s.connections.length)} unit={attention ? `bağlantı, ${attention} tanesi sizi bekliyor` : 'bağlantı'} />
       <Tile page="anaveri" title="Ana veri kayıtları" sub="Tesis, ürün, malzeme, sayaç, ekipman, tedarikçi" value={nf(KINDS.reduce((a, k) => a + records(s, k).length, 0))} unit={bare ? `kayıt, ${bare} malzemenin faktörü eksik` : 'kayıt'} />
       <Tile page="faktor" title="Emisyon faktörleri" sub="IPCC, DEFRA ve kendi değerleriniz" value={nf(unverified)} unit="kullanılan faktör doğrulanmalı" />

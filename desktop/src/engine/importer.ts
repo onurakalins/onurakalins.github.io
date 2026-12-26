@@ -1,5 +1,6 @@
 import { convert, normUnit } from './units'
-import { codeKey, MAT, resolveMaterial } from './master'
+import { codeKey, MAT, materialRate } from './master'
+import { resolvePurchase } from './tedarikci'
 import type { Activity, AppState, DataSource, Factor, ImportTarget, Mapping, MeterReading } from './types'
 
 export type RawRow = Record<string, unknown>
@@ -12,6 +13,7 @@ export const FIELDS: Record<ImportTarget, FieldDef[]> = {
     { key: 'quantity', label: 'Miktar', required: true, guess: ['miktar', 'tuketim', 'quantity', 'menge', 'deger', 'value', 'consumption'] },
     { key: 'unit', label: 'Birim', required: false, hint: 'Yoksa faktörün birimi kabul edilir', guess: ['birim', 'unit', 'meins', 'uom'] },
     { key: 'site', label: 'Tesis', required: true, guess: ['tesis', 'fabrika', 'uretim yeri', 'plant', 'site', 'werks', 'lokasyon'] },
+    { key: 'partner', label: 'Tedarikçi', required: false, hint: 'Satın alınan malzemede', guess: ['tedarikci', 'satici', 'lifnr', 'supplier', 'vendor'] },
     { key: 'ref', label: 'Belge no', required: false, guess: ['belge', 'fatura', 'ref', 'document', 'mblnr'] },
     { key: 'note', label: 'Not', required: false, guess: ['not', 'note', 'yorum'] },
   ],
@@ -107,6 +109,7 @@ export function guessFactor(value: string, unit: string | null, factors: Factor[
   if (!v) return null
   let best: string | null = null, score = 0
   for (const f of factors) {
+    if (f.supplier) continue // yalnızca malzeme ve tedarikçi üzerinden bulunur
     const names = [fold(f.name), ...(f.aliases ?? [])]
     let s = 0
     for (const n of names) {
@@ -137,6 +140,10 @@ export function suggestValues(rows: RawRow[], m: Mapping, state: AppState, facto
     const p = state.products.find(p => codeKey(p.sku) === codeKey(v) || fold(p.name) === fold(v))
     if (p) values.product[v] = p.id
   }
+  if (m.fields.partner && m.target === 'faaliyet') {
+    const code = new Map(state.partners.map(x => [codeKey(x.code), x.id])), name = new Map(state.partners.map(x => [fold(x.name), x.id])), to = (values.partner ??= {})
+    for (const v of distinct(rows, m.fields.partner)) if (!to[v]) { const p = code.get(codeKey(v)) ?? name.get(fold(v)); if (p) to[v] = p }
+  }
   return values
 }
 
@@ -160,8 +167,17 @@ const actKey = (a: Pick<Activity, 'siteId' | 'period' | 'factorId' | 'quantity' 
 
 export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: Map<string, Factor>): Parsed[] {
   // Malzemesi belli olmayan eski kayıt, aynı miktardaki malzemeli satırla aynı sayılır; iki ayrı malzeme sayılmaz
-  const mats = new Map(state.materials.map(x => [MAT + x.id, x]))
-  const seenA = new Set(state.activities.flatMap(a => [`${actKey(a)}|${a.materialId ?? ''}`, `${actKey(a)}|*`]))
+  const mats = new Map(state.materials.map(x => [MAT + x.id, x])), partners = new Set(state.partners.map(x => x.id))
+  // Tedarikçisi yazılı olmayan kayıt da öyle; iki ayrı tedarikçi ayrı alımdır
+  const seenA = new Set<string>(), byId = new Map(state.materials.map(x => [x.id, x]))
+  const purchase = (a: Pick<Activity, 'siteId' | 'period' | 'ref'>, mat: string, qty: number) => ['alim', a.siteId, a.period, mat, qty.toPrecision(10), a.ref ?? ''].join('|')
+  if (m.target === 'faaliyet') for (const a of state.activities) {
+    const k = actKey(a), p = a.partnerId || ''
+    for (const x of new Set([a.materialId ?? '', '*'])) { seenA.add(`${k}|${x}|${p}`); seenA.add(`${k}|${x}|*`) }
+    // Malzemenin faktörü sonradan değişmişse aynı alım yine tanınır
+    const mt = a.materialId ? byId.get(a.materialId) : undefined, f = factors.get(a.factorId), r = mt && f && materialRate(mt, f)
+    if (r) { const y = purchase(a, mt.id, a.quantity / r); seenA.add(`${y}|${p}`); seenA.add(`${y}|*`) }
+  }
   const seenR = new Set(state.readings.map(r => `${r.tag}|${r.period}`))
   // Günlük veride aynı ay birçok kez gelir; satırı tekrar yapan aynı tarihtir, aynı ay değil
   const inFile = new Set<string>()
@@ -195,7 +211,10 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
     const fv = String(get(r, 'factor') ?? '').trim()
     const picked = m.fields.factor ? m.values.factor[fv] : fv
     if (picked === SKIP) return { row, status: 'tekrar', message: `${fv}: aktarma` }
-    const mat = mats.get(picked), res = mat && resolveMaterial(mat, factors)
+    const mat = mats.get(picked), pv = String(get(r, 'partner') ?? '').trim(), chosen = pv && (m.fields.partner ? m.values.partner?.[pv] : pv)
+    if (chosen === SKIP) return { row, status: 'tekrar', message: `${pv}: aktarma` }
+    const known = chosen && partners.has(chosen) ? chosen : null
+    const res = mat && resolvePurchase(mat, pv ? known : undefined, period, factors)
     if (res?.error) return bad(res.error)
     const f = res?.factor ?? factors.get(picked), factorId = f?.id ?? ''
     if (!f) return bad(`Emisyon faktörü eşlenmedi: "${fv}"`)
@@ -210,10 +229,11 @@ export function parseRows(rows: RawRow[], m: Mapping, state: AppState, factors: 
       if (c == null) return bad(`${uv} birimi ${f.name} için ${f.unit} birimine çevrilemiyor`)
       quantity = c
     }
-    const activity = { siteId, period, factorId, ...(mat && { materialId: mat.id }), quantity, ref: String(get(r, 'ref') ?? '').trim() || undefined, note: String(get(r, 'note') ?? '').trim() || undefined }
-    const key = actKey(activity), mk = mat?.id ?? ''
-    if (twice(`${key}|${mk}|${stamp}`)) return { row, status: 'tekrar', dup: true, message: 'Aynı satır ikinci kez geçiyor', activity }
-    if (seenA.has(`${key}|${mk || '*'}`) || seenA.has(`${key}|`)) return { row, status: 'tekrar', message: 'Aynı kayıt zaten var', activity }
+    const activity = { siteId, period, factorId, ...(mat && { materialId: mat.id }), ...(mat && (pv || f.supplier) && { partnerId: known ?? f.supplier?.partnerId ?? '' }), quantity, ref: String(get(r, 'ref') ?? '').trim() || undefined, note: String(get(r, 'note') ?? '').trim() || undefined }
+    const key = actKey(activity), mk = mat?.id ?? '', pk = activity.partnerId || '', bought = mat ? purchase(activity, mat.id, quantity / res!.rate!) : ''
+    const seen = (k: string) => pk ? seenA.has(`${k}|${pk}`) || seenA.has(`${k}|`) : seenA.has(`${k}|*`)
+    if (twice(`${key}|${mk}|${pv}|${stamp}`)) return { row, status: 'tekrar', dup: true, message: 'Aynı satır ikinci kez geçiyor', activity }
+    if (seen(`${key}|${mk || '*'}`) || seen(`${key}|`) || bought && seen(bought)) return { row, status: 'tekrar', message: 'Aynı kayıt zaten var', activity }
     return { row, status: 'ok', activity }
   })
 }
