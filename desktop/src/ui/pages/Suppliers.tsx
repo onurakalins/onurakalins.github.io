@@ -7,9 +7,9 @@ import { currentPeriod } from '../../engine/sync'
 import { approve, buildForm, checkDraft, DOCS, effect, emptyDraft, expiring, isBought, materialsOf, purchaseShare, readAnswer, readForm, relink, validity, webForm, withdraw, type Check, type Draft, type FormLang, type SentForm, type Validity } from '../../engine/tedarikci'
 import type { Factor, Partner } from '../../engine/types'
 import { readWorkbook, saveForm } from '../../excel'
-import { exact, factorMap, getState, go, loadForms, native, nf, num, pct, periodLabel, run, tons, toast, uid, update, useApp, useFactors, useForms } from '../../store'
+import { exact, factorMap, getState, go, loadForms, native, nf, num, pct, periodLabel, run, tons, toast, uid, update, useApp, useFactors, useForms, type ApiAccess } from '../../store'
 import { Button, Empty, LongTable, Modal, Notes, Num, NumInput, Page, Panel, Segmented, Select, Text } from '../kit'
-import { ConnectModal, DAYS, FixModal, LinkModal, SentPanel, sendForm, type Sent } from './WebForms'
+import { API_DAYS, ApiModal, ApiPanel, ConnectModal, DAYS, FixModal, LinkModal, SentPanel, saveApi, sendForm, type Sent } from './WebForms'
 
 const STATE: Record<Validity, [string, string]> = { gecerli: ['ok', 'Geçerli'], doluyor: ['tekrar', 'Süresi doluyor'], doldu: ['hata', 'Süresi doldu'], baslamadi: ['tekrar', 'Henüz başlamadı'] }
 const CHECK: Record<Check['status'], [string, string]> = { hazir: ['ok', 'Hazır'], kontrol: ['tekrar', 'Gözden geçirin'], hata: ['hata', 'Eksik'], ayni: ['ok', 'Zaten onaylı'] }
@@ -18,7 +18,7 @@ const span = (from: string, to?: string) => to ? `${periodLabel(from)} – ${per
 
 export function Suppliers() {
   const s = useApp(), factors = useFactors(), year = s.company.year, now = currentPeriod(new Date())
-  const [over, setOver] = useState(false), [form, setForm] = useState<string | null>(null), [review, setReview] = useState<{ name: string; drafts: Draft[]; blank: string[]; web?: SentForm } | null>(null), [link, setLink] = useState<Sent | null>(null), [connect, setConnect] = useState(false), [q, setQ] = useState('')
+  const [over, setOver] = useState(false), [form, setForm] = useState<string | null>(null), [review, setReview] = useState<{ name: string; drafts: Draft[]; blank: string[]; web?: SentForm } | null>(null), [link, setLink] = useState<Sent | null>(null), [connect, setConnect] = useState(false), [api, setApi] = useState<ApiAccess | null>(null), [q, setQ] = useState('')
   const rows = useMemo(() => computeRows(s, factors, { year }).filter(r => r.scope === 3 && r.factor.s3cat === 1), [s, factors, year]), share = purchaseShare(rows)
   const values = useMemo(() => s.customFactors.filter(f => f.supplier).sort((a, b) => a.name.localeCompare(b.name, 'tr') || b.supplier!.from.localeCompare(a.supplier!.from)), [s.customFactors])
   const late = useMemo(() => relink(s, factors).count, [s, factors]), due = expiring(factors, now), used = useMemo(() => { const m = new Map<string, number>(); for (const a of s.activities) m.set(a.factorId, (m.get(a.factorId) ?? 0) + 1); return m }, [s.activities])
@@ -30,7 +30,7 @@ export function Suppliers() {
   const shown = list.partners.filter(x => !q || fold(`${x.p.code} ${x.p.name}`).includes(fold(q)))
   const open = async (f?: File) => { if (!f) return; const st = getState(), r = readForm(await readWorkbook(f), st, factorMap(st), uid, f.name); if (!r.drafts.length) return toast(`${f.name}: form doldurulmamış, değer bulunamadı`, 'hata'); setReview({ name: f.name, ...r }) }
   useEffect(() => { run(loadForms()) }, [])
-  const openAnswer = (x: SentForm) => { try { const st = getState(), r = readAnswer(x, st, factorMap(st), uid); if (!r.drafts.length) { toast(`${x.form.partner.name} hiçbir malzeme için değer vermedi. Ortalama faktör kullanılmaya devam eder.`); void native!.forms.seen(x.id).then(loadForms); return } setReview({ name: `${x.form.partner.name}, internet formu${r.by ? `. Dolduran: ${r.by}` : ''}`, drafts: r.drafts, blank: r.blank, web: x }) } catch (e) { toast((e as Error).message, 'hata') } }
+  const openAnswer = (x: SentForm) => { try { const st = getState(), r = readAnswer(x, st, factorMap(st), uid); if (!r.drafts.length) { toast(`${x.form.partner.name} hiçbir malzeme için değer vermedi. Ortalama faktör kullanılmaya devam eder.`); void native!.forms.seen(x.id).then(loadForms); return } setReview({ name: `${x.form.partner.name}, ${x.api ? 'API' : 'internet formu'}${r.by ? `. ${x.api ? 'Gönderen' : 'Dolduran'}: ${r.by}` : ''}`, drafts: r.drafts, blank: r.blank, web: x }) } catch (e) { toast((e as Error).message, 'hata') } }
   const remove = (f: Factor) => { if (!withdraw(s, factors, f.id)) return toast('Bu değeri kullanan kayıtların döneceği ortalama faktör yok. Önce malzemeye emisyon faktörü seçin.', 'hata'); update(x => withdraw(x, factorMap(x), f.id) ?? x, 'Tedarikçi değeri kaldırıldı') }
   if (review) return <Review key={review.web?.id ?? review.name} {...review} onClose={() => setReview(null)} onSent={x => { setReview(null); setLink(x) }} />
   return <Page title="Tedarikçi verisi" sub="Tedarikçiye form gönderin, dönen değerleri onaylayın. Alımlar ortalama faktör yerine bu değerlerle hesaplanır." actions={<><Button icon={<Plus size={16} />} disabled={!s.partners.length || !s.materials.length} onClick={() => setReview({ name: 'Elle eklenen değer', drafts: [], blank: [] })}>Belgeyi elle gir</Button><Button kind="primary" icon={<FileDown size={16} />} disabled={!s.partners.length} onClick={() => setForm('')}>Form oluştur</Button></>}>
@@ -39,6 +39,7 @@ export function Suppliers() {
         <Upload size={26} aria-hidden /><strong>Tedarikçiden dönen formu buraya bırakın ya da seçin</strong><span>Değerler siz onaylamadan hesaba girmez.</span>
         <input type="file" accept=".xlsx" onChange={e => { run(open(e.target.files?.[0])); e.target.value = '' }} /></label>
       <SentPanel onReview={openAnswer} onLink={setLink} onConnect={() => setConnect(true)} />
+      <ApiPanel onShow={setApi} />
       {!!due.length && <Notes items={[{ level: 'uyari', text: `${due.map(f => `${f.name} (${periodLabel(f.supplier!.to!)})`).slice(0, 4).join(', ')}${due.length > 4 ? ` ve ${nf(due.length - 4)} belge daha` : ''}: belgenin süresi doldu ya da dolmak üzere. Sonraki aylar ortalama faktörle hesaplanır, tedarikçiden yenisini isteyin.` }]} />}
       {late > 0 && <Panel title={`${nf(late)} alım kaydı tedarikçi değerine geçebilir`} sub="Bu kayıtlar ortalama faktörle duruyor, tedarikçilerinin onaylı değeri var." actions={<Button kind="primary" onClick={() => update(x => relink(x, factorMap(x)).state, `${nf(late)} kayıt tedarikçi değerine geçti`)}>Kayıtlara uygula</Button>}>{null}</Panel>}
       <Panel title={`Satın alma emisyonu, ${year}`} sub="Kategori 1: satın alınan mal ve hizmetler">
@@ -59,31 +60,34 @@ export function Suppliers() {
               <td><span className={`state ${STATE[st][0]}`}>{STATE[st][1]}</span><small>{span(x.from, x.to)}</small></td><td>{f.source}<small>{[x.calc, x.boundary === 'kismi' ? 'Beşikten kapıya değil' : '', x.transport ? 'Nakliye dahil' : ''].filter(Boolean).join('. ')}</small></td><td className="r">{nf(used.get(f.id) ?? 0)}</td>
               <td className="r"><Button kind="ghost" aria-label={`${f.name} değerini kaldır`} title="Kaldır: kayıtlar ortalama faktöre döner" icon={<Trash2 size={15} />} onClick={() => remove(f)} /></td></tr>
           }} />}</Panel></>}
-    {form !== null && <FormModal start={form} onClose={() => setForm(null)} onSent={x => { setForm(null); setLink(x) }} onConnect={() => { setForm(null); setConnect(true) }} />}
+    {form !== null && <FormModal start={form} onClose={() => setForm(null)} onSent={x => { setForm(null); setLink(x) }} onApi={x => { setForm(null); setApi(x) }} onConnect={() => { setForm(null); setConnect(true) }} />}
+    {api && <ApiModal api={api} onClose={() => setApi(null)} />}
     {link && <LinkModal sent={link} onClose={() => setLink(null)} />}
     {connect && <ConnectModal onClose={() => setConnect(false)} />}
   </Page>
 }
 
-function FormModal({ start, onClose, onSent, onConnect }: { start: string; onClose: () => void; onSent: (s: Sent) => void; onConnect: () => void }) {
-  const web = useForms().url, [way, setWay] = useState<'web' | 'excel'>(web ? 'web' : 'excel'), [days, setDays] = useState('30'), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
+function FormModal({ start, onClose, onSent, onApi, onConnect }: { start: string; onClose: () => void; onSent: (s: Sent) => void; onApi: (a: ApiAccess) => void; onConnect: () => void }) {
+  const { url: web, keys } = useForms(), [way, setWay] = useState<'web' | 'excel' | 'api'>(web ? 'web' : 'excel'), [days, setDays] = useState('30'), [term, setTerm] = useState('365'), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
   const s = useApp(), factors = useFactors(), [id, setId] = useState(start || s.partners[0].id), [year, setYear] = useState<number | null>(s.company.year), [q, setQ] = useState('')
   const abroad = (p?: Partner) => !!p?.country && !/^(tr|tur|turkiye|turkey)$/.test(fold(p.country))
   const [lang, setLang] = useState<FormLang>(() => abroad(s.partners.find(p => p.id === (start || s.partners[0].id))) ? 'en' : 'tr')
-  const own = useMemo(() => new Set(materialsOf(s, factors, id).map(m => m.id)), [s, factors, id]), [mine, setMine] = useState<Record<string, boolean>>({})
+  const held = way === 'api' ? keys.find(k => k.form.partner.code === s.partners.find(p => p.id === id)?.code) : undefined
+  const own = useMemo(() => { const c = new Set(held?.form.mats.map(m => m.code)); return new Set([...materialsOf(s, factors, id).map(m => m.id), ...s.materials.filter(m => c.has(m.code)).map(m => m.id)]) }, [s, factors, id, held]), [mine, setMine] = useState<Record<string, boolean>>({})
   const on = (m: string) => mine[m] ?? own.has(m), all = s.materials.filter(m => isBought(m, factors)), picked = all.filter(m => on(m.id))
   const list = all.filter(m => !q || fold(`${m.code} ${m.name}`).includes(fold(q))).sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id))), p = s.partners.find(x => x.id === id)!
   const save = async () => { await saveForm(`tedarikci-formu-${fold(p.code || p.name).replace(/[^a-z0-9]+/g, '-')}-${year}.xlsx`, buildForm(s, id, picked, year ?? s.company.year, lang)); onClose() }
   const send = async () => { setBusy(true); try { onSent(await sendForm(webForm(s, id, picked, year ?? s.company.year, lang, note), days)) } finally { setBusy(false) } }
-  return <Modal title="Tedarikçi formu oluştur" onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button>{way === 'web' && !web ? <Button kind="primary" onClick={onConnect}>İnternet formunu bağla</Button> : <Button kind="primary" disabled={!picked.length || !year || busy} onClick={() => run(way === 'web' ? send() : save())}>{!picked.length ? 'Malzeme seçin' : way === 'web' ? busy ? 'Hazırlanıyor' : `${nf(picked.length)} malzemeyle bağlantı hazırla` : `${nf(picked.length)} malzemeyle formu kaydet`}</Button>}</>}>
-    {native && <div className="field way"><Segmented label="Gönderme yolu" value={way} onChange={setWay} options={[{ value: 'web', label: 'İnternet bağlantısı' }, { value: 'excel', label: 'Excel dosyası' }]} /></div>}
+  const sendApi = async () => { setBusy(true); try { onApi(await saveApi(webForm(s, id, picked, year ?? s.company.year, lang), term)) } finally { setBusy(false) } }
+  return <Modal title="Tedarikçi formu oluştur" onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button>{way !== 'excel' && !web ? <Button kind="primary" onClick={onConnect}>İnternet formunu bağla</Button> : <Button kind="primary" disabled={!picked.length || !year || busy} onClick={() => run(way === 'web' ? send() : way === 'api' ? sendApi() : save())}>{!picked.length ? 'Malzeme seçin' : way === 'api' ? busy ? 'Hazırlanıyor' : held ? `${nf(picked.length)} malzemeyle anahtarı güncelle` : `${nf(picked.length)} malzemeyle anahtar oluştur` : way === 'web' ? busy ? 'Hazırlanıyor' : `${nf(picked.length)} malzemeyle bağlantı hazırla` : `${nf(picked.length)} malzemeyle formu kaydet`}</Button>}</>}>
+    {native && <div className="field way"><Segmented label="Gönderme yolu" value={way} onChange={setWay} options={[{ value: 'web', label: 'İnternet bağlantısı' }, { value: 'excel', label: 'Excel dosyası' }, { value: 'api', label: 'API' }]} /></div>}
     <div className="form"><Select label="Tedarikçi" span={2} value={id} onChange={v => { setId(v); setMine({}); setLang(abroad(s.partners.find(x => x.id === v)) ? 'en' : 'tr') }} options={s.partners.map(x => ({ value: x.id, label: `${x.code} ${x.name}` }))} />
-      <Num year label="Yıl" value={year} onChange={setYear} nullable /><div className="field"><label>Formun dili</label><Segmented label="Formun dili" value={lang} onChange={setLang} options={[{ value: 'tr', label: 'Türkçe' }, { value: 'en', label: 'İngilizce' }]} /></div>
+      {way !== 'api' && <Num year label="Yıl" value={year} onChange={setYear} nullable />}<div className="field"><label>{way === 'api' ? 'Kılavuzun dili' : 'Formun dili'}</label><Segmented label={way === 'api' ? 'Kılavuzun dili' : 'Formun dili'} value={lang} onChange={setLang} options={[{ value: 'tr', label: 'Türkçe' }, { value: 'en', label: 'İngilizce' }]} /></div>
       <Text label="Malzemeler" span={2} value={q} onChange={setQ} placeholder="Ara" hint="Bu tedarikçiye bağlı olanlar seçili gelir. Yakıtlar listede yoktur, yanma emisyonu Kapsam 1'de hesaplanır." /></div>
     <div className="checks">{list.slice(0, 200).map(m => <label key={m.id} className="check"><input type="checkbox" checked={on(m.id)} onChange={e => setMine({ ...mine, [m.id]: e.target.checked })} /><span>{m.name} <small className="muted">{m.code} · {m.unit}</small></span></label>)}{!list.length && <p className="muted">Malzeme bulunamadı.</p>}</div>
     {list.length > 200 && <p className="muted">{nf(list.length)} malzemeden ilk 200'ü listede. Kalanı aramayla bulun.</p>}
-    {way === 'excel' ? <p className="muted">Dosyayı tedarikçiye e-postayla gönderin. Doldurup gönderdiğinde bu ekrana bırakın.</p> : web ? <div className="form"><Select label="Geçerlilik" value={days} onChange={setDays} options={DAYS} /><Text label="Tedarikçiye not" value={note} onChange={setNote} placeholder="İsteğe bağlı" /></div>
-      : <p className="muted">Tedarikçinin tarayıcıda doldurması için önce Supabase projenizi bir kez bağlayın.</p>}</Modal>
+    {way === 'excel' ? <p className="muted">Dosyayı tedarikçiye e-postayla gönderin. Doldurup gönderdiğinde bu ekrana bırakın.</p> : web && way === 'api' ? <div className="form"><Select label="Anahtarın süresi" value={term} onChange={setTerm} options={API_DAYS} /><p className="muted">{held ? 'Bu tedarikçinin anahtarı var. Anahtar değişmez, malzeme listesi ve süresi yenilenir.' : 'Tedarikçinin sistemi değerleri bu anahtarla kendisi gönderir.'}</p></div> : web ? <div className="form"><Select label="Geçerlilik" value={days} onChange={setDays} options={DAYS} /><Text label="Tedarikçiye not" value={note} onChange={setNote} placeholder="İsteğe bağlı" /></div>
+      : <p className="muted">Tedarikçinin internetten göndermesi için önce Supabase projenizi bir kez bağlayın.</p>}</Modal>
 }
 
 function Review({ name, drafts: first, blank, web, onClose, onSent }: { name: string; drafts: Draft[]; blank: string[]; web?: SentForm; onClose: () => void; onSent: (s: Sent) => void }) {

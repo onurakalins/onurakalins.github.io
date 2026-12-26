@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Copy, ExternalLink, Link2, Mail, RefreshCw, Trash2 } from 'lucide-react'
-import { cleanAnswer, sentState, type FormLang, type SentForm, type SentState, type WebForm } from '../../engine/tedarikci'
-import { getState, loadForms, native, nf, run, toast, useAuth, useForms } from '../../store'
+import { Copy, ExternalLink, Eye, Link2, Mail, RefreshCw, Trash2 } from 'lucide-react'
+import { cleanAnswer, sentState, type ApiKey, type FormLang, type SentForm, type SentState, type WebForm } from '../../engine/tedarikci'
+import { getState, loadForms, native, nf, run, toast, useAuth, useForms, type ApiAccess } from '../../store'
 import { Button, LongTable, Modal, Notes, Panel, Select, Text } from '../kit'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('tr-TR')
@@ -25,6 +25,39 @@ export function LinkModal({ sent, onClose }: { sent: Sent; onClose: () => void }
       <pre className="mailtext">{m.body}</pre></div></Modal>
 }
 
+/* ---------- API anahtarı ---------- */
+export const API_DAYS = [90, 180, 365].map(n => ({ value: String(n), label: n === 365 ? '1 yıl' : `${n} gün` }))
+const API_MAIL: Record<FormLang, (a: ApiAccess, end: string) => { subject: string; body: string }> = {
+  tr: ({ form, address, guide }, end) => ({ subject: `${form.co}: karbon ayak izi API bilgileri`, body: `Merhaba,\n\nSizden aldığımız malzemelerin karbon ayak izini sisteminizden doğrudan gönderebilirsiniz.\n\nAdres: ${address}\nKılavuz: ${guide}\nAnahtarın son günü: ${end}\n\nAPI anahtarını ayrı bir yoldan ileteceğim. İstenen malzemeleri aynı adresten GET isteğiyle okuyabilirsiniz.\n\nTeşekkürler,\n${form.co}` }),
+  en: ({ form, address, guide }, end) => ({ subject: `${form.co}: carbon footprint API details`, body: `Hello,\n\nYou can send the carbon footprint of the materials we buy from you directly from your system.\n\nAddress: ${address}\nGuide: ${guide}\nKey valid until: ${end}\n\nI will send you the API key separately. A GET request to the same address returns the list of requested materials.\n\nKind regards,\n${form.co}` }),
+}
+export async function saveApi(form: WebForm, days: string): Promise<ApiAccess> { const r = await native!.forms.apiSave(form, Number(days)); await loadForms(); if (!r.fresh) toast('Malzeme listesi ve süre yenilendi, anahtar aynı kaldı'); return native!.forms.apiShow(r.id) }
+
+export function ApiModal({ api, onClose }: { api: ApiAccess; onClose: () => void }) {
+  const { form, key, expires, guide } = api, [show, setShow] = useState(false), m = API_MAIL[form.lang](api, form.lang === 'tr' ? day(expires) : new Date(expires).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }))
+  return <Modal title={`${form.partner.name} için API erişimi`} onClose={onClose} footer={<><Button onClick={onClose}>Kapat</Button><Button icon={<Copy size={16} />} onClick={() => copy(m.body, 'E-posta metni kopyalandı')}>Metni kopyala</Button><Button kind="primary" icon={<Mail size={16} />} onClick={() => run(native!.forms.mail(m.subject, m.body))}>E-posta programında aç</Button></>}>
+    <div className="stack">
+      <div className="field"><label>API anahtarı</label><div className="code"><output className="link">{show ? key : `yaprak_${'•'.repeat(16)}`}</output>{!show && <Button icon={<Eye size={16} />} onClick={() => setShow(true)}>Göster</Button>}<Button icon={<Copy size={16} />} onClick={() => copy(key, 'API anahtarı kopyalandı')}>Anahtarı kopyala</Button></div>
+        <small>Anahtarı e-posta metniyle birlikte göndermeyin, telefon ya da mesaj gibi ayrı bir yoldan iletin.</small></div>
+      <div className="field"><label>Tedarikçiye gidecek metin</label><pre className="mailtext">{m.body}</pre></div>
+      <p className="muted">{nf(form.mats.length)} malzeme için {day(expires)} tarihine kadar geçerli. Gelen değerler siz onaylamadan hesaba girmez.</p>
+      <p><a href={guide} target="_blank" rel="noreferrer">Tedarikçinin göreceği API kılavuzu</a></p></div></Modal>
+}
+
+export function ApiPanel({ onShow }: { onShow: (a: ApiAccess) => void }) {
+  const { keys } = useForms(), [ask, setAsk] = useState<ApiKey | null>(null), [busy, setBusy] = useState(false), now = Date.now()
+  if (!keys.length) return null
+  const remove = async (k: ApiKey) => { setAsk(null); setBusy(true); try { await native!.forms.check().catch(() => 0); await native!.forms.apiRemove(k.id) } finally { setBusy(false); await loadForms() } }
+  return <Panel title="API ile gönderen tedarikçiler" sub="Tedarikçinin sistemi değerleri kendisi gönderir">
+    <LongTable label="API anahtarları" rows={keys} head={<><th>Tedarikçi</th><th className="r">Malzeme</th><th>Son veri</th><th className="r">Gönderim</th><th>Anahtar</th><th /></>} row={k => {
+      const left = Date.parse(k.expires) - now, st = left <= 0 ? ['hata', 'Süresi doldu'] : left < 30 * 86400000 ? ['tekrar', 'Süresi doluyor'] : k.used ? ['ok', 'Kullanılıyor'] : ['', 'Henüz kullanılmadı']
+      return <tr key={k.id}><td>{k.form.partner.name}<small>{k.form.partner.code}</small></td><td className="r">{nf(k.form.mats.length)}</td><td>{k.last ? day(k.last) : ''}</td><td className="r">{nf(k.count ?? 0)}</td><td><span className={`state ${st[0]}`}>{st[1]}</span><small>{day(k.expires)} tarihine kadar</small></td>
+        <td className="r"><Button aria-label={`${k.form.partner.name} API bilgilerini göster`} onClick={() => run(native!.forms.apiShow(k.id).then(onShow))}>Bilgiler</Button> <Button kind="ghost" aria-label={`${k.form.partner.name} API anahtarını sil`} title="Anahtarı sil" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(k)} /></td></tr>
+    }} />
+    {ask && <Modal title="API anahtarını sil" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => run(remove(ask))}>Anahtarı sil</Button></>}><p>{ask.form.partner.name} bu anahtarla artık değer gönderemez. Gelmiş cevaplar ve onayladığınız değerler kalır.</p></Modal>}
+  </Panel>
+}
+
 export function ConnectModal({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const [url, setUrl] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), ref = url.trim().match(/^https:\/\/([a-z0-9-]+)\.supabase\.co/)?.[1]
   const save = async () => { setBusy(true); setError(''); try { await native!.forms.connect(url, code); await loadForms(); toast('İnternet formu bağlandı'); onClose(); onDone?.() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
@@ -44,16 +77,16 @@ export function SentPanel({ onReview, onLink, onConnect }: { onReview: (x: SentF
   const check = () => run(act(async () => { if (!await native!.forms.check()) toast('Yeni cevap yok') }))
   const remove = (x: SentForm) => { setAsk(null); run(act(() => native!.forms.remove(x.id))) }
   if (!url && !items.length) return <Panel title="Formu internetten doldurtun" sub="Tedarikçi Excel yerine bağlantıyı açıp tarayıcıda doldurur, cevap buraya kendiliğinden düşer." actions={admin && <Button icon={<Link2 size={16} />} onClick={onConnect}>İnternet formunu bağla</Button>}>{!admin && <p className="muted">Bağlantıyı yönetici kurar.</p>}</Panel>
-  return <Panel title="Gönderilen formlar" sub={url ? 'Cevaplar program açıkken beş dakikada bir denetlenir' : 'İnternet formu bağlı değil, yeni cevap alınmaz'} actions={<>{admin && (url ? <Button disabled={busy} onClick={() => setAsk('ayir')}>Bağlantıyı kaldır</Button> : <Button icon={<Link2 size={16} />} onClick={onConnect}>İnternet formunu bağla</Button>)}{url && <Button icon={<RefreshCw size={16} className={busy ? 'spin' : ''} />} disabled={busy} onClick={check}>Cevapları denetle</Button>}</>}>
+  return <Panel title="Formlar ve cevaplar" sub={url ? 'Cevaplar program açıkken beş dakikada bir denetlenir' : 'İnternet formu bağlı değil, yeni cevap alınmaz'} actions={<>{admin && (url ? <Button disabled={busy} onClick={() => setAsk('ayir')}>Bağlantıyı kaldır</Button> : <Button icon={<Link2 size={16} />} onClick={onConnect}>İnternet formunu bağla</Button>)}{url && <Button icon={<RefreshCw size={16} className={busy ? 'spin' : ''} />} disabled={busy} onClick={check}>Cevapları denetle</Button>}</>}>
     {!items.length ? <p className="muted">Henüz form gönderilmedi. "Form oluştur" ile tedarikçiye bağlantı hazırlayın.</p> :
-      <LongTable label="Gönderilen formlar" rows={items} head={<><th>Tedarikçi</th><th className="r">Malzeme</th><th>Gönderildi</th><th>Son gün</th><th>Durum</th><th /></>} row={x => {
+      <LongTable label="Formlar ve cevaplar" rows={items} head={<><th>Tedarikçi</th><th className="r">Malzeme</th><th>Gönderildi</th><th>Son gün</th><th>Durum</th><th /></>} row={x => {
         const st = sentState(x, now), open = st === 'bekliyor' || st === 'acildi'
-        return <tr key={x.id}><td>{x.form.partner.name}<small>{x.form.partner.code} · {x.form.year}</small></td><td className="r">{nf(x.form.mats.length)}</td><td>{day(x.created)}</td><td>{day(x.expires)}</td>
+        return <tr key={x.id}><td>{x.form.partner.name}<small>{x.form.partner.code} · {x.form.year}</small></td><td className="r">{nf(x.form.mats.length)}</td><td>{x.api ? 'API ile geldi' : day(x.created)}</td><td>{x.api ? '' : day(x.expires)}</td>
           <td><span className={`state ${STATE[st][0]}`}>{STATE[st][1]}</span>{x.answered && <small>{day(x.answered)}</small>}</td>
           <td className="r">{(st === 'geldi' || st === 'bitti') && <Button kind={st === 'geldi' ? 'primary' : 'plain'} aria-label={`${x.form.partner.name} cevabını incele`} onClick={() => onReview(x)}>İncele</Button>}{open && url && <Button aria-label={`${x.form.partner.name} bağlantısını göster`} onClick={() => run(native!.forms.link(x.id).then(link => onLink({ form: x.form, link, expires: x.expires })))}>Bağlantı</Button>} <Button kind="ghost" aria-label={`${x.form.partner.name} formunu kaldır`} title="Kaldır" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(x)} /></td></tr>
       }} />}
     {ask && ask !== 'ayir' && <Modal title="Formu kaldır" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => remove(ask)}>Formu kaldır</Button></>}><p>{ask.answered ? `${ask.form.partner.name} cevabı bu listeden silinir. Onayladığınız değerler kalır.` : `${ask.form.partner.name} için gönderilen bağlantı artık açılmaz.`}</p></Modal>}
-    {ask === 'ayir' && <Modal title="İnternet formu bağlantısını kaldır" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => { setAsk(null); run(act(async () => { if (await native!.forms.disconnect()) toast('Bağlantı kaldırıldı'); else toast("Bağlantı bu bilgisayardan kaldırıldı. Supabase'e ulaşılamadığı için oradaki formlar süreleri dolunca silinir.", 'hata') })) }}>Bağlantıyı kaldır</Button></>}><p>Tedarikçilerdeki açık bağlantılar artık açılmaz. Gelmiş cevaplar ve onayladığınız değerler kalır.</p></Modal>}
+    {ask === 'ayir' && <Modal title="İnternet formu bağlantısını kaldır" onClose={() => setAsk(null)} footer={<><Button onClick={() => setAsk(null)}>Vazgeç</Button><Button kind="danger" onClick={() => { setAsk(null); run(act(async () => { if (await native!.forms.disconnect()) toast('Bağlantı kaldırıldı'); else toast("Bağlantı bu bilgisayardan kaldırıldı. Supabase'e ulaşılamadığı için oradaki formlar süreleri dolunca silinir.", 'hata') })) }}>Bağlantıyı kaldır</Button></>}><p>Tedarikçilerdeki açık bağlantılar ve API anahtarları artık çalışmaz. Gelmiş cevaplar ve onayladığınız değerler kalır.</p></Modal>}
   </Panel>
 }
 
@@ -62,7 +95,7 @@ export function FixModal({ item, onClose, onSent }: { item: SentForm; onClose: (
   const [note, setNote] = useState(''), [days, setDays] = useState('30'), [busy, setBusy] = useState(false)
   const send = async () => { setBusy(true); try { const s = await sendForm({ ...item.form, co: getState().company.name, note: note.trim(), prev: cleanAnswer(item.form, item.answer) ?? undefined }, days); await native!.forms.seen(item.id); await loadForms(); onSent(s) } finally { setBusy(false) } }
   return <Modal title="Düzeltme iste" onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={busy || !note.trim()} onClick={() => run(send())}>{busy ? 'Hazırlanıyor' : 'Yeni bağlantı hazırla'}</Button></>}>
-    <div className="stack"><p>{item.form.partner.name} önceki cevabını dolu olarak görür, yalnızca yanlış yerleri düzeltir.</p>
+    <div className="stack"><p>{item.form.partner.name} önceki cevabını dolu olarak görür, yalnızca yanlış yerleri düzeltir.{item.api && ' İsterse düzeltilmiş değeri API ile yeniden de gönderebilir.'}</p>
       <div className="field"><label htmlFor="fixnote">Neyi düzeltmeli?</label><textarea id="fixnote" rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={item.form.lang === 'en' ? 'Please check the unit of the coil value.' : 'Rulo sac değerinin birimini denetleyin.'} /><small>Bu not formun başında görünür.</small></div>
       <Select label="Geçerlilik" value={days} onChange={setDays} options={DAYS} /></div></Modal>
 }

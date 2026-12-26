@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { FACTORS } from './data/factors'
 import { emptyState } from './data/demo'
 import { diffState, replaced, type LogItem, type Why } from './engine/gunluk'
-import type { SentForm, WebForm } from './engine/tedarikci'
+import type { ApiKey, SentForm, WebForm } from './engine/tedarikci'
 import type { AppState, Factor, Scope } from './engine/types'
 
 export interface Inbox { id: string; connectionId: string; at: string; text: string; reason?: string }
@@ -45,7 +45,7 @@ interface Native {
   cloudDisconnect(): Promise<void>
   forms: {
     /** url boşsa internet formu bağlı değildir */
-    list(): Promise<{ url: string | null; items: SentForm[] }>
+    list(): Promise<Forms>
     connect(url: string, code: string): Promise<void>
     /** false: projeye ulaşılamadı, bağlantı yalnızca bu bilgisayardan kalktı */
     disconnect(): Promise<boolean>
@@ -55,6 +55,10 @@ interface Native {
     seen(id: string): Promise<void>
     remove(id: string): Promise<void>
     mail(subject: string, body: string): Promise<void>
+    /** Tedarikçinin anahtarı varsa listesini ve süresini yeniler */
+    apiSave(form: WebForm, days: number): Promise<{ id: string; fresh: boolean }>
+    apiShow(id: string): Promise<ApiAccess>
+    apiRemove(id: string): Promise<void>
   }
   onForms(cb: (n: number) => void): void
   mailGet(): Promise<MailConfig & { hasPassword: boolean } | null>
@@ -218,11 +222,12 @@ export const useAuth = () => useSyncExternalStore(f => (subs.add(f), () => subs.
 native?.onLock(() => { void sealLog(); if (auth?.user) setAuth({ ...auth, user: null, code: undefined, last: auth.user.username }) })
 
 /* ---------- İnternet formları: ana süreçte durur, yedeğe ve veri dosyasına girmez ---------- */
-export interface Forms { url: string | null; items: SentForm[] }
-let forms: Forms = { url: null, items: [] }
+export interface Forms { url: string | null; items: SentForm[]; keys: ApiKey[] }
+export interface ApiAccess { id: string; form: WebForm; expires: string; key: string; address: string; guide: string }
+let forms: Forms = { url: null, items: [], keys: [] }
 export async function loadForms() { if (native) { forms = await native.forms.list(); emit() } }
 export const useForms = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => forms)
-native?.onForms(n => { if (auth?.user) { void loadForms().catch(() => {}); toast(`${nf(n)} tedarikçi formu geldi, Tedarikçi verisi sayfasında onayınızı bekliyor`) } })
+native?.onForms(n => { if (auth?.user) { void loadForms().catch(() => {}); toast(`${nf(n)} tedarikçi cevabı geldi, Tedarikçi verisi sayfasında onayınızı bekliyor`) } })
 
 /* ---------- Biçim ---------- */
 export const nf = (n: number, d = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })

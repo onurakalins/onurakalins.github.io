@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Carbon footprint API guide</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../form.css?v=2">
+</head>
+<body>
+<main>
+<header><h1>Carbon footprint API guide</h1>
+<p>Send the carbon footprint of your products to your customer directly from your system. Your customer gives you two things: an address and an API key of your own.</p>
+<p><a href="./" lang="tr">Türkçe</a></p></header>
+<section class="card"><h2>API key</h2>
+<p>Send the key in a header with every request: <code>Authorization: Bearer yaprak_…</code> or <code>X-Api-Key: yaprak_…</code></p>
+<p>Keep the key on your server. Do not put it in browser code or in the URL. If someone else gets it, ask your customer for a new one.</p></section>
+<section class="card"><h2>1. Read the requested materials</h2><pre tabindex="0" aria-label="Sample request"><code>curl &quot;https://PROJE.supabase.co/functions/v1/yaprak-tedarikci&quot; \
+  -H &quot;Authorization: Bearer $YAPRAK_KEY&quot;</code></pre><pre tabindex="0" aria-label="Sample response"><code>{
+  &quot;customer&quot;: &quot;Demo Steel Inc.&quot;,
+  &quot;supplier&quot;: { &quot;code&quot;: &quot;300010&quot;, &quot;name&quot;: &quot;Sample Metals Ltd.&quot; },
+  &quot;keyValidUntil&quot;: &quot;2027-12-26T12:00:00.000Z&quot;,
+  &quot;lastReceivedAt&quot;: null,
+  &quot;materials&quot;: [
+    { &quot;material&quot;: &quot;100200&quot;, &quot;name&quot;: &quot;Steel coil&quot;, &quot;unit&quot;: &quot;t&quot;,
+      &quot;allowedUnits&quot;: [&quot;kg CO2e / t&quot;, &quot;t CO2e / t&quot;, &quot;kg CO2e / kg&quot;] }
+  ]
+}</code></pre></section>
+<section class="card"><h2>2. Send the values</h2>
+<p>If you know the footprint, send the value. If not, send production data and your customer’s program does the calculation. One request can hold up to 500 materials.</p>
+<pre tabindex="0" aria-label="Sample request"><code>curl &quot;https://PROJE.supabase.co/functions/v1/yaprak-tedarikci&quot; \
+  -H &quot;Authorization: Bearer $YAPRAK_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{
+    &quot;preparedBy&quot;: &quot;Jane Sample&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;material&quot;: &quot;100200&quot;,
+        &quot;value&quot;: 2100,
+        &quot;unit&quot;: &quot;kg CO2e / t&quot;,
+        &quot;cradleToGate&quot;: true,
+        &quot;validFrom&quot;: &quot;2026-01&quot;,
+        &quot;validUntil&quot;: &quot;2026-12&quot;,
+        &quot;documentType&quot;: &quot;EPD&quot;,
+        &quot;documentNo&quot;: &quot;EPD-0001&quot;
+      },
+      {
+        &quot;material&quot;: &quot;100300&quot;,
+        &quot;production&quot;: {
+          &quot;year&quot;: 2026,
+          &quot;output&quot;: 1000,
+          &quot;country&quot;: &quot;TR&quot;,
+          &quot;naturalGasM3&quot;: 100000,
+          &quot;electricityKWh&quot;: 500000,
+          &quot;rawMaterials&quot;: [{ &quot;name&quot;: &quot;Scrap aluminium&quot;, &quot;quantityT&quot;: 1050 }]
+        }
+      }
+    ]
+  }&#x27;</code></pre><pre tabindex="0" aria-label="Sample response"><code>{ &quot;received&quot;: true, &quot;reference&quot;: &quot;4b0c1c52-…&quot;, &quot;items&quot;: 2 }</code></pre>
+<p>Write numbers without quotes and with a decimal point. Your customer reviews and approves the values. If a correction is needed, send the same material again.</p></section>
+<section class="card"><h2>Fields for a value</h2><div class="wide" tabindex="0" role="region" aria-label="Fields for a value"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>value</code><span class=need>required</span></td><td>number</td><td>Carbon footprint. With an EPD, the sum of A1, A2 and A3.</td></tr><tr><td><code>unit</code><span class=need>required</span></td><td>text</td><td>One of allowedUnits in the GET response.</td></tr><tr><td><code>cradleToGate</code><span class=need>required</span></td><td>true / false</td><td>Does the value cover raw materials, their transport and your production?</td></tr><tr><td><code>validFrom</code><span class=need>required</span></td><td>YYYY-MM</td><td>First month the value applies to.</td></tr><tr><td><code>validUntil</code></td><td>YYYY-MM</td><td>Last month. If empty, the value applies until a new one arrives.</td></tr><tr><td><code>deliveryIncluded</code></td><td>true / false</td><td>Is delivery to the customer included?</td></tr><tr><td><code>documentType</code></td><td>text</td><td>EPD, ISO_14067, VERIFIED_PCF, OWN_CALCULATION</td></tr><tr><td><code>documentNo</code></td><td>text</td><td>Document number.</td></tr><tr><td><code>verifiedBy</code></td><td>text</td><td>Verification body.</td></tr><tr><td><code>country</code>, <code>site</code>, <code>cnCode</code></td><td>text</td><td>Country of origin, production site, CN code.</td></tr><tr><td><code>cbamDirectTPerT</code>, <code>cbamIndirectTPerT</code></td><td>number</td><td>CBAM direct and indirect emissions, t CO₂e / t.</td></tr></tbody></table></div></section>
+<section class="card"><h2>Fields for production data</h2><p>Quantities are one-year totals for that material only and go inside the production object.</p><div class="wide" tabindex="0" role="region" aria-label="Fields for production data"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead><tbody><tr><td><code>year</code><span class=need>required</span></td><td>number</td><td>Year of the data.</td></tr><tr><td><code>output</code><span class=need>required</span></td><td>number</td><td>One year of output, in the unit of the material.</td></tr><tr><td><code>country</code><span class=need>required</span></td><td>text</td><td>Country of production, for example DE.</td></tr><tr><td><code>naturalGasM3</code></td><td>m³</td><td>Natural gas</td></tr><tr><td><code>hardCoalT</code>, <code>ligniteT</code>, <code>petcokeT</code>, <code>fuelOilT</code></td><td>t</td><td>Hard coal, lignite, petroleum coke, fuel oil</td></tr><tr><td><code>lpgKg</code></td><td>kg</td><td>LPG</td></tr><tr><td><code>dieselL</code></td><td>L</td><td>Diesel</td></tr><tr><td><code>electricityKWh</code></td><td>kWh</td><td>Electricity</td></tr><tr><td><code>electricityFactorKgPerKWh</code></td><td>kg CO₂e / kWh</td><td>Emission factor of the electricity. Needed when production is outside Türkiye.</td></tr><tr><td><code>steamGJ</code></td><td>GJ</td><td>Purchased steam</td></tr><tr><td><code>processCO2T</code></td><td>t CO₂</td><td>CO₂ from chemical reactions other than fuel use.</td></tr><tr><td><code>rawMaterials</code></td><td>list</td><td>Up to 4 raw materials: name and quantityT (tonnes).</td></tr></tbody></table></div></section>
+<section class="card"><h2>Status codes</h2><div class="wide" tabindex="0" role="region" aria-label="Status codes"><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td><code>200</code></td><td>List returned, or the same data had already been received (duplicate).</td></tr><tr><td><code>202</code></td><td>Data received, waiting for the customer to approve it.</td></tr><tr><td><code>400</code></td><td>The body is not valid JSON.</td></tr><tr><td><code>401</code></td><td>The key is wrong or has expired.</td></tr><tr><td><code>413</code></td><td>The request exceeds 256 KB.</td></tr><tr><td><code>422</code></td><td>Invalid data, see problems. No row is saved.</td></tr><tr><td><code>429</code></td><td>More than 60 submissions in an hour, or 100 not yet collected.</td></tr><tr><td><code>500</code></td><td>Temporary problem. Send the same request again.</td></tr></tbody></table></div>
+<p>Invalid data is explained field by field:</p><pre tabindex="0" aria-label="Sample error"><code>{
+  &quot;error&quot;: &quot;Nothing was saved. Fix the problems and send again.&quot;,
+  &quot;problems&quot;: [
+    { &quot;path&quot;: &quot;items[0].value&quot;, &quot;message&quot;: &quot;Must be a number without quotes, for example 2100.5&quot; }
+  ]
+}</code></pre></section>
+</main>
+</body>
+</html>

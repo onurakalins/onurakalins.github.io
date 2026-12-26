@@ -43,6 +43,27 @@ export function createServer({ tx, now = Date.now, log = console.error }) {
     async alindi(q, { kutu, kimlikler }) { const b = await box(q, kutu); await q(`update yaprak.formlar set icerik = null, yanit = null where kutu = $1 and yanit is not null and ${IN}`, [b, ids(kimlikler)]) },
     async iptal(q, { kutu, kimlikler }) { const b = await box(q, kutu); await q(`delete from yaprak.formlar where kutu = $1 and ${IN}`, [b, ids(kimlikler)]) },
     async ayir(q, { kutu }) { await q('delete from yaprak.form_kutulari where ozet = $1', [await box(q, kutu)]) },
+    /* ---- tedarikçi API'si, program tarafı; tedarikçi yaprak-tedarikci işlevine gönderir ---- */
+    /** Yeni anahtar açar ya da duran anahtarın malzeme listesini ve süresini yeniler */
+    async apiYaz(q, { kutu, kimlik, icerik, bitis }) {
+      const b = await box(q, kutu), end = Date.parse(bitis)
+      if (!isId(kimlik) || !(end > now() && end < now() + 370 * DAY)) no('Geçersiz istek.')
+      if (!isCipher(icerik)) no('Malzeme listesi çok büyük.')
+      if ((await q('select count(*)::int as n from yaprak.api_anahtarlari where kutu = $1 and kimlik <> $2', [b, kimlik]))[0].n >= OPEN) no(`En çok ${OPEN} API anahtarı açık durabilir.`)
+      if (!(await q(`insert into yaprak.api_anahtarlari as a (kimlik, kutu, icerik, bitis) values ($1, $2, $3, ${TS(4)}) on conflict (kimlik) do update set icerik = excluded.icerik, bitis = excluded.bitis where a.kutu = excluded.kutu returning kimlik`, [kimlik, b, icerik, iso(end)])).length) no('Geçersiz istek.')
+    },
+    async apiAl(q, { kutu }) {
+      const b = await box(q, kutu)
+      return {
+        anahtarlar: (await q('select kimlik, son_kullanim from yaprak.api_anahtarlari where kutu = $1', [b])).map(r => ({ kimlik: r.kimlik, sonKullanim: r.son_kullanim && iso(r.son_kullanim) })),
+        gonderimler: (await q('select g.id, g.anahtar, g.icerik, g.geldi from yaprak.api_gonderimleri g join yaprak.api_anahtarlari a on a.kimlik = g.anahtar where a.kutu = $1 and g.icerik is not null order by g.geldi limit 20', [b])).map(r => ({ id: r.id, kimlik: r.anahtar, icerik: r.icerik, geldi: iso(r.geldi) })),
+      }
+    },
+    async apiAlindi(q, { kutu, idler }) {
+      const b = await box(q, kutu); if (!Array.isArray(idler) || idler.length > OPEN || !idler.every(x => typeof x === 'string')) no('Geçersiz istek.')
+      await q('update yaprak.api_gonderimleri set icerik = null where id::text in (select jsonb_array_elements_text($2::text::jsonb)) and anahtar in (select kimlik from yaprak.api_anahtarlari where kutu = $1)', [b, JSON.stringify(idler)])
+    },
+    async apiSil(q, { kutu, kimlik }) { const b = await box(q, kutu); await q('delete from yaprak.api_anahtarlari where kutu = $1 and kimlik = $2', [b, isId(kimlik) ? kimlik : '']) },
     /* ---- tedarikçi ---- */
     async ac(q, { kimlik }) {
       const [f] = isId(kimlik) ? await q('select icerik, bitis, yanitlandi from yaprak.formlar where kimlik = $1', [kimlik]) : []
@@ -74,6 +95,8 @@ export function createServer({ tx, now = Date.now, log = console.error }) {
     try {
       return send(200, { deger: await tx(async q => {
         await q(`delete from yaprak.formlar where bitis < ${TS(1)} or (yanitlandi is null and bitis < ${TS(2)})`, [iso(now() - KEEP), iso(now())])
+        await q(`delete from yaprak.api_anahtarlari where bitis < ${TS(1)}`, [iso(now() - KEEP)])
+        await q(`delete from yaprak.api_gonderimleri where icerik is null and geldi < ${TS(1)}`, [iso(now() - KEEP)])
         return await op(q, body) ?? null
       }) })
     } catch (e) {

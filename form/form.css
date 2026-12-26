@@ -27,3 +27,7 @@ button.small { min-height: 44px; padding: 6px 14px; background: transparent; col
 .ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--warn-bg); color: var(--warn); padding: 8px 10px; border-radius: 10px; font-size: .9375rem; } .ask button { color: var(--warn); border-color: currentColor; }
 .end { display: grid; gap: 14px; justify-items: start; } [hidden] { display: none !important; }
 .part { display: grid; gap: 16px; } .need { color: var(--muted); font-weight: 400; font-size: .8125rem; margin-inline-start: 6px; }
+/* API kılavuzu */
+a { color: var(--go); } code { font: .875em/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+pre { margin: 0; padding: 14px 16px; background: var(--tint); border-radius: 11px; overflow-x: auto; } pre code { overflow-wrap: normal; }
+.wide { overflow-x: auto; } table { border-collapse: collapse; width: 100%; min-width: 520px; } th, td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); } th { font-size: .9375rem; } td .need { display: block; margin: 0; } td:nth-child(2) { white-space: nowrap; } td:last-child { white-space: normal; }

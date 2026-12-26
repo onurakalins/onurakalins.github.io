@@ -254,13 +254,15 @@ export interface WebItem { mode: WebMode; f: Record<string, string | number> }
 export interface WebAnswer { v: 1; by: string; items: WebItem[] }
 export interface WebForm {
   v: 1; lang: FormLang; co: string; partner: { code: string; name: string }; year: number; note: string
-  mats: { code: string; name: string; unit: string; per: string[]; country: string }[]
+  mats: { code: string; name: string; unit: string; per: string[]; country: string; /** API ile gelen kayıtta değerin yılı */ year?: number }[]
   fields: { value: WebField[]; prod: WebField[] }
   /** Düzeltme istenirken önceki cevap hazır gelir */
   prev?: WebAnswer
 }
 /** Programın sakladığı gönderilmiş form */
-export interface SentForm { id: string; form: WebForm; created: string; expires: string; opened?: string; answered?: string; answer?: unknown; broken?: boolean; seen?: string }
+export interface SentForm { id: string; form: WebForm; created: string; expires: string; opened?: string; answered?: string; answer?: unknown; broken?: boolean; seen?: string; /** Tedarikçinin sistemi API ile gönderdi */ api?: boolean }
+/** Tedarikçinin sistemine verilen API anahtarı; anahtarın kendisi işletim sisteminin anahtarlığında durur */
+export interface ApiKey { id: string; form: WebForm; created: string; expires: string; used?: string; last?: string; count?: number }
 
 const WEB = { value: VALUE, prod: PROD }, idKeys = new Set(ID.map(c => c.key))
 const webFields = (cols: Col[], lang: FormLang): WebField[] => cols.filter(c => !idKeys.has(c.key)).map(c => ({ key: c.key, label: c[lang], type: c.num ? 'num' : c.date ? 'date' : c.list || c.key === 'per' ? 'list' : 'text', ...(c.list && { list: c.list[lang] }) }))
@@ -296,10 +298,10 @@ export function readAnswer(sent: SentForm, s: AppState, factors: Map<string, Fac
   const sheet = (kind: 'value' | 'prod') => ({ columns: WEB[kind].map(c => c.tr), rows: form.mats.flatMap((m, i): RawRow[] => {
     const it = a.items[i]
     if (it.mode !== kind && !(it.mode === 'skip' && kind === 'value')) return []
-    const id: Record<string, string | number> = { partner: form.partner.code, code: m.code, name: m.name, unit: m.unit, year: form.year }
+    const id: Record<string, string | number> = { partner: form.partner.code, code: m.code, name: m.name, unit: m.unit, year: m.year ?? form.year }
     return [Object.fromEntries(WEB[kind].map(c => [c.tr, id[c.key] ?? it.f[c.key] ?? null])) as RawRow]
   }) })
-  return { ...readForm([sheet('value'), sheet('prod')], s, factors, uid, `${form.partner.name}, internet formu`), by: a.by }
+  return { ...readForm([sheet('value'), sheet('prod')], s, factors, uid, `${form.partner.name}, ${sent.api ? 'API' : 'internet formu'}`), by: a.by }
 }
 export type SentState = 'bekliyor' | 'acildi' | 'geldi' | 'okunamadi' | 'bitti' | 'doldu'
 export const sentState = (x: SentForm, now: number): SentState => x.broken ? 'okunamadi' : x.answered ? x.seen ? 'bitti' : 'geldi' : Date.parse(x.expires) <= now ? 'doldu' : x.opened ? 'acildi' : 'bekliyor'

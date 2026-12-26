@@ -155,13 +155,13 @@ const record = (who, op, kind, rec, ch = []) => { try { log.put({ done: [{ t: ne
 const accounts = createAccountLog({ record, user: currentUser })
 // Tedarikçinin tarayıcıda açtığı sayfa; içinde veri yoktur, formu bağlantıdaki anahtarla açar
 const FORM_PAGE = process.env.YAPRAK_FORM || 'https://onurakalins.github.io/form/'
-const FORM_KIND = 'Tedarikçi formu', formName = i => `${i.form.partner.code} ${i.form.partner.name}`.trim()
+const FORM_KIND = 'Tedarikçi formu', API_KIND = "Tedarikçi API'si", formName = i => `${i.form.partner.code} ${i.form.partner.name}`.trim()
 const forms = createForms({
   read: () => readJson(file('formlar.json'), {}), write: d => writeAtomic(file('formlar.json'), JSON.stringify(d)), getSecret, setSecret, page: FORM_PAGE, fetch: (u, o) => net.fetch(u, o),
   onNews: list => {
-    for (const i of list) record(PROGRAM, 'Cevap geldi', FORM_KIND, formName(i))
+    for (const i of list) record(PROGRAM, i.api ? 'Veri geldi' : 'Cevap geldi', i.api ? API_KIND : FORM_KIND, formName(i))
     win?.webContents.send('forms', list.length)
-    notify(list.length === 1 ? `${list[0].form.partner.name} formu doldurdu. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi formu doldurdu. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
+    notify(list.length === 1 ? `${list[0].form.partner.name} ${list[0].api ? 'API ile değer gönderdi' : 'formu doldurdu'}. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi cevabı geldi. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
   },
 })
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
@@ -240,6 +240,9 @@ on('forms:check', () => forms.check())
 on('forms:seen', forms.seen)
 on('forms:remove', async id => { const i = forms.info().items.find(x => x.id === id); await forms.remove(id); if (i) record(actor(), 'Silme', FORM_KIND, formName(i)) })
 // Alıcıyı kullanıcı kendi posta programında yazar
+on('forms:apiSave', async (form, days) => { const r = await forms.apiSave(form, days); record(actor(), r.fresh ? 'Ekleme' : 'Değiştirme', API_KIND, formName({ form }), [['Malzeme', '', form.mats.map(m => m.name).join(', ').slice(0, 300)]]); return r })
+on('forms:apiShow', forms.apiShow)
+on('forms:apiRemove', async id => { const k = forms.info().keys.find(x => x.id === id); await forms.apiRemove(id); if (k) record(actor(), 'Silme', API_KIND, formName(k)) })
 on('forms:mail', (subject, body) => shell.openExternal(`mailto:?subject=${encodeURIComponent(String(subject).slice(0, 200))}&body=${encodeURIComponent(String(body).slice(0, 1500))}`))
 on('load', loadState)
 on('log:put', p => log.put(p, actor()))

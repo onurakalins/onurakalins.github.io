@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Karbon ayak izi API kılavuzu</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../form.css?v=2">
+</head>
+<body>
+<main>
+<header><h1>Karbon ayak izi API kılavuzu</h1>
+<p>Ürünlerinizin karbon ayak izini müşterinize kendi sisteminizden gönderin. Müşterinizden iki bilgi alırsınız: adres ve size özel API anahtarı.</p>
+<p><a href="en.html" lang="en">English</a></p></header>
+<section class="card"><h2>Anahtar</h2>
+<p>Her istekte anahtarı başlıkta gönderin: <code>Authorization: Bearer yaprak_…</code> ya da <code>X-Api-Key: yaprak_…</code></p>
+<p>Anahtarı sunucunuzda saklayın, tarayıcıda çalışan koda ya da adres satırına yazmayın. Başkasının eline geçerse müşterinizden yenisini isteyin.</p></section>
+<section class="card"><h2>1. İstenen malzemeleri okuyun</h2><pre tabindex="0" aria-label="Örnek istek"><code>curl &quot;https://PROJE.supabase.co/functions/v1/yaprak-tedarikci&quot; \
+  -H &quot;Authorization: Bearer $YAPRAK_KEY&quot;</code></pre><pre tabindex="0" aria-label="Örnek cevap"><code>{
+  &quot;customer&quot;: &quot;Demo Çelik A.Ş.&quot;,
+  &quot;supplier&quot;: { &quot;code&quot;: &quot;300010&quot;, &quot;name&quot;: &quot;Örnek Haddecilik A.Ş.&quot; },
+  &quot;keyValidUntil&quot;: &quot;2027-12-26T12:00:00.000Z&quot;,
+  &quot;lastReceivedAt&quot;: null,
+  &quot;materials&quot;: [
+    { &quot;material&quot;: &quot;100200&quot;, &quot;name&quot;: &quot;Rulo sac&quot;, &quot;unit&quot;: &quot;t&quot;,
+      &quot;allowedUnits&quot;: [&quot;kg CO2e / t&quot;, &quot;t CO2e / t&quot;, &quot;kg CO2e / kg&quot;] }
+  ]
+}</code></pre></section>
+<section class="card"><h2>2. Değerleri gönderin</h2>
+<p>Ayak izini biliyorsanız değeri, bilmiyorsanız üretim verisini gönderin. Üretim verisinden hesabı müşterinizin programı yapar. Tek istekte 500 malzemeye kadar gönderebilirsiniz.</p>
+<pre tabindex="0" aria-label="Örnek istek"><code>curl &quot;https://PROJE.supabase.co/functions/v1/yaprak-tedarikci&quot; \
+  -H &quot;Authorization: Bearer $YAPRAK_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{
+    &quot;preparedBy&quot;: &quot;Ayşe Örnek&quot;,
+    &quot;items&quot;: [
+      {
+        &quot;material&quot;: &quot;100200&quot;,
+        &quot;value&quot;: 2100,
+        &quot;unit&quot;: &quot;kg CO2e / t&quot;,
+        &quot;cradleToGate&quot;: true,
+        &quot;validFrom&quot;: &quot;2026-01&quot;,
+        &quot;validUntil&quot;: &quot;2026-12&quot;,
+        &quot;documentType&quot;: &quot;EPD&quot;,
+        &quot;documentNo&quot;: &quot;EPD-0001&quot;
+      },
+      {
+        &quot;material&quot;: &quot;100300&quot;,
+        &quot;production&quot;: {
+          &quot;year&quot;: 2026,
+          &quot;output&quot;: 1000,
+          &quot;country&quot;: &quot;TR&quot;,
+          &quot;naturalGasM3&quot;: 100000,
+          &quot;electricityKWh&quot;: 500000,
+          &quot;rawMaterials&quot;: [{ &quot;name&quot;: &quot;Hurda alüminyum&quot;, &quot;quantityT&quot;: 1050 }]
+        }
+      }
+    ]
+  }&#x27;</code></pre><pre tabindex="0" aria-label="Örnek cevap"><code>{ &quot;received&quot;: true, &quot;reference&quot;: &quot;4b0c1c52-…&quot;, &quot;items&quot;: 2 }</code></pre>
+<p>Sayıları tırnaksız ve ondalık noktayla yazın. Müşteriniz değeri inceleyip onaylar; düzeltme isterse aynı malzemeyi yeniden göndermeniz yeterlidir.</p></section>
+<section class="card"><h2>Değer alanları</h2><div class="wide" tabindex="0" role="region" aria-label="Değer alanları"><table><thead><tr><th>Alan</th><th>Tür</th><th>Açıklama</th></tr></thead><tbody><tr><td><code>value</code><span class=need>gerekli</span></td><td>sayı</td><td>Karbon ayak izi. EPD varsa A1, A2 ve A3 toplamı.</td></tr><tr><td><code>unit</code><span class=need>gerekli</span></td><td>metin</td><td>GET cevabındaki allowedUnits birimlerinden biri.</td></tr><tr><td><code>cradleToGate</code><span class=need>gerekli</span></td><td>true / false</td><td>Değer hammaddeyi, taşınmasını ve üretiminizi kapsıyor mu?</td></tr><tr><td><code>validFrom</code><span class=need>gerekli</span></td><td>YYYY-AA</td><td>Değerin geçerli olduğu ilk ay.</td></tr><tr><td><code>validUntil</code></td><td>YYYY-AA</td><td>Son ay. Boşsa yeni değer gelene kadar geçerli sayılır.</td></tr><tr><td><code>deliveryIncluded</code></td><td>true / false</td><td>Müşteriye nakliye değere dahil mi?</td></tr><tr><td><code>documentType</code></td><td>metin</td><td>EPD, ISO_14067, VERIFIED_PCF, OWN_CALCULATION</td></tr><tr><td><code>documentNo</code></td><td>metin</td><td>Belge numarası.</td></tr><tr><td><code>verifiedBy</code></td><td>metin</td><td>Doğrulayan kuruluş.</td></tr><tr><td><code>country</code>, <code>site</code>, <code>cnCode</code></td><td>metin</td><td>Menşe ülke, üreten tesis, CN kodu.</td></tr><tr><td><code>cbamDirectTPerT</code>, <code>cbamIndirectTPerT</code></td><td>sayı</td><td>CBAM doğrudan ve dolaylı emisyon, t CO₂e / t.</td></tr></tbody></table></div></section>
+<section class="card"><h2>Üretim verisi alanları</h2><p>Miktarlar yalnızca o malzemenin üretimi için, bir yılın toplamıdır. production nesnesinin içine yazılır.</p><div class="wide" tabindex="0" role="region" aria-label="Üretim verisi alanları"><table><thead><tr><th>Alan</th><th>Tür</th><th>Açıklama</th></tr></thead><tbody><tr><td><code>year</code><span class=need>gerekli</span></td><td>sayı</td><td>Verinin yılı.</td></tr><tr><td><code>output</code><span class=need>gerekli</span></td><td>sayı</td><td>Bir yıllık üretim, malzemenin biriminde (unit).</td></tr><tr><td><code>country</code><span class=need>gerekli</span></td><td>metin</td><td>Üretildiği ülke. Türkiye için TR.</td></tr><tr><td><code>naturalGasM3</code></td><td>m³</td><td>Doğal gaz</td></tr><tr><td><code>hardCoalT</code>, <code>ligniteT</code>, <code>petcokeT</code>, <code>fuelOilT</code></td><td>t</td><td>Taş kömürü, linyit, petrokok, fuel oil</td></tr><tr><td><code>lpgKg</code></td><td>kg</td><td>LPG</td></tr><tr><td><code>dieselL</code></td><td>L</td><td>Motorin</td></tr><tr><td><code>electricityKWh</code></td><td>kWh</td><td>Elektrik</td></tr><tr><td><code>electricityFactorKgPerKWh</code></td><td>kg CO₂e / kWh</td><td>Üretim Türkiye dışındaysa elektriğin emisyon faktörü.</td></tr><tr><td><code>steamGJ</code></td><td>GJ</td><td>Satın alınan buhar</td></tr><tr><td><code>processCO2T</code></td><td>t CO₂</td><td>Yakıt dışında kimyasal tepkimeden çıkan CO₂.</td></tr><tr><td><code>rawMaterials</code></td><td>liste</td><td>En çok 4 hammadde: name ve quantityT (ton).</td></tr></tbody></table></div></section>
+<section class="card"><h2>Cevap kodları</h2><div class="wide" tabindex="0" role="region" aria-label="Cevap kodları"><table><thead><tr><th>Kod</th><th>Anlamı</th></tr></thead><tbody><tr><td><code>200</code></td><td>Liste okundu ya da aynı veri daha önce alınmış (duplicate).</td></tr><tr><td><code>202</code></td><td>Veri alındı, müşterinin onayını bekliyor.</td></tr><tr><td><code>400</code></td><td>Gövde geçerli JSON değil.</td></tr><tr><td><code>401</code></td><td>Anahtar yanlış ya da süresi dolmuş.</td></tr><tr><td><code>413</code></td><td>İstek 256 KB sınırını aşıyor.</td></tr><tr><td><code>422</code></td><td>Veri hatalı, problems listesine bakın. Hiçbir satır kaydedilmez.</td></tr><tr><td><code>429</code></td><td>Saatte 60 gönderim ya da onay bekleyen 100 gönderim aşıldı.</td></tr><tr><td><code>500</code></td><td>Geçici sorun. Aynı isteği yeniden gönderin.</td></tr></tbody></table></div>
+<p>Hatalı veride sorunlar alan alan yazılır:</p><pre tabindex="0" aria-label="Örnek hata"><code>{
+  &quot;error&quot;: &quot;Veri kaydedilmedi. Sorunları düzeltip yeniden gönderin.&quot;,
+  &quot;problems&quot;: [
+    { &quot;path&quot;: &quot;items[0].value&quot;, &quot;message&quot;: &quot;Tırnaksız bir sayı olmalı, örneğin 2100.5&quot; }
+  ]
+}</code></pre></section>
+</main>
+</body>
+</html>
