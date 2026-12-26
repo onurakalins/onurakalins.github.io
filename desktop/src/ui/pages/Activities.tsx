@@ -63,7 +63,7 @@ function ActivityList({ tabs, tree, onRecords }: { tabs: ReactNode; tree: boolea
 
   return <Page db={['faaliyetler']} title="Faaliyet verileri" sub={`${year} yılı, ${nf(rows.length)} kayıt, ${exact(rows.reduce((a, r) => a + r.kg, 0) / 1000)} t CO₂e`} actions={<>
     <Button onClick={() => run(exportSheets(`faaliyet-${year}.xlsx`, [
-      categorySheet(rows, tree),
+      categorySheet(rows, tree, s.gri.notes),
       { name: 'Faaliyet verisi', head: ['Dönem', 'Tesis', 'Kaynak', 'Kapsam', 'Kategori', 'Miktar', 'Birim', 'kg CO2e', 'Piyasa bazlı kg CO2e', 'Belge no', 'Not', 'Giriş', 'Malzeme', 'Tedarikçi', 'Faktörün kaynağı'], rows: rows.map(r => [r.activity.period, siteName(r.activity.siteId), r.factor.name, r.scope, CAT.get(categoryOf(r.factor))!, r.activity.quantity, r.factor.unit, r.kg, r.marketKg, r.activity.ref ?? '', r.activity.note ?? '', SRC[r.activity.source], matName(r), partnerName(r), sourceLabel(r.factor)]) }]))} disabled={!rows.length}>Excel'e aktar</Button>
     <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(fresh())} disabled={!s.sites.length}>Kayıt ekle</Button></>}>
     {tabs}

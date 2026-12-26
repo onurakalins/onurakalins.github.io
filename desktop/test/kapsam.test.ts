@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeRows, sumRows } from '../src/engine/calc'
-import { byCategory, CATEGORIES, categoryOf, categorySheet, onSide, SIDES } from '../src/engine/kapsam'
+import { byCategory, CATEGORIES, categoryOf, categorySheet, onSide, reasonKey, SIDES } from '../src/engine/kapsam'
 import type { Factor } from '../src/engine/types'
 import { FACTORS } from '../src/data/factors'
 import { finishedSample } from '../src/data/ornek'
@@ -26,6 +26,7 @@ describe('GHG Protokolü kategorileri', () => {
     expect(by.reduce((a, c) => a + c.count, 0)).toBe(rows.length); expect(by).toHaveLength(4 + 2 + 15); expect(by.some(c => !c.count)).toBe(true)
     const s3 = by.filter(c => c.category.scope === 3); expect(SIDES.map(x => s3.filter(c => onSide(c, x)).length)).toEqual([8, 7])
     const sheet = categorySheet(rows, true).rows; expect(sheet.reduce((a, r) => a + (Number(r[7]) || 0), 0)).toBeCloseTo(t.total / 1000, 6); expect(categorySheet(rows, false).rows.some(r => r[3] === 'Kayıt yok')).toBe(false); expect(sheet.some(r => r[3] === 'Kayıt yok')).toBe(true)
+    const why = categorySheet(rows, true, { [reasonKey('3.14')]: ' Franchise yok ' }); expect(why.rows.find(r => r[2] === '14. Franchise')![why.head.indexOf('Gerekçe')]).toBe('Franchise yok')
     for (const c of by) expect(c.lines.reduce((a, l) => a + l.kg, 0)).toBeCloseTo(c.kg, 6)
   })
 })

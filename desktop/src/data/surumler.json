@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-26",
+    "items": [
+      "GRI raporunda kaydı olmayan her kategorinin yanına neden dışarıda bırakıldığı yazılır. Hazır cümlelerden seçebilir ya da kendi metninizi yazabilirsiniz.",
+      "Gerekçe PDF'e ve Excel çıktısına da girer. Kapsam 3'te gerekçesi eksik kalan kategori sayısı raporda görünür."
+    ]
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-26",
     "items": [

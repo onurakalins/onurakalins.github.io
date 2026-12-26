@@ -67,6 +67,8 @@ export function byCategory(rows: Row[]): CategorySum[] {
   return [...m.values()].filter(c => c.count || !/^(1\.diger|3\.0)$/.test(c.category.key)).map(c => ({ ...c, lines: [...c.lines.values()].sort((a, b) => b.kg - a.kg) }))
 }
 
-/** Excel'e giden kapsam özeti; empty verilirse kaydı olmayan kategoriler de yazılır */
-export const categorySheet = (rows: Row[], empty: boolean) => ({ name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 't CO2e', 'Piyasa bazlı t CO2e'],
-  rows: byCategory(rows).flatMap(({ category: c, count, lines }) => { const h = [c.scope, c.side ?? '', c.name]; return count ? lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.kg / 1000, l.marketKg / 1000]) : empty ? [[...h, 'Kayıt yok', 0]] : [] }) })
+/** Kaydı olmayan kategorinin gerekçesi GRI açıklamalarıyla aynı yerde, bu anahtarla durur */
+export const reasonKey = (category: string) => `kategori ${category}`
+/** Excel'e giden kapsam özeti; empty verilirse kaydı olmayan kategoriler gerekçeleriyle yazılır */
+export const categorySheet = (rows: Row[], empty: boolean, notes: Record<string, string> = {}) => ({ name: 'Kapsam özeti', head: ['Kapsam', 'Bölüm', 'Kategori', 'Kaynak', 'Kayıt', 'Miktar', 'Birim', 't CO2e', 'Piyasa bazlı t CO2e', ...(empty ? ['Gerekçe'] : [])],
+  rows: byCategory(rows).flatMap(({ category: c, count, lines }) => { const h = [c.scope, c.side ?? '', c.name]; return count ? lines.map(l => [...h, l.factor.name, l.count, l.quantity, l.factor.unit, l.kg / 1000, l.marketKg / 1000]) : empty ? [[...h, 'Kayıt yok', 0, '', '', '', '', notes[reasonKey(c.key)]?.trim() ?? '']] : [] }) })

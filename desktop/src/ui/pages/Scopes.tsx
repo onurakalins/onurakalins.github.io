@@ -1,7 +1,7 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useId, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { sumRows, type Row } from '../../engine/calc'
-import { byCategory, categoryOf, onSide, SCOPE_TITLE, SIDES, type CategorySum } from '../../engine/kapsam'
+import { byCategory, categoryOf, onSide, reasonKey, SCOPE_TITLE, SIDES, type CategorySum } from '../../engine/kapsam'
 import { exact, go, nf, useFactors } from '../../store'
 import { Button, Panel, SCOPE_COLOR } from '../kit'
 
@@ -41,10 +41,12 @@ export function Methods({ rows, report }: { rows: Row[]; report?: boolean }) {
     <tr><td><b>Piyasa bazlı</b><small>market-based</small></td><td>Sözleşmeye bağlı faktör: YEK-G, I-REC, ikili anlaşma, tedarikçiye özel faktör</td><td>{!list.length ? effect : n ? `${effect}. ${nf(list.length)} kaydın ${nf(n)} tanesinde sözleşme faktörü var` : report ? same : `${same}. Elektrik kaydını açıp "Piyasa bazlı faktör" alanını doldurun`}</td><td className="r">{sum('marketKg')}</td></tr></tbody></table>
 }
 
-/** Rapordaki açık tablo: kategori, altında kaynakları. Pay, kapsamın kendi toplamı içindedir */
-export function ScopeReport({ list, total, label }: { list: CategorySum[]; total: number; label: string }) {
+const REASONS = ['Bu faaliyet kuruluşumuzda yok', 'Toplama etkisi önemsiz düzeyde', 'Veri henüz toplanamadı, sonraki raporda eklenecek', 'Tedarikçi ya da müşteriden veri alınamadı']
+/** Rapordaki açık tablo: kategori, altında kaynakları; kaydı yoksa gerekçesi. Pay, kapsamın kendi toplamı içindedir */
+export function ScopeReport({ list, total, label, notes, setNote }: { list: CategorySum[]; total: number; label: string; notes: Record<string, string>; setNote: (key: string, text: string) => void }) {
   const share = (kg: number) => total ? `%${nf(kg / total * 100, 2)}` : '—'
-  return <table className="scoperep" aria-label={label}><thead><tr><th>Kategori ve kaynak</th><th className="r">Miktar</th><th className="r">t CO₂e</th><th className="r">Kapsam içindeki pay</th></tr></thead><tbody>{list.map(c => <Fragment key={c.category.key}>
-    <tr className={c.count ? 'cat' : 'cat none'}><td>{c.category.name}</td><td /><td className="r">{c.count ? exact(c.kg / 1000) : 'Kayıt yok'}</td><td className="r">{c.count ? share(c.kg) : ''}</td></tr>
-    {c.lines.map(l => <tr key={l.factor.id} className="src"><td>{l.factor.name}</td><td className="r">{exact(l.quantity)} {l.factor.unit}</td><td className="r">{exact(l.kg / 1000)}</td><td className="r">{share(l.kg)}</td></tr>)}</Fragment>)}</tbody></table>
+  const id = useId(), reason = (c: CategorySum) => { const k = reasonKey(c.category.key); return <tr className="cat none"><td colSpan={2}><div><span>{c.category.name}</span><input className="noprint" list={id} aria-label={`${c.category.name} gerekçesi`} placeholder="Neden dışarıda? Yazın ya da listeden seçin" value={notes[k] ?? ''} onChange={e => setNote(k, e.target.value)} /></div>{notes[k]?.trim() && <small className="onlyprint">Gerekçe: {notes[k].trim()}</small>}</td><td className="r">Kayıt yok</td><td /></tr> }
+  return <>{list.some(c => !c.count) && <datalist id={id}>{REASONS.map(x => <option key={x} value={x} />)}</datalist>}<table className="scoperep" aria-label={label}><thead><tr><th>Kategori ve kaynak</th><th className="r">Miktar</th><th className="r">t CO₂e</th><th className="r">Kapsam içindeki pay</th></tr></thead><tbody>{list.map(c => <Fragment key={c.category.key}>
+    {c.count ? <tr className="cat"><td>{c.category.name}</td><td /><td className="r">{exact(c.kg / 1000)}</td><td className="r">{share(c.kg)}</td></tr> : reason(c)}
+    {c.lines.map(l => <tr key={l.factor.id} className="src"><td>{l.factor.name}</td><td className="r">{exact(l.quantity)} {l.factor.unit}</td><td className="r">{exact(l.kg / 1000)}</td><td className="r">{share(l.kg)}</td></tr>)}</Fragment>)}</tbody></table></>
 }
