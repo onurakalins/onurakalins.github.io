@@ -224,3 +224,11 @@ const hareketAyari = () => kok.classList.toggle('hareket', !sakin.matches);
 sakin.addEventListener('change', hareketAyari);
 hareketAyari(); ilerle();
 belirenler.forEach(e => gozcu.observe(e));
+
+// İndirme düğmesi: her zaman son sürüm
+fetch('https://api.github.com/repos/onurakalins/onurakalins.github.io/releases/latest').then(r => r.ok ? r.json() : Promise.reject()).then(s => {
+  const d = s.assets.find(a => /^Yaprak-Kurulum-[\d.]+\.exe$/.test(a.name));
+  if (!d) return;
+  $('indir').href = d.browser_download_url;
+  $('indir-surum').textContent = `${s.tag_name.replace(/^v/, '')}, ${Math.round(d.size / 1e6)} MB`;
+}).catch(() => { /* sayfadaki bağlantı kalır */ });
