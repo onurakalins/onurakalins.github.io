@@ -131,6 +131,14 @@ export function sumRows(rows: Row[]): Totals {
   return t
 }
 
+/** Temel yılın toplamı: Kuruluş ayarlarında elle girilmişse o, değilse o yılın kayıtları. İkisi de yoksa null */
+export function baseTotals(s: AppState, factors: Map<string, Factor>): Totals | null {
+  const b = s.company.baseline
+  if (b) { const total = (b.s1 + b.s2 + b.s3) * 1000; return { ...sumRows([]), s1: b.s1 * 1000, s2: b.s2 * 1000, s2m: b.s2 * 1000, s3: b.s3 * 1000, total, totalMarket: total } }
+  const r = computeRows(s, factors, { year: s.company.baseYear })
+  return r.length ? sumRows(r) : null
+}
+
 export const S3_CATEGORIES: Record<number, string> = {
   1: 'Satın alınan mal ve hizmetler', 2: 'Sermaye malları', 3: 'Yakıt ve enerji ile ilgili faaliyetler',
   4: 'Yukarı akış taşıma ve dağıtım', 5: 'Faaliyetlerde oluşan atıklar', 6: 'İş seyahatleri',

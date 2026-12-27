@@ -13,7 +13,7 @@ export const TABLES = {
   sirketler: 'Şirket', tesisler: 'Tesisler', tedarikciler: 'Tedarikçiler', malzemeler: 'Malzemeler', urunler: 'Ürünler', sayaclar: 'Sayaçlar', ekipmanlar: 'Ekipman', emisyon_faktorleri: 'Emisyon faktörleri', faktor_paketleri: 'Faktör paketleri',
   faaliyetler: 'Aylık tüketim ve alımlar', sayac_okumalari: 'Sayaç okumaları', urun_uretimleri: 'Yıllık üretim', urun_receteleri: 'Reçete kalemleri', enerji_akislari: 'Enerji akışları', akis_adimlari: 'Akış adımları', akis_baglantilari: 'Akış hatları', urun_ayak_izleri: 'Ürün ayak izleri',
   arac_tipleri: 'Araç tipleri', nakliyeciler: 'Nakliyeciler', guzergahlar: 'Güzergâhlar', sevkiyatlar: 'Sevkiyatlar', sevkiyat_ayaklari: 'Sevkiyat ayakları',
-  cbam_ayarlari: 'CBAM bilgileri', cbam_mallari: 'CBAM malları', cbam_onculleri: 'CBAM öncülleri', gri_aciklamalari: 'GRI açıklamaları', baglantilar: 'Sistem bağlantıları', sutun_eslemeleri: 'Sütun eşlemeleri', veri_aktarimlari: 'Veri aktarımları',
+  cbam_ayarlari: 'CBAM bilgileri', cbam_mallari: 'CBAM malları', cbam_onculleri: 'CBAM öncülleri', gri_aciklamalari: 'Rapor açıklamaları', baglantilar: 'Sistem bağlantıları', sutun_eslemeleri: 'Sütun eşlemeleri', veri_aktarimlari: 'Veri aktarımları',
 } as const
 export type TableName = keyof typeof TABLES
 export const TABLE_NAMES = Object.keys(TABLES) as TableName[]

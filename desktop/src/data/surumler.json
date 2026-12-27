@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-27",
+    "items": [
+      "Raporlar bölümüne ISO 14064-1 sekmesi eklendi. Aynı kayıtlar ISO'nun altı kategorisine dizilir, toplam GRI raporuyla aynı kalır. Yeni veri girmeniz gerekmez.",
+      "Önemlilik eşiğini bir kez yazarsınız, program dolaylı kategorileri buna göre değerlendirir. İstediğiniz kategoride seçimi kendiniz yaparsınız.",
+      "Miktarın ölçüm, fatura, hesaplama ya da tahmin olduğu kaynak kaynak seçilir ve toplam içindeki payı görünür. İçerik kontrolü, raporda neyin eksik kaldığını listeler.",
+      "Hesaba katılmayan kategorilerin gerekçeleri GRI raporuyla ortaktır. Rapor PDF ve Excel olarak kaydedilir."
+    ]
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-26",
     "items": [

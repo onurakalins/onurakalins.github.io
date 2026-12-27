@@ -97,6 +97,7 @@ export function HomePage() {
     <div className="tiles">
       <Tile page="pano" title="Karbon panosu" sub="Sankey, aylık seyir, kapsamlar" wide><ScopeBar v={[d.t.s1, d.t.s2, d.t.s3]} /></Tile>
       <Tile page="gri" title="GRI raporu" sub="GRI 102 ve 103, ya da 305 ve 302" value={String(year)} unit="raporlama yılı" />
+      <Tile page="iso" title="ISO 14064-1" sub="Aynı kayıtlar, altı ISO kategorisinde" value={String(year)} unit="raporlama yılı" />
       <Tile page="kurulus" title="Kuruluş ayarları" sub="Hesap sınırı, hedef, yedek" value={String(s.company.baseYear)} unit="temel yıl" />
     </div>
   </div>

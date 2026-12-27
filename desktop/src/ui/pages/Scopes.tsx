@@ -42,7 +42,7 @@ export function Methods({ rows, report }: { rows: Row[]; report?: boolean }) {
     <tr><td><b>Piyasa bazlı</b><small>market-based</small></td><td>Sözleşmeye bağlı faktör: YEK-G, I-REC, ikili anlaşma, tedarikçiye özel faktör</td><td>{!list.length ? effect : n ? `${effect}. ${nf(list.length)} kaydın ${nf(n)} tanesinde sözleşme faktörü var` : report ? same : `${same}. Elektrik kaydını açıp "Piyasa bazlı faktör" alanını doldurun`}</td><td className="r">{sum('marketKg')}</td></tr></tbody></table>
 }
 
-const REASONS = ['Bu faaliyet kuruluşumuzda yok', 'Toplama etkisi önemsiz düzeyde', 'Veri henüz toplanamadı, sonraki raporda eklenecek', 'Tedarikçi ya da müşteriden veri alınamadı']
+export const REASONS = ['Bu faaliyet kuruluşumuzda yok', 'Toplama etkisi önemsiz düzeyde', 'Veri henüz toplanamadı, sonraki raporda eklenecek', 'Tedarikçi ya da müşteriden veri alınamadı']
 /** Rapordaki açık tablo: kategori, altında kaynakları; kaydı yoksa gerekçesi. Pay, kapsamın kendi toplamı içindedir */
 export function ScopeReport({ list, total, label, notes, setNote }: { list: CategorySum[]; total: number; label: string; notes: Record<string, string>; setNote: (key: string, text: string) => void }) {
   const share = (kg: number) => total ? `%${nf(kg / total * 100, 2)}` : '—'

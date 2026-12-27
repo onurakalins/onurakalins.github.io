@@ -108,13 +108,15 @@ function text(key: string, v: unknown, n: Names, owner?: Rec): string {
 /** Ürün kalemi, akış öğesi ve öncül gibi alt kayıtların tek satırlık anlatımı */
 const brief = (e: Rec, n: Names) => e.from ? `${n.of(e.from)} → ${n.of(e.to)}` : `${e.name ?? n.of(e.factorId ?? e.routeId)}${(t => t && ` (${t})`)(Object.keys(e).filter(k => k !== 'name' && !SKIP.has(k) && !isObj(e[k]) && text(k, e[k], n, e)).map(k => `${FIELD[k] ?? k}: ${Array.isArray(e[k]) ? (e[k] as unknown[]).map(x => text(k, x, n)).join(', ') : text(k, e[k], n, e)}`).join(', '))}`
 
+/** Rapor açıklamasının günlükte okunan adı; veri türü faktörün kimliğiyle saklanır */
+const noteName = (k: string, n: Names) => k.startsWith('iso veri ') ? `veri türü, ${n.of(k.slice(9))}` : k.replace(/^iso önem /, 'önemlilik, kategori ').replace(/^iso eşik$/, 'önemlilik eşiği, %').replace(/^iso /, '')
 function compare(where: string, a: Rec | undefined, b: Rec | undefined, n: Names): LogItem['ch'] {
   const out: LogItem['ch'] = [], label = (k: string) => k === 'target' && where !== 'company' ? 'Veri türü' : where === 'sites' && k === 'share' ? 'Pay, %' : (where === 'materials' && k === 'perUnit' ? 'Birim dönüşümü' : FIELD[k]) ?? ({ medium: 'Ölçülen', city: 'Şehir', unlocode: 'UN/LOCODE', lat: 'Enlem', lon: 'Boylam' } as Record<string, string>)[k] ?? k
   const walk = (pre: string, x: Rec | undefined, y: Rec | undefined, open: boolean) => {
     for (const k of new Set([...Object.keys(x ?? {}), ...Object.keys(y ?? {})])) {
       const o = x?.[k], v = y?.[k]
       if (o === v || !open && (SKIP.has(k) || !pre && SKIP_IN[where]?.includes(k))) continue
-      const name = pre + (open ? k : label(k)), list = (o ?? v) as unknown
+      const name = pre + (open ? pre.startsWith('Not') ? noteName(k, n) : k : label(k)), list = (o ?? v) as unknown
       if (Array.isArray(list)) {
         const p = (Array.isArray(o) ? o : []) as unknown[], q = (Array.isArray(v) ? v : []) as unknown[]
         if (![...p, ...q].some(isObj)) { const [s, t] = [p, q].map(z => z.map(e => text(k, e, n)).join(', ')); if (s !== t) out.push([name, s, t]); continue }
@@ -131,6 +133,8 @@ function compare(where: string, a: Rec | undefined, b: Rec | undefined, n: Names
   walk('', a, b, false)
   return out
 }
+/** Günlükte hangi raporun açıklaması değiştiği yazar */
+const reportOf = (a: AppState['gri'], b: AppState['gri']) => { const x = a?.notes ?? {}, y = b?.notes ?? {}, ch = [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(k => x[k] !== y[k]); const iso = ch.filter(k => k.startsWith('iso ')).length; return !iso ? 'GRI raporu' : iso === ch.length && a.edition === b.edition ? 'ISO 14064-1 raporu' : 'GRI ve ISO raporları' }
 /** Toplu eklenen ve silinen kayıtların faktör ya da sayaç bazında toplamı */
 function totals(k: Kind, list: Rec[], n: Names): [string, string][] {
   const count = (x: number) => `${NUM.format(x)} kayıt`
@@ -161,7 +165,7 @@ export function diffState(a: AppState, b: AppState, why: Why = {}, t = new Date(
     const x = a.factorOverrides[f.id], y = b.factorOverrides[f.id]
     if (x !== y) { const ch = compare('customFactors', { ...f, ...x } as Factor & Rec, { ...f, ...y } as Factor & Rec, n); if (ch.length) add('Değiştirme', 'Emisyon faktörü', f.name, ch) }
   }
-  single('cbam', 'CBAM bilgileri', a.cbam, b.cbam); single('gri', 'GRI raporu', a.gri, b.gri)
+  single('cbam', 'CBAM bilgileri', a.cbam, b.cbam); single('gri', reportOf(a.gri, b.gri), a.gri, b.gri)
   return out
 }
 

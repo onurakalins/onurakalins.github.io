@@ -228,6 +228,7 @@ Yeni sürüme geçerken önce programı tamamen kapatın, yoksa Windows açık d
 
 ## Hesap ve kaynaklar
 
+- ISO 14064-1 sekmesi (`src/engine/iso.ts`) aynı satırları GHG Protokolü kategorisi üzerinden altı ISO kategorisine dizer: Kapsam 1 → 1, Kapsam 2 → 2, Kapsam 3.4, 3.6, 3.7, 3.9 → 3, 3.1, 3.2, 3.3, 3.5, 3.8 → 4, 3.10 – 3.15 → 5, kategorisi belirlenmemiş → 6. Eşleme yaygın uygulamaya dayanır, standardın metninden doğrulanmadı. Önemlilik, veri türü ve metinler `gri.notes` içinde `iso …` anahtarlarıyla durur, veritabanı şeması değişmez. Program ISO uygunluğu iddia etmez.
 - Rapor GRI 102 (İklim Değişikliği 2025) ve GRI 103 (Enerji 2025) bildirimlerine göre düzenlenir. GRI emisyon faktörü yayımlamaz, kullanılan faktörlerin kaynağının açıklanmasını ister.
 - Yakıtlar: IPCC 2006 Kılavuzu.
 - Malzeme, taşıma, atık, seyahat: [UK DESNZ dönüşüm faktörleri 2026](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026), düz dosya sürüm 1.2. Birleşik Krallık ortalamalarıdır.
