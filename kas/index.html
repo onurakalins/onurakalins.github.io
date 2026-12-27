@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kaş atölyesi</title>
+  <meta name="description" content="Tarayıcıda oynanan gerçekçi kaş alma simülasyonu: cımbız, ip, makas, fırça ve jel.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#12331d">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="kas.css">
+</head>
+<body data-hal="yukle">
+<canvas id="cv" aria-label="Müşterinin yüzü. Aleti seç, kaşın üzerinde basılı tutup çek."></canvas>
+
+<header>
+  <a class="don" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Siteye dön</a>
+  <div class="rahat oyunda"><span id="rahat-ad">Rahatlık</span><i role="meter" aria-labelledby="rahat-ad" aria-valuemin="0" aria-valuemax="100" id="rahat"><b></b></i></div>
+  <button id="ses" type="button" aria-pressed="true" aria-label="Ses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="dalga" d="M15.500 9a4.200 4.200 0 010 6M18 6.500a8 8 0 010 11"/></svg></button>
+  <button id="bitir" class="oyunda ana" type="button">Bitir</button>
+</header>
+
+<p id="soz" class="oyunda" aria-live="polite"></p>
+<p id="ipucu" class="oyunda" aria-live="polite"></p>
+
+<figure id="pecete" class="oyunda"><canvas width="440" height="330" aria-hidden="true"></canvas><figcaption>0 kıl</figcaption></figure>
+
+<div id="dok" class="oyunda">
+  <div class="gorus" role="group" aria-label="Görünüm">
+    <button type="button" data-gor="sol">Sol kaş</button><button type="button" data-gor="iki">İkisi</button><button type="button" data-gor="sag">Sağ kaş</button>
+    <button type="button" id="kilavuz" aria-pressed="true">Kılavuz</button>
+  </div>
+  <div class="aletler" role="group" aria-label="Aletler"></div>
+</div>
+
+<main id="giris">
+  <h1>Kaş atölyesi</h1>
+  <p id="durum">Müşteri hazırlanıyor…</p>
+  <form>
+    <fieldset id="mus"><legend>Müşteri</legend></fieldset>
+    <fieldset id="sek"><legend>İstediği kaş</legend></fieldset>
+    <button class="ana" type="submit">Başla</button>
+  </form>
+</main>
+
+<section id="sonuc" hidden aria-labelledby="sonuc-b">
+  <div class="kagit">
+    <h2 id="sonuc-b">Ayna</h2>
+    <div class="karsi"><canvas id="once"></canvas><canvas id="sonra"></canvas><i aria-hidden="true"></i><span>Önce</span><span>Sonra</span><input type="range" min="0" max="100" value="50" aria-label="Önce ve sonra arasında kaydır"></div>
+    <p id="yorum"></p>
+    <dl id="puan"></dl>
+    <div class="dugme"><button class="ana" id="yeni" type="button">Yeni müşteri</button><button id="devam" type="button">Düzeltmeye devam et</button></div>
+  </div>
+</section>
+
+<script src="yuz.js"></script>
+<script src="cizim.js"></script>
+<script src="kil.js"></script>
+<script src="alet.js"></script>
+<script src="ses.js"></script>
+<script src="oyun.js"></script>
+</body>
+</html>
