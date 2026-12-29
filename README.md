@@ -4,6 +4,8 @@ Sürdürülebilirlik, uluslararası kararlar ve yasalar, karbon ayak izi ve CBAM
 
 - `index.html`: bütün metinler
 - `assets/style.css`: görünüm
+- `demo/index.html`, `assets/demo.css`, `assets/demo.js`: Demo ekranları sayfası. `data-odak`, kameranın yaklaştığı yeri görüntünün yüzdesi olarak verir (x y genişlik yükseklik)
+- `assets/demo/`: demo görüntüleri. Programdan kurgusal örnek veriyle alındı; gerçek firma verisi koyma
 - `assets/site.js`: açılış animasyonu ve ürün yaşam döngüsü geçişi
 
 ## Programın kurulum dosyasını ekleme

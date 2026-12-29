@@ -66,6 +66,9 @@ p { max-width: 65ch; }
 .bar a { color: inherit; text-decoration: none; white-space: nowrap; padding: .9rem 0; }
 .bar nav a:hover { text-decoration: underline; }
 .brand { font-weight: 750; font-size: 1.125rem; }
+.sol { display: flex; align-items: center; gap: 1.25rem; }
+.bar .demo { padding: .3rem .9rem; border: 2px solid currentColor; border-radius: 2rem; font-weight: 600; line-height: 1.4; }
+.bar .demo:hover, .bar .demo[aria-current] { background: var(--sahne-ink); border-color: var(--sahne-ink); color: var(--sahne-bg); }
 nav { display: flex; gap: 1.5rem; }
 
 .hero { background: var(--sahne-bg); color: var(--sahne-ink); }
@@ -207,14 +210,16 @@ footer .note { margin-top: 1rem; }
   .scopes > div, .scopes > div:first-child { padding: 1.25rem 0; }
   .scopes > div + div { border-left: 0; border-top: 1px solid var(--line); }
 }
-@media (max-width: 44rem) {
+@media (max-width: 58rem) {
   .bar { flex-direction: column; align-items: stretch; }
-  .bar .brand { padding-bottom: 0; }
+  .bar .brand { padding: .3rem 0; }
   nav { gap: .4rem; justify-content: space-between; font-size: clamp(.75rem, 3.7vw, 1rem); }
   .bar nav a { padding: .6rem 0 .8rem; }
-  .brand { align-self: flex-start; }
+  .sol { justify-content: space-between; padding-top: .5rem; }
   html { scroll-padding-top: 6.5rem; }
   :root { --bar: 6rem; }
+}
+@media (max-width: 44rem) {
   .hero canvas { position: static; display: block; width: 100%; height: 20rem; }
   .adim, .adim:first-of-type { width: auto; min-height: 0; padding: 1.5rem var(--pad) 2rem; }
   .hero.canli canvas { position: absolute; inset: auto 0 0; height: 44%; }
