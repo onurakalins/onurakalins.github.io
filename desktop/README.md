@@ -126,11 +126,20 @@ OData listeleri sayfa sayfa gelir (`__next`, `@odata.nextLink`). Program bütün
 Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; araç tipi, nakliyeci ve güzergâh ana veridir. Hesap `src/engine/tasima.ts`, ekran `src/ui/pages/Shipments.tsx`.
 
 - Sevkiyat faaliyet kaydına kopyalanmaz. `computeRows` satırlarını sevkiyatlardan her seferinde türetir, bu yüzden pano, GRI raporu ve sevkiyat ekranı aynı tutarı gösterir.
-- Kapsamı kullanıcı seçmez. Gelen, tesisler arası ve navlununu kuruluşun ödediği giden sevkiyat Kapsam 3 kategori 4, navlununu müşterinin ödediği kategori 9'dur. Kendi aracın yakıtı faaliyet verilerinde sayılır, sevkiyatta yalnızca bilgi olarak durur ve toplanmaz.
-- Hesabın sırası: harcanan yakıt, nakliyecinin verdiği değer, araç tipi ortalaması (t.km × faktör).
+- Kapsamı kullanıcı seçmez. Gelen, tesisler arası ve navlununu kuruluşun ödediği giden sevkiyat Kapsam 3 kategori 4, navlununu müşterinin ödediği kategori 9'dur. Kendi aracın yakıtı araç yakıtı listesinde ya da faaliyet verilerinde sayılır, sevkiyatta yalnızca bilgi olarak durur ve toplanmaz.
+- Hesabın sırası: seferde harcanan yakıt, aracın aylık yakıtından pay, nakliyecinin verdiği değer, araç tipi ortalaması (t.km × faktör).
 - Hazır araç tipleri `src/data/araclar.ts` dosyasındadır: DEFRA/DESNZ 2026 "Freighting goods" (yakma) ve "WTT- delivery vehs & freight" (yakıtın üretimi). GRI toplamına yalnızca yakma girer; yakıt üretimi dahil değer ISO 14083'ün istediği sınırdır ve ayrı sütunda durur. Program ISO 14083 uygunluğu iddia etmez.
 - Mesafe güzergâhtadır. Sevkiyatta yazılan yeni güzergâh ana veriye `G-001` biçiminde eklenir.
 - Excel'de aynı numaralı satırlar tek sevkiyatın ayaklarıdır. Var olan numara güncellenir. SAP sütun adları (TKNUM, WADAT_IST, BTGEW, ROUTE, VSART, INCO1) tanınır.
+
+### Araçlar ve yakıt
+
+- Plakalı araçlar `state.trucks`, aylık yakıtları `state.fuelLogs` listesindedir. Hesap `src/engine/arac.ts`, plaka yazımı `src/engine/plaka.ts`, ekran `src/ui/pages/Fleet.tsx`, süzülebilen liste `src/ui/Alv.tsx`.
+- Kapsamı sahiplik belirler (`ownerOf`, `fuelPlan`). Öz mal ve kiralık: litre × faktör, Kapsam 1 (elektrikte Kapsam 2). Nakliyeci: Kapsam 3, kategori 4 ya da 9. Nakliyecinin mazotunu kuruluş alıyorsa litreler Kapsam 3'te sayılır. Kiralık aracın Kapsam 1 olması operasyonel kontrol yaklaşımı içindir, başka yaklaşımda program uyarır.
+- Sahiplik önce araç listesinden, sonra sevkiyattaki nakliyeciden gelir. İkisi de yoksa plaka bekler, yakıtı ve seferi toplama girmez (`unknownPlates`). Yakıt kartında geçmek tek başına sahiplik sayılmaz.
+- Aylık yakıt, aracın o ayki seferlerine t.km oranında dağıtılır. Kendi yakıtı ölçülen sefer önce düşülür. Nakliyeciye verilen yakıtın sefere bağlanamayan kısmı kendi satırında Kapsam 3'e girer.
+- Sahiplik yeni bir başlangıç tarihiyle değişirse eski dönem `Truck.past` içinde saklanır, geçmiş aylar değişmez.
+- SAP ve API alanları: araç için `plaka, sahiplik, yakit, baslangic, bitis`; yakıt için `plaka, donem, yakitTuru, litre, km`. Kaynağın kendi kodları (01, OWN) eşleme ekranında bir kez tanıtılır ve bağlantıda saklanır (`masterFixed`, `=alan:kod`).
 
 ### Taşıma özeti
 

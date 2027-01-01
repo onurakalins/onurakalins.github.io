@@ -12,7 +12,7 @@ export interface Why { src?: string; auto?: boolean; op?: string }
 /** Bundan çok kayıt birden eklenir ya da silinirse tek satırda toplamlarıyla yazılır; değişiklikler her zaman tek tek yazılır. */
 const MANY = 20
 type Rec = Record<string, unknown>
-type Kind = 'sites' | 'partners' | 'materials' | 'meters' | 'assets' | 'packs' | 'customFactors' | 'batches' | 'activities' | 'readings' | 'products' | 'flows' | 'goods' | 'connections' | 'mappings' | 'vehicles' | 'carriers' | 'routes' | 'shipments'
+type Kind = 'sites' | 'partners' | 'materials' | 'meters' | 'assets' | 'packs' | 'customFactors' | 'batches' | 'activities' | 'readings' | 'products' | 'flows' | 'goods' | 'connections' | 'mappings' | 'vehicles' | 'carriers' | 'routes' | 'shipments' | 'trucks' | 'fuelLogs'
 const LISTS: Record<Kind, { one: string; many: string; name: (r: Rec, n: Names) => string; key?: (r: Rec) => string }> = {
   sites: { one: 'Tesis', many: 'Tesis', name: r => `${r.code} ${r.name}` }, partners: { one: 'Tedarikçi', many: 'Tedarikçi', name: r => `${r.code} ${r.name}` },
   materials: { one: 'Malzeme', many: 'Malzeme', name: r => `${r.code} ${r.name}` }, meters: { one: 'Sayaç', many: 'Sayaç', name: r => `${r.tag} ${r.name}` }, assets: { one: 'Ekipman', many: 'Ekipman', name: r => `${r.code} ${r.name}` },
@@ -23,6 +23,7 @@ const LISTS: Record<Kind, { one: string; many: string; name: (r: Rec, n: Names) 
   products: { one: 'Ürün', many: 'Ürün', name: r => `${r.sku} ${r.name}` }, flows: { one: 'Enerji akışı', many: 'Enerji akışı', name: r => String(r.name) },
   goods: { one: 'CBAM malı', many: 'CBAM malı', name: (r, n) => n.of(r.productId) }, connections: { one: 'Sistem bağlantısı', many: 'Sistem bağlantısı', name: r => String(r.name) },
   carriers: { one: 'Nakliyeci', many: 'Nakliyeci', name: r => `${r.code} ${r.name}` }, vehicles: { one: 'Araç tipi', many: 'Araç tipi', name: r => `${r.code} ${r.name}` }, routes: { one: 'Güzergâh', many: 'Güzergâh', name: r => `${r.code} ${r.name}` }, shipments: { one: 'Sevkiyat', many: 'Sevkiyat', name: r => `${r.no}, ${day(r.date)}` },
+  trucks: { one: 'Araç', many: 'Araç', name: r => String(r.plate) }, fuelLogs: { one: 'Araç yakıtı', many: 'Araç yakıtı', name: r => `${r.plate}, ${month(r.period)}` },
   // Aynı düzendeki dosya her aktarımda yeni kimlikle saklanır
   mappings: { one: 'Sütun eşlemesi', many: 'Sütun eşlemesi', name: r => String(r.name), key: r => (r.columns as string[]).join('|') },
 }
@@ -38,7 +39,7 @@ const FIELD: Record<string, string> = {
   operator: 'İşletmeci', regNo: 'Sicil no', registryId: 'CBAM Sicil tesis kimliği', verifier: 'Doğrulayıcı kuruluş', certPrice: 'Sertifika fiyatı', gridFactor: 'Şebeke faktörü', route: 'Üretim rotası', exportedT: "AB'ye ihraç edilen, t", precursors: 'Öncül', ratio: 'Oran', seeDirect: 'Doğrudan SEE', seeIndirect: 'Dolaylı SEE', basis: 'Dayanak', installation: 'Tesis adı',
   nameEn: 'İngilizce ad', routeEn: 'İngilizce üretim rotası', defaultValue: 'AB varsayılan değeri', benchmark: 'AB kıyas değeri', carbonPricePaid: 'Ödenen karbon fiyatı',
   url: 'Adres', queryTemplate: 'Sorgu', params: 'Parametreler', auth: 'Kimlik doğrulama', username: 'Kullanıcı adı', rowPath: 'Kayıt yolu', master: 'Ana veri türü', masterCols: 'Sütun', masterFixed: 'Sabit değer', masterKnown: 'Yalnızca kayıtlı kodlar', ships: 'Sevkiyat getirir', every: 'Çekme sıklığı', at: 'Çekme saati', day: 'Çekme günü', months: 'Geriye bakılan ay', current: 'Bitmemiş ay da alınsın', approve: 'Onay beklesin',
-  mode: 'Taşıma yolu', burn: 'Yakılan yakıt, kg CO₂e / t.km', upstream: 'Yakıtın üretimi, kg CO₂e / t.km', origin: 'Nereden', destination: 'Nereye', originAt: 'Çıkışın haritadaki konumu', destinationAt: 'Varışın haritadaki konumu', km: 'Mesafe, km', no: 'Sevkiyat no', date: 'Tarih', direction: 'Yön', party: 'Karşı taraf', tons: 'Ağırlık, t', payer: 'Navlunu ödeyen', legs: 'Ayak', routeId: 'Güzergâh', vehicleId: 'Araç tipi', carrierId: 'Nakliyeci', own: 'Kendi aracımız', fuelId: 'Yakıt türü', fuel: 'Harcanan yakıt', carrierKg: 'Nakliyecinin değeri, kg CO₂e', carrierFull: 'Yakıt üretimi dahil',
+  mode: 'Taşıma yolu', burn: 'Yakılan yakıt, kg CO₂e / t.km', upstream: 'Yakıtın üretimi, kg CO₂e / t.km', origin: 'Nereden', destination: 'Nereye', originAt: 'Çıkışın haritadaki konumu', destinationAt: 'Varışın haritadaki konumu', km: 'Mesafe, km', no: 'Sevkiyat no', date: 'Tarih', direction: 'Yön', party: 'Karşı taraf', tons: 'Ağırlık, t', payer: 'Navlunu ödeyen', legs: 'Ayak', routeId: 'Güzergâh', vehicleId: 'Araç tipi', carrierId: 'Nakliyeci', own: 'Sahiplik', fuelBy: 'Yakıtı alan', plate: 'Plaka', trip: 'Sefer no', past: 'Önceki dönem', fuelId: 'Yakıt türü', fuel: 'Harcanan yakıt', carrierKg: 'Nakliyecinin değeri, kg CO₂e', carrierFull: 'Yakıt üretimi dahil',
   supplier: 'Tedarikçi belgesi', from: 'Geçerlilik başlangıcı', to: 'Geçerlilik bitişi', method: 'Yöntem', boundary: 'Sınır', transport: 'Nakliye dahil', docType: 'Belge türü', docNo: 'Belge no', calc: 'Hesap', partner: 'Tedarikçi eşlemesi',
   fields: 'Sütun', fixed: 'Sabit değer', factor: 'Faktör eşlemesi', site: 'Tesis eşlemesi', product: 'Ürün eşlemesi', decimal: 'Ondalık ayracı', edition: 'GRI sürümü', notes: 'Not',
 }
@@ -50,12 +51,13 @@ const CLEAR = new Set(['baseline', 'target', 'basis', 'mapping', 'values', 'sche
 /** Anahtarı kullanıcının verisi olan kaplar */
 const OPEN = new Set(['production', 'notes', 'masterCols', 'masterFixed', 'fields', 'fixed', 'factor', 'site', 'product', 'partner', 'mix'])
 const WORDS: Record<string, string> = {
+  ozmal: 'Öz mal', kiralik: 'Kiralık', nakliyeci: 'Nakliyeci', biz: 'Biz',
   kara: 'Kara yolu', deniz: 'Deniz yolu', demir: 'Demir yolu', hava: 'Hava yolu', gelen: 'Gelen', giden: 'Giden', tesisler: 'Tesisler arası', musteri: 'Müşteri',
   operasyonel: 'Operasyonel kontrol', finansal: 'Finansal kontrol', sermaye: 'Sermaye payı', elle: 'Elle', excel: 'Excel', api: 'Sistem', okuma: 'Sayaç okuması', faaliyet: 'Faaliyet verisi', uretim: 'Üretim miktarı', altyapi: 'Altyapı', hat: 'Üretim adımı', kaynak: 'Enerji kaynağı', sayac: 'Sayaç',
   standart: 'Standart', veritabani: 'Veri tabanı', ikincil: 'Doğrulanmalı', kullanici: 'Kuruluşun değeri', paket: 'Paket', tedarikci: 'Tedarikçi belgesi', beyan: 'Tedarikçinin verdiği değer', hesap: 'Üretim verisinden hesap', kapi: 'Beşikten kapıya', kismi: 'Kısmi', fuel: 'Yakıt', electricity: 'Elektrik', heat: 'Isı', direct: 'Doğrudan', gas: 'Gaz', none: 'Yok', basic: 'Kullanıcı adı ve parola', bearer: 'Bearer anahtarı', saat: 'Saatte bir', gun: 'Her gün', hafta: 'Her hafta', ay: 'Her ay',
   gercek: 'Gerçek', varsayilan: 'Varsayılan', auto: 'Otomatik', mii: 'SAP MII', odata: 'SAP OData', rest: 'REST API', webhook: 'Dışarıdan gönderim', 'demir-celik': 'Demir çelik', aluminyum: 'Alüminyum', cimento: 'Çimento', gubre: 'Gübre', hidrojen: 'Hidrojen',
 }
-const CODED = new Set(['consolidation', 'source', 'qtyMode', 'readingMode', 'kind', 'verification', 'energy', 'auth', 'every', 'basis', 'decimal', 'type', 'sector', 'target', 'method', 'boundary', 'mode', 'direction', 'payer'])
+const CODED = new Set(['consolidation', 'source', 'qtyMode', 'readingMode', 'kind', 'verification', 'energy', 'auth', 'every', 'basis', 'decimal', 'type', 'sector', 'target', 'method', 'boundary', 'mode', 'direction', 'payer', 'own', 'fuelBy'])
 
 const NUM = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 10 }), MONTH = new Intl.DateTimeFormat('tr-TR', { month: 'short', year: 'numeric' })
 const day = (p: unknown) => String(p ?? '').split('-').reverse().join('.')
@@ -75,7 +77,7 @@ class Names {
       for (const x of s.sites) put(x.id, `${x.code} ${x.name}`)
       for (const x of s.materials) put(x.id, `${x.code} ${x.name}`)
       for (const x of [...s.partners, ...s.assets, ...s.carriers]) put(x.id, `${x.code} ${x.name}`)
-      for (const x of [...vehiclesOf(s), ...s.routes]) put(x.id, x.name)
+      for (const x of [...vehiclesOf(s), ...s.routes, ...s.trucks, ...s.fuelLogs]) put(x.id, x.name)
       for (const x of s.shipments) for (const l of x.legs) put(l.id, this.of(l.routeId))
       for (const x of s.products) { put(x.id, `${x.sku} ${x.name}`, x.unit); for (const l of x.lines) put(l.id, l.name) }
       for (const x of s.packs) put(x.id, x.name)
@@ -96,7 +98,7 @@ function text(key: string, v: unknown, n: Names, owner?: Rec): string {
     return unit ? `${t} ${unit}` : t
   }
   const s = String(v)
-  if (key === 'period' || key === 'from' || key === 'to') return month(s)
+  if (key === 'period' || key === 'from' || key === 'to') return /^\d{4}-\d\d-\d\d$/.test(s) ? day(s) : month(s)
   if (key === 'date') return day(s)
   if (key === 'fuelId') return FUELS.find(x => x.id === s)?.label ?? s
   if (key === 'stage') return STAGES.find(x => x.key === s)?.label ?? s

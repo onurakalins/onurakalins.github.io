@@ -103,6 +103,30 @@ export interface Vehicle {
 }
 export interface Carrier { id: string; code: string; name: string; country: string; contact?: string }
 export interface Route { id: string; code: string; name: string; origin: string; destination: string; mode: Mode; km: number; /** Haritada elle düzeltilen konum, [boylam, enlem]. Boşsa yer adından bulunur */ originAt?: [number, number]; destinationAt?: [number, number] }
+/** Aracı kimin işlettiği. Kapsamı bu belirler: öz mal ve kiralık Kapsam 1, nakliyeci Kapsam 3 */
+export type Ownership = 'ozmal' | 'kiralik' | 'nakliyeci'
+/** Sahipliğin geçerli olduğu dönem; tarihler YYYY-MM-DD, boşsa sınırsız */
+export interface Term { own: Ownership; /** Nakliyecinin aracında mazotu kim alıyor; boşsa nakliyeci */ fuelBy?: 'biz' | 'nakliyeci'; from?: string; to?: string }
+/** Plakalı araç. Araç tipinden (Vehicle) farklıdır */
+export interface Truck extends Term {
+  id: string; plate: string
+  /** Listelerde görünen ad, plakanın okunaklı yazımı */
+  name: string
+  vehicleId?: string; siteId?: string; carrierId?: string
+  /** Sahipliği değişen aracın önceki dönemleri, yeniden eskiye */
+  past?: Term[]
+}
+/** Bir plakanın bir ayda aldığı yakıt */
+export interface FuelLog {
+  id: string
+  /** Plaka, ay ve yakıttan üretilir; aynı satır yeniden gelince güncellenir */
+  code: string; name: string
+  plate: string
+  /** YYYY-MM */
+  period: string
+  fuelId: string; quantity: number; km?: number | null
+  source: DataSource
+}
 /** Sevkiyatın bir ayağı. Emisyon sırasıyla harcanan yakıttan, nakliyecinin değerinden, araç tipinin ortalamasından bulunur. */
 export interface Leg {
   id: string; routeId: string; vehicleId: string
@@ -118,6 +142,10 @@ export interface Leg {
   carrierKg?: number
   /** Nakliyecinin değerinde yakıtın üretimi de var */
   carrierFull?: boolean
+  /** Aracın plakası. Araç listesinde varsa sahiplik oradan gelir */
+  plate?: string
+  /** Seferin numarası (SAP nakliye no) */
+  trip?: string
 }
 export type Direction = 'gelen' | 'giden' | 'tesisler'
 export interface Shipment {
@@ -274,7 +302,7 @@ export interface Mapping {
   fixed: Record<string, string>
   decimal: 'auto' | ',' | '.'
 }
-export type MasterKind = 'tesis' | 'urun' | 'malzeme' | 'sayac' | 'ekipman' | 'tedarikci' | 'arac' | 'nakliyeci' | 'guzergah'
+export type MasterKind = 'tesis' | 'urun' | 'malzeme' | 'sayac' | 'ekipman' | 'tedarikci' | 'arac' | 'nakliyeci' | 'guzergah' | 'plaka' | 'yakit'
 export interface Schedule {
   every: 'saat' | 'gun' | 'hafta' | 'ay'
   /** SS:DD */
@@ -291,7 +319,7 @@ export interface Schedule {
   /** Veri Supabase'deyken yalnızca takvimi kuran bilgisayar çeker; aynı kayıt iki kez eklenmesin */
   pc?: string
 }
-export type ShipField = 'no' | 'date' | 'direction' | 'site' | 'toSite' | 'party' | 'item' | 'weight' | 'unit' | 'origin' | 'destination' | 'route' | 'vehicle' | 'km' | 'carrier' | 'own' | 'payer' | 'fuelType' | 'fuel' | 'carrierKg' | 'note'
+export type ShipField = 'no' | 'date' | 'direction' | 'site' | 'toSite' | 'party' | 'item' | 'weight' | 'unit' | 'origin' | 'destination' | 'route' | 'vehicle' | 'km' | 'carrier' | 'own' | 'payer' | 'fuelType' | 'fuel' | 'carrierKg' | 'note' | 'plate' | 'trip'
 /** Güzergâh kodunun nereden nereye gittiği; ana veride yoksa eşleme ekranında girilir */
 export interface RouteInfo { origin?: string; destination?: string; km?: number; mode?: Mode }
 export interface ShipMap { cols: Partial<Record<ShipField, string>>; fixed: { direction?: Direction; site?: string; unit?: string; vehicle?: string }; vehicles: Record<string, string>; km: Record<string, number>; routes?: Record<string, RouteInfo> }
@@ -351,6 +379,8 @@ export interface AppState {
   /** Yalnızca kuruluşun eklediği ya da değiştirdiği araç tipleri; hazır olanlar src/data/araclar.ts içindedir */
   vehicles: Vehicle[]
   carriers: Carrier[]
+  trucks: Truck[]
+  fuelLogs: FuelLog[]
   routes: Route[]
   shipments: Shipment[]
   cbam: CbamState

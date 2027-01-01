@@ -1,4 +1,5 @@
 import veri from '../../deneme-sunucusu/ornek.json'
+import { setOwner, unknownPlates } from '../engine/arac'
 import { computeRows, sumRows } from '../engine/calc'
 import { emptyMapping, guessFields, parseRows, applyParsed, suggestValues, type RawRow } from '../engine/importer'
 import { applyMaster, describeMaster, findByCode, guessColumns, planMaster } from '../engine/master'
@@ -19,15 +20,15 @@ export const YEAR = veri.yil
 const PRE = 'ornek-', PATH = '/sap/opu/odata/sap/ZORNEK_SRV/'
 const SETS: { set: string; name: string; master?: MasterKind; target?: ImportTarget; ships?: true }[] = [
   { set: 'Tesis', name: 'SAP tesisler', master: 'tesis' }, { set: 'Tedarikci', name: 'SAP tedarikçiler', master: 'tedarikci' }, { set: 'Malzeme', name: 'SAP malzemeler', master: 'malzeme' },
-  { set: 'Urun', name: 'SAP ürünler', master: 'urun' }, { set: 'Sayac', name: 'SAP sayaçlar', master: 'sayac' }, { set: 'Ekipman', name: 'SAP ekipman', master: 'ekipman' }, { set: 'Nakliyeci', name: 'SAP nakliyeciler', master: 'nakliyeci' }, { set: 'Guzergah', name: 'SAP güzergâhlar', master: 'guzergah' },
-  { set: 'Tuketim', name: 'SAP aylık tüketim', target: 'faaliyet' }, { set: 'Okuma', name: 'MII aylık sayaç okuması', target: 'okuma' }, { set: 'Uretim', name: 'SAP aylık üretim', target: 'uretim' }, { set: 'Sevkiyat', name: 'SAP sevkiyatlar', ships: true },
+  { set: 'Urun', name: 'SAP ürünler', master: 'urun' }, { set: 'Sayac', name: 'SAP sayaçlar', master: 'sayac' }, { set: 'Ekipman', name: 'SAP ekipman', master: 'ekipman' }, { set: 'Nakliyeci', name: 'SAP nakliyeciler', master: 'nakliyeci' }, { set: 'Guzergah', name: 'SAP güzergâhlar', master: 'guzergah' }, { set: 'Arac', name: 'SAP araçlar', master: 'plaka' },
+  { set: 'Tuketim', name: 'SAP aylık tüketim', target: 'faaliyet' }, { set: 'Okuma', name: 'MII aylık sayaç okuması', target: 'okuma' }, { set: 'Uretim', name: 'SAP aylık üretim', target: 'uretim' }, { set: 'Sevkiyat', name: 'SAP sevkiyatlar', ships: true }, { set: 'AracYakit', name: 'Yakıt kartı dökümü', master: 'yakit' },
 ]
 const idOf = (set: string) => PRE + set.toLowerCase()
-export const MASTER_IDS = SETS.filter(x => x.master).map(x => idOf(x.set)), MONTH_IDS = SETS.filter(x => !x.master).map(x => idOf(x.set))
+export const MASTER_IDS = SETS.filter(x => x.master && x.master !== 'yakit').map(x => idOf(x.set)), MONTH_IDS = SETS.filter(x => !x.master || x.master === 'yakit').map(x => idOf(x.set))
 /** Durum adım adım gidilen örnek şirket mi */
 export const isSample = (s: AppState) => s.demo && s.connections.some(c => c.id.startsWith(PRE))
 /** Henüz veri girilmemiş program: örnek şirket önerilir */
-export const isBlank = (s: AppState) => !s.activities.length && !s.products.length && !s.materials.length && !s.connections.length && !s.readings.length && !s.flows.length && !s.shipments.length
+export const isBlank = (s: AppState) => !s.activities.length && !s.products.length && !s.materials.length && !s.connections.length && !s.readings.length && !s.flows.length && !s.shipments.length && !s.trucks.length && !s.fuelLogs.length
 
 /** İlk adım: şirket kartı ve bağlantılar hazır, ana veri ve tüketim boş */
 export function startSample(base: string): AppState {
@@ -42,22 +43,23 @@ export function startSample(base: string): AppState {
 const link = (x: typeof SETS[number], base: string): Connection => ({ id: idOf(x.set), name: x.name, type: 'odata', url: `${base}${PATH}${x.set}Set`, auth: 'none', master: x.master, ...(x.ships && { ships: true }) })
 /** Önceki sürümde açılmış örneğe sonradan eklenen bağlantılar */
 export const withLinks = (s: AppState, base: string): AppState => { const add = SETS.filter(x => !s.connections.some(c => c.id === idOf(x.set))); return add.length ? { ...s, connections: [...s.connections, ...add.map(x => link(x, base))] } : s }
-/** Sevkiyatların kullandığı, ana veride henüz olmayan güzergâh ve nakliyecileri getirecek bağlantılar. Eski sürümde açılmış örnekte boş değildir */
-export const missingFreight = (s: AppState): string[] => (['Guzergah', 'Nakliyeci'] as const).filter(k => { const have = new Set((k === 'Guzergah' ? s.routes : s.carriers).map(x => x.code)); return veri.ana[k].some(x => !have.has('Route' in x ? x.Route : x.Tdlnr)) }).map(idOf)
+/** Sevkiyatların kullandığı, ana veride henüz olmayan güzergâh, nakliyeci ve araçları getirecek bağlantılar. Eski sürümde açılmış örnekte boş değildir */
+export const missingFreight = (s: AppState): string[] => [...(['Guzergah', 'Nakliyeci'] as const).filter(k => { const have = new Set((k === 'Guzergah' ? s.routes : s.carriers).map(x => x.code)); return veri.ana[k].some(x => !have.has('Route' in x ? x.Route : x.Tdlnr)) }), ...(s.trucks.length ? [] : ['Arac'])].map(idOf)
 /** Deneme sunucusu başka bir portta açıldıysa bağlantılar oraya döner */
 export const pointTo = (s: AppState, base: string): AppState => s.connections.every(c => !c.id.startsWith(PRE) || c.url.startsWith(base)) ? s
   : { ...s, connections: s.connections.map(c => c.id.startsWith(PRE) ? { ...c, url: base + c.url.replace(/^https?:\/\/[^/]+/, '') } : c) }
 
 /** Ayın alımı ya da üretimi yüklere bölünür, her yük bir sevkiyattır (deneme-sunucusu/ornek.cjs ile aynı) */
-const loads = (): RawRow[] => veri.sevkiyat.flatMap(x => { let k = 0; return (veri.tuketim.find(t => t.Kaynak === x.Matnr) ?? veri.uretim.find(u => u.Urun === x.Matnr))!.Aylar.flatMap((total, m) => { const n = Math.ceil(total / x.Yuk), mm = String(m + 1).padStart(2, '0'); return Array.from({ length: n }, (_, i) => {
+const loads = (): RawRow[] => { const turns: Record<string, number> = {}, plates = veri.plaka as Record<string, string[] | undefined>, own = veri.nakliyecisiz as Record<string, number>; return veri.sevkiyat.flatMap(x => { let k = 0; return (veri.tuketim.find(t => t.Kaynak === x.Matnr) ?? veri.uretim.find(u => u.Urun === x.Matnr))!.Aylar.flatMap((total, m) => { const n = Math.ceil(total / x.Yuk), mm = String(m + 1).padStart(2, '0'); return Array.from({ length: n }, (_, i) => {
   // Yükler güzergâhlara sırayla dağılır, küçük kalan profil yükü uçakla gider
-  const Brgew = Math.round(Math.min(x.Yuk, total - i * x.Yuk) * 1000) / 1000, Route = x.Acil && Brgew < 10 ? x.Acil : x.Sira[k++ % x.Sira.length], h: { Vsart: string; Firma?: string; Tdlnr: string; Inco1: string } = veri.hat[Route as 'AB0010']
-  return { Tknum: `${x.No}${mm}${String(i + 1).padStart(3, '0')}`, Wadat: `${YEAR}${mm}${String(1 + Math.floor(i * 28 / n)).padStart(2, '0')}`, Werks: '1010', Yon: x.Yon, Firma: x.Firma ?? h.Firma!, Matnr: x.Matnr, Brgew, Gewei: x.Birim ?? 'TO', Route, Vsart: h.Vsart, Tdlnr: h.Tdlnr, Inco1: h.Inco1 } }) }) }).sort((a, b) => a.Wadat.localeCompare(b.Wadat) || a.Tknum.localeCompare(b.Tknum))
+  const Brgew = Math.round(Math.min(x.Yuk, total - i * x.Yuk) * 1000) / 1000, Route = x.Acil && Brgew < 10 ? x.Acil : x.Sira[k++ % x.Sira.length], h: { Vsart: string; Firma?: string; Tdlnr: string; Inco1: string } = veri.hat[Route as 'AB0010'], list = plates[Route], turn = turns[Route] ?? 0, Plaka = list ? list[turn % list.length] : '', no = `${x.No}${mm}${String(i + 1).padStart(3, '0')}`; turns[Route] = turn + 1
+  return { Tknum: no, Wadat: `${YEAR}${mm}${String(1 + Math.floor(i * 28 / n)).padStart(2, '0')}`, Werks: '1010', Yon: x.Yon, Firma: x.Firma ?? h.Firma!, Matnr: x.Matnr, Brgew, Gewei: x.Birim ?? 'TO', Route, Vsart: h.Vsart, Tdlnr: m + 1 >= own[Plaka] ? '' : h.Tdlnr, Inco1: h.Inco1, Plaka, SeferNo: Plaka && `S-${no}` } }) }) }).sort((a, b) => a.Wadat.localeCompare(b.Wadat) || a.Tknum.localeCompare(b.Tknum)) }
 /** Sunucunun aynı kayıtlardan üreteceği satırlar; tarayıcı önizlemesinde ve hazır sonuçta kullanılır */
 export function sampleRows(id: string): RawRow[] {
   const set = SETS.find(x => idOf(x.set) === id)!.set
   if (Object.hasOwn(veri.ana, set)) return veri.ana[set as 'Tesis']
   if (set === 'Sevkiyat') return loads()
+  if (set === 'AracYakit') return Array.from({ length: 12 }, (_, m) => m).flatMap(m => veri.yakit.filter(x => x.Litre[m]).map(x => ({ Plaka: x.Plaka, Donem: `${YEAR}-${String(m + 1).padStart(2, '0')}`, YakitTuru: 'Motorin', Litre: x.Litre[m], Km: x.Km[m] })))
   const spread = <T extends { Aylar: number[] }>(list: T[], row: (x: T, Donem: string, v: number) => RawRow) => Array.from({ length: 12 }, (_, m) => `${YEAR}-${String(m + 1).padStart(2, '0')}`).flatMap((p, m) => list.filter(x => x.Aylar[m]).map(x => row(x, p, x.Aylar[m])))
   return set === 'Tuketim' ? spread(veri.tuketim as { Tesis: string; Kaynak: string; Birim: string; Belge: string; Lifnr?: string; Aylar: number[] }[], (x, Donem, Miktar) => ({ Donem, Tesis: x.Tesis, Kaynak: x.Kaynak, Lifnr: x.Lifnr ?? '', Miktar, Birim: x.Birim, BelgeNo: `${x.Tesis}-${Donem}-${x.Belge}` }))
     : set === 'Okuma' ? spread(veri.okuma, (x, Donem, Deger) => ({ Donem, Tag: x.Tag, Deger }))
@@ -71,12 +73,13 @@ export function takeRows(s: AppState, factors: Map<string, Factor>, id: string, 
   const done = (state: AppState, text: string, patch: Partial<Connection>) => ({ text, state: { ...state, connections: state.connections.map(x => x.id === id ? { ...x, ...patch, lastRun: at, lastStatus: text, lastLevel: 'ok' as const, log: [{ at, auto: false, level: 'ok' as const, text }, ...(x.log ?? [])].slice(0, 20) } : x) } })
   const columns = [...new Set(rows.flatMap(r => Object.keys(r)))]
   if (c.ships) {
-    const m = c.shipMap ?? startShipMap(c, columns), plan = planShipments(s, rows, m, { ...shipOptions(c, new Date()), span: [`${YEAR}-01-01`, `${YEAR}-12-31`] }), bad = plan.items.find(p => p.status === 'hata')
+    // Önceki sürümde çekilmiş örnekte plaka sütunu eşli değildir
+    const first = startShipMap(c, columns), m = c.shipMap ? { ...c.shipMap, cols: { ...first.cols, ...c.shipMap.cols } } : first, plan = planShipments(s, rows, m, { ...shipOptions(c, new Date()), span: [`${YEAR}-01-01`, `${YEAR}-12-31`] }), bad = plan.items.find(p => p.status === 'hata')
     if (bad) throw new Error(`${c.name}: ${bad.message}`)
     return done(applyShipments(s, plan, uid), describeShipments(plan), { shipMap: m })
   }
   if (c.master) {
-    const cols = c.masterCols ?? guessColumns(c.master, columns), plan = planMaster(s, factors, c.master, rows, cols, { dot: true }), bad = plan.find(p => p.status === 'hata')
+    const cols = c.masterCols ?? guessColumns(c.master, columns), plan = planMaster(s, factors, c.master, rows, cols, { dot: true, source: 'api' }), bad = plan.find(p => p.status === 'hata')
     if (bad) throw new Error(`${c.name}: ${bad.message}`)
     return done(applyMaster(s, c.master, plan, uid), describeMaster(plan), { masterCols: cols })
   }
@@ -85,6 +88,8 @@ export function takeRows(s: AppState, factors: Map<string, Factor>, id: string, 
   if (bad) throw new Error(`${c.name}: ${bad.message}`)
   if (target === 'uretim') return done(applyParsed(s, parsed, c.name, 'api', target, uid), `${parsed.length} satır, ${YEAR} üretimi yazıldı`, { mapping: m })
   // Örnek yılın on iki ayı da kapanmış sayılır
+  // 0.33 ve öncesinde araç motorini tüketim listesindeydi, şimdi plakalı yakıt listesinde: iki kez sayılmasın
+  if (target === 'faaliyet') s = { ...s, activities: s.activities.filter(a => a.conn !== id || !a.ref?.endsWith('-MTR')) }
   const items = planSync(s, parsed, id, target, new Date(YEAR + 1, 0, 15), false)
   return done(applySync(s, items, c, target, uid), describe(items), { mapping: m })
 }
@@ -111,6 +116,13 @@ export function sampleBody(code: string) {
   return { preparedBy: 'Örnek Kişi', items: [{ material: y.malzeme, value: y.value, unit: 'kg CO2e / t', cradleToGate: true, validFrom: `${YEAR}-01`, validUntil: `${YEAR + 1}-12`, deliveryIncluded: false, documentType: y.docType === 'EPD' ? 'EPD' : 'ISO_14067', documentNo: y.docNo, verifiedBy: y.verifier, country: 'Türkiye', site: y.installation, cnCode: y.cn, cbamDirectTPerT: y.seeDirect, cbamIndirectTPerT: y.seeIndirect }] }
 }
 export const approved = (s: AppState, r: Reply) => s.customFactors.some(f => f.supplier && s.materials.some(m => m.id === f.supplier!.materialId && m.code === r.material) && s.partners.some(p => p.id === f.supplier!.partnerId && p.code === r.code))
+
+/* ---------- Sahipliği bilinmeyen araç ---------- */
+/** SAP listesinde olmayan plaka. Hem yakıt kartında hem nakliyecinin sevkiyatlarında geçer, program karar vermez */
+export const LOST = '06 ORN 777'
+export const lostPlates = (s: AppState, factors: Map<string, Factor>) => unknownPlates(s, factors, YEAR)
+/** Örnekteki cevap: nakliyecinin aracı, mazotunu biz veriyoruz */
+export const answerLost = (s: AppState, factors: Map<string, Factor>, uid: () => string) => setOwner(s, lostPlates(s, factors), { own: 'nakliyeci', fuelBy: 'biz' }, '', uid)
 
 /* ---------- Enerji akışı, reçete, CBAM ---------- */
 const FLOW = 'ornek-akis'
@@ -161,6 +173,7 @@ export function finishedSample(base: string, now = new Date().toISOString()): Ap
   let s = startSample(base), n = 0
   const uid = () => `o${++n}`
   for (const c of s.connections) s = takeRows(s, factorsOf(s), c.id, sampleRows(c.id), uid).state
+  s = answerLost(s, factorsOf(s), uid)
   const list = REPLIES.flatMap(r => { const f = factorsOf(s), form = sampleForm(s, f, r.code), sent: SentForm = { id: r.code, form, created: now, expires: now, answered: now, answer: form.prev, api: r.by === 'api' }; return readAnswer(sent, s, f, uid).drafts.map(draft => ({ draft, co2e: checkDraft(s, f, draft, `${YEAR}-12`).co2e! })) })
   s = approve(s, factorsOf(s), list, uid, now)
   return addRecipes(addFlow(s))

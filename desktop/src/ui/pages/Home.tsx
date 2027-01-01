@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
+import { unknownPlates } from '../../engine/arac'
 import { computeRows, sumRows } from '../../engine/calc'
 import { needsYou } from '../../scheduler'
 import { computeCbam } from '../../engine/cbam'
@@ -48,6 +49,7 @@ export function HomePage() {
   const news = useForms().items.filter(x => sentState(x, Date.now()) === 'geldi').length
   useEffect(() => { void loadForms().catch(() => {}) }, [])
   const due = expiring(factors, currentPeriod(new Date())).length
+  const lost = useMemo(() => unknownPlates(s, factors, year).length, [s, factors, year])
   const missing = 12 - d.count, attention = needsYou(s.connections)
 
   const { list, load } = useCompanies(), blank = isBlank(s)
@@ -60,7 +62,8 @@ export function HomePage() {
         <h1>{tons(d.t.total)} <small>t CO₂e</small></h1>
         <dl>{([1, 2, 3] as const).map(k => <div key={k}><dt><i style={{ background: SCOPE_COLOR[k] }} />Kapsam {k}</dt><dd>{tons([d.t.s1, d.t.s2, d.t.s3][k - 1])}</dd></div>)}</dl>
         <p className="line">{d.delta != null && <>{year - 1} yılının aynı aylarına göre <b>{d.delta <= 0 ? pct(-d.delta) + ' azaldı' : pct(d.delta) + ' arttı'}</b>. </>}
-          {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayın verisi eksik.` : '12 ayın verisi tamam.'}</p>
+          {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayın verisi eksik.` : lost ? '12 ayın verisi girildi.' : '12 ayın verisi tamam.'}</p>
+        {!!lost && <p className="line"><button type="button" className="linkish" onClick={() => go('filo', 'sor')}>{nf(lost)} aracın sahipliği eksik, toplam tamamlanmadı</button></p>}
         <button type="button" className="btn lime" onClick={() => go(d.count ? 'pano' : 'aktarim')}>{d.count ? 'Panoyu aç' : 'Excel ile veri aktar'}<ArrowRight size={16} /></button>
         <Refresh dark tables={['faaliyetler', 'emisyon_faktorleri', 'urunler', 'cbam_mallari']} />
       </div>
@@ -82,7 +85,8 @@ export function HomePage() {
     <div className="tiles">
       <Tile page="tasima" title="Taşıma özeti" sub="Güzergâh, nakliyeci ve taşıma yoluna göre" wide value={tons(d.freight)} unit={`t CO₂e, ${year}`} />
       <Tile page="sevkiyat" title="Sevkiyatlar" sub="SAP'den, Excel'den ya da elle" value={nf(s.shipments.filter(x => x.date.startsWith(String(year))).length)} unit={`sevkiyat, ${year}`} />
-      <Tile page="tasimaveri" title="Güzergâh ve araçlar" sub="Güzergâh, nakliyeci, araç tipi" value={nf(s.routes.length)} unit="güzergâh" />
+      <Tile page="filo" title="Araçlar ve yakıt" sub={lost ? `${nf(lost)} plakanın sahipliği eksik` : 'Öz mal, kiralık ve nakliyeci araçları'} value={nf(s.trucks.length)} unit="araç" />
+      <Tile page="tasimaveri" title="Güzergâhlar" sub="Güzergâh, nakliyeci, araç tipi" value={nf(s.routes.length)} unit="güzergâh" />
     </div>
     <h2>Veri</h2>
     <div className="tiles">

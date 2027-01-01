@@ -14,7 +14,7 @@ describe('ISO 14064-1 kategorileri', () => {
   })
   it('toplam ve kayıt sayısı kapsamlara göre toplamla aynıdır', () => {
     expect(iso.reduce((a, i) => a + i.kg, 0)).toBeCloseTo(t.total, 6); expect(iso.reduce((a, i) => a + i.marketKg, 0)).toBeCloseTo(t.totalMarket, 6); expect(iso.reduce((a, i) => a + i.biogenicKg, 0)).toBeCloseTo(t.biogenic, 6); expect(iso.reduce((a, i) => a + i.count, 0)).toBe(rows.length)
-    expect(iso.map(i => (i.kg / 1000).toFixed(2))).toEqual(['2011.42', '2830.21', '1347.40', '22164.46', '0.00', '0.00'])
+    expect(iso.map(i => (i.kg / 1000).toFixed(2))).toEqual(['2019.21', '2830.21', '1238.22', '22164.46', '0.00', '0.00'])
   })
   it('kategorisi belirlenmemiş kayıt 6. kategoride görünür', () => {
     const r = rows.find(x => x.scope === 3)!, bare = { ...r, factor: { ...r.factor, id: 'yeni', s3cat: undefined } }

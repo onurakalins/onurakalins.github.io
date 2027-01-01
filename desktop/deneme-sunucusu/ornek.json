@@ -1,5 +1,5 @@
 {
-  "not": "Örnek Alüminyum A.Ş. kurgusaldır; kodlar, firmalar ve bütün miktarlar uydurmadır. Aylar dizisi ocaktan aralığa 12 değerdir. Alımlar üretim × reçete ile, sayaçlar üretim × birim tüketimle bulunmuştur. Sevkiyatlar alım ve üretimin yüklere bölünmüş hâlidir; yükler Sira listesindeki güzergâhlara sırayla dağılır, 10 tondan küçük profil yükü Acil güzergâhından gider.",
+  "not": "Örnek Alüminyum A.Ş. kurgusaldır; kodlar, firmalar ve bütün miktarlar uydurmadır. Aylar dizisi ocaktan aralığa 12 değerdir. Alımlar üretim × reçete ile, sayaçlar üretim × birim tüketimle bulunmuştur. Sevkiyatlar alım ve üretimin yüklere bölünmüş hâlidir; yükler Sira listesindeki güzergâhlara sırayla dağılır, 10 tondan küçük profil yükü Acil güzergâhından gider. Plakalar da uydurmadır; nakliyecisiz listesi, aracın hangi aydan beri bizde olduğunu söyler. Aylık yakıt, dolu gidiş ve boş dönüş kilometresinden bulunmuştur.",
   "yil": 2026,
   "ana": {
     "Tesis": [
@@ -67,6 +67,13 @@
       {"Route": "DN0010", "Cikis": "Gebze", "Varis": "İskenderiye", "Yol": "Deniz yolu", "Distz": 1350},
       {"Route": "DN0020", "Cikis": "Gebze", "Varis": "Dubai", "Yol": "Deniz yolu", "Distz": 6900},
       {"Route": "DN0030", "Cikis": "İstanbul Havalimanı", "Varis": "New York", "Yol": "Hava yolu", "Distz": 8060}
+    ],
+    "Arac": [
+      {"Plaka": "34 ORN 101", "Sahiplik": "OZMAL", "Yakit": "", "Baslangic": "", "Bitis": "", "Werks": "1010", "Tdlnr": ""},
+      {"Plaka": "34 ORN 102", "Sahiplik": "KIRALIK", "Yakit": "", "Baslangic": "2026-01-01", "Bitis": "2027-12-31", "Werks": "1010", "Tdlnr": ""},
+      {"Plaka": "34 ORN 103", "Sahiplik": "NAKLIYECI", "Yakit": "NAKLIYECI", "Baslangic": "", "Bitis": "2026-06-30", "Werks": "1010", "Tdlnr": "400010"},
+      {"Plaka": "34 ORN 103", "Sahiplik": "KIRALIK", "Yakit": "", "Baslangic": "2026-07-01", "Bitis": "2027-06-30", "Werks": "1010", "Tdlnr": ""},
+      {"Plaka": "42 ORN 301", "Sahiplik": "NAKLIYECI", "Yakit": "BIZ", "Baslangic": "", "Bitis": "", "Werks": "1010", "Tdlnr": "400010"}
     ]
   },
   "sevkiyat": [
@@ -99,11 +106,19 @@
     "DN0020": {"Vsart": "Deniz yolu, konteyner", "Firma": "Örnek Building Products FZE", "Tdlnr": "400020", "Inco1": "CFR"},
     "DN0030": {"Vsart": "Hava yolu", "Firma": "Örnek Extrusions Inc.", "Tdlnr": "400040", "Inco1": "CPT"}
   },
+  "plaka": {"TR0010": ["42 ORN 301", "42 ORN 302", "42 ORN 303", "42 ORN 304", "42 ORN 305", "42 ORN 306", "42 ORN 307", "42 ORN 308"], "TR0020": ["34 ORN 102"], "TR0030": ["34 ORN 102"], "TR0040": ["34 ORN 102"], "TR0110": ["34 ORN 101"], "TR0130": ["34 ORN 101"], "TR0120": ["34 ORN 102"], "TR0140": ["34 ORN 103"], "TR0160": ["06 ORN 777"]},
+  "nakliyecisiz": {"34 ORN 101": 1, "34 ORN 102": 1, "34 ORN 103": 7},
+  "yakit": [
+    {"Plaka": "34 ORN 101", "Litre": [720, 445, 650, 730, 445, 630, 755, 360, 765, 740, 450, 660], "Km": [2380, 1480, 2120, 2350, 1440, 2090, 2390, 1180, 2410, 2400, 1500, 2150]},
+    {"Plaka": "34 ORN 102", "Litre": [1040, 1090, 1325, 1330, 1300, 1040, 1335, 825, 1315, 1365, 1325, 1100], "Km": [3520, 3540, 4360, 4430, 4420, 3510, 4440, 2710, 4400, 4460, 4370, 3570]},
+    {"Plaka": "34 ORN 103", "Litre": [0, 0, 0, 0, 0, 0, 965, 480, 980, 475, 960, 985], "Km": [0, 0, 0, 0, 0, 0, 3090, 1560, 3060, 1510, 3010, 3100]},
+    {"Plaka": "42 ORN 301", "Litre": [1665, 1265, 1245, 1300, 1680, 1240, 1290, 1250, 1255, 1630, 1205, 1245], "Km": [5110, 3810, 3790, 3830, 5040, 3720, 3800, 3830, 3760, 4950, 3730, 3720]},
+    {"Plaka": "06 ORN 777", "Litre": [455, 955, 920, 480, 970, 925, 475, 935, 455, 930, 930, 460], "Km": [1430, 2890, 2850, 1450, 2930, 2870, 1440, 2950, 1430, 2870, 2910, 1420]}
+  ],
   "tuketim": [
     {"Tesis": "1010", "Kaynak": "Doğal gaz", "Birim": "m3", "Belge": "GAZ", "Aylar": [86100, 83175, 87725, 79900, 78025, 74300, 77325, 53550, 79850, 85550, 87325, 80975]},
     {"Tesis": "1010", "Kaynak": "Elektrik", "Birim": "MWh", "Belge": "ELK", "Aylar": [487.2, 474.6, 525, 504, 516.6, 504, 525, 361.2, 537.6, 546, 525, 457.8]},
     {"Tesis": "1010", "Kaynak": "LPG", "Birim": "kg", "Belge": "LPG", "Aylar": [348, 339, 375, 360, 369, 360, 375, 258, 384, 390, 375, 327]},
-    {"Tesis": "1010", "Kaynak": "Araç motorin", "Birim": "L", "Belge": "MTR", "Aylar": [2000, 1900, 2100, 2000, 2000, 2000, 2100, 1400, 2100, 2100, 2100, 1900]},
     {"Tesis": "1010", "Kaynak": "R-410A", "Birim": "kg", "Belge": "SGT", "Aylar": [0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]},
     {"Tesis": "1010", "Kaynak": "100101", "Lifnr": "300010", "Birim": "t", "Belge": "BYT", "Aylar": [420, 409.5, 453, 435, 445.5, 435, 453, 312, 463.5, 471, 453, 394.5]},
     {"Tesis": "1010", "Kaynak": "100102", "Lifnr": "300020", "Birim": "t", "Belge": "KLC", "Aylar": [189, 183.75, 203.25, 195, 200.25, 195, 203.25, 139.5, 208.5, 211.5, 203.25, 177.75]},

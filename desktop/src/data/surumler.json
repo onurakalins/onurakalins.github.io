@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.34.0",
+    "date": "2027-01-01",
+    "items": [
+      "Araçlar ve yakıt sayfası eklendi. Plakalı araç listesi, araç yakıt listesi ve sefer listesi süzülür, sıralanır, ara toplam alır ve Excel'e aktarılır.",
+      "Kapsamı program bulur: öz mal ve kiralık araçların yakıtı Kapsam 1'de, nakliyecinin taşıması Kapsam 3'te sayılır. Nakliyecinin mazotunu siz alıyorsanız litreleri Kapsam 3'e gider.",
+      "Araçlar ve yakıt SAP'den, API'den ya da Excel'den gelir. Kaynağınızdaki kodları bir kez tanıtırsınız. Sahiplik değişince geçmiş ayların hesabı aynı kalır.",
+      "Sahipliği bilinmeyen plaka toplama girmez. Ana sayfada görünür, \"Bu araç kimin?\" ekranında cevaplayınca tamamlanır.",
+      "Örnek şirkete plakalı araçlar ve yakıt kartı dökümü eklendi."
+    ]
+  },
+  {
     "version": "0.33.0",
     "date": "2026-12-27",
     "items": [

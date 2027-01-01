@@ -1,3 +1,5 @@
+import { fuelPlan } from './arac'
+import { fuelCode, FUELS, FUEL_BY, OWNERS, showPlate } from './plaka'
 import { FACTORS } from '../data/factors'
 import { emptyState } from '../data/bos'
 import { computeRows, unitEmission } from './calc'
@@ -6,13 +8,13 @@ import { computeFlow } from './flow'
 import { mask } from './gunluk'
 import { computePcf, STAGES } from './product'
 import { DIRECTIONS, freightCalculator, LEVELS, libraryVehicle, MODES, vehiclesOf } from './tasima'
-import type { AppState, Basis, CbamGood, CbamSector, Connection, Factor, Flow, FlowNode, Leg, Product, Shipment, StageKey } from './types'
+import type { AppState, Basis, FuelLog, Term, Truck, CbamGood, CbamSector, Connection, Factor, Flow, FlowNode, Leg, Product, Shipment, StageKey } from './types'
 
 /** Supabase'deki tablolar, ekranda görünen adlarıyla. Sütunlar supabase/migrations içindeki tabloyla aynıdır. */
 export const TABLES = {
   sirketler: 'Şirket', tesisler: 'Tesisler', tedarikciler: 'Tedarikçiler', malzemeler: 'Malzemeler', urunler: 'Ürünler', sayaclar: 'Sayaçlar', ekipmanlar: 'Ekipman', emisyon_faktorleri: 'Emisyon faktörleri', faktor_paketleri: 'Faktör paketleri',
   faaliyetler: 'Aylık tüketim ve alımlar', sayac_okumalari: 'Sayaç okumaları', urun_uretimleri: 'Yıllık üretim', urun_receteleri: 'Reçete kalemleri', enerji_akislari: 'Enerji akışları', akis_adimlari: 'Akış adımları', akis_baglantilari: 'Akış hatları', urun_ayak_izleri: 'Ürün ayak izleri',
-  arac_tipleri: 'Araç tipleri', nakliyeciler: 'Nakliyeciler', guzergahlar: 'Güzergâhlar', sevkiyatlar: 'Sevkiyatlar', sevkiyat_ayaklari: 'Sevkiyat ayakları',
+  arac_tipleri: 'Araç tipleri', nakliyeciler: 'Nakliyeciler', guzergahlar: 'Güzergâhlar', araclar: 'Araçlar', arac_yakitlari: 'Araç yakıtı', sevkiyatlar: 'Sevkiyatlar', sevkiyat_ayaklari: 'Sevkiyat ayakları',
   cbam_ayarlari: 'CBAM bilgileri', cbam_mallari: 'CBAM malları', cbam_onculleri: 'CBAM öncülleri', gri_aciklamalari: 'Rapor açıklamaları', baglantilar: 'Sistem bağlantıları', sutun_eslemeleri: 'Sütun eşlemeleri', veri_aktarimlari: 'Veri aktarımları',
 } as const
 export type TableName = keyof typeof TABLES
@@ -35,7 +37,7 @@ const LIBRARY = new Map(FACTORS.map(f => [f.id, f]))
 /** Programın hesapladığı sütunlar. Tabloda değiştirilseler de programa alınmaz, sonraki yazımda düzelir. */
 export const COMPUTED: Partial<Record<TableName, string[]>> = {
   emisyon_faktorleri: ['kg_co2e_birim'], faaliyetler: ['yil', 'ay', 'birim', 'kapsam', 'kg_co2e', 'kg_co2e_pazar', 'enerji_gj'], sayac_okumalari: ['yil', 'ay', 'sayac_id', 'birim'], urun_uretimleri: ['birim'], urun_receteleri: ['birim'],
-  sevkiyatlar: ['donem', 'yil', 'ay', 'ton_km', 'kg_co2e', 'kg_co2e_uretim_dahil'], sevkiyat_ayaklari: ['ton_km', 'kapsam', 'kapsam3_kategori', 'dayanak', 'toplama_girer', 'kg_co2e', 'kg_co2e_uretim_dahil'],
+  sevkiyatlar: ['donem', 'yil', 'ay', 'ton_km', 'kg_co2e', 'kg_co2e_uretim_dahil'], arac_yakitlari: ['yil', 'ay', 'arac_id', 'tesis_id', 'sahiplik', 'birim', 'kapsam', 'kg_co2e', 'toplama_giren_kg_co2e'], sevkiyat_ayaklari: ['sahiplik', 'ton_km', 'kapsam', 'kapsam3_kategori', 'dayanak', 'toplama_girer', 'kg_co2e', 'kg_co2e_uretim_dahil'],
   akis_adimlari: ['sayac_id', 'kg_co2e'], akis_baglantilari: ['pay_yuzde', 'kg_co2e'],
 }
 const TIMES: Partial<Record<TableName, string[]>> = { emisyon_faktorleri: ['onay_zamani'], faktor_paketleri: ['yuklenme'], baglantilar: ['son_calisma', 'son_otomatik'], veri_aktarimlari: ['zaman'] }
@@ -48,12 +50,15 @@ const n = (v: number | null | undefined): number | null => v == null || !Number.
 const m = (v: number | null | undefined): number | null => v == null || !Number.isFinite(v) ? null : +v.toPrecision(15)
 const whole = (v: number | null | undefined): number | null => v == null || !Number.isFinite(v) ? null : Math.round(v)
 const yes = (v: boolean | undefined) => v || null
+/** Aracın önceki sahiplik dönemleri, tabloda okunur adlarla */
+const pastOut = (t: Term): Line => slim({ sahiplik: OWNERS[t.own], yakiti_alan: t.fuelBy && FUEL_BY[t.fuelBy], baslangic: t.from, bitis: t.to }) as Line
+const termIn = (r: Line): Term => slim({ own: back(OWNERS, r.sahiplik, 'nakliyeci'), fuelBy: r.yakiti_alan ? back(FUEL_BY, r.yakiti_alan, 'nakliyeci') : undefined, from: DAY.test(str(r.baslangic)) ? str(r.baslangic).slice(0, 10) : undefined, to: DAY.test(str(r.bitis)) ? str(r.bitis).slice(0, 10) : undefined })
 const filled = (o: object) => { const t = JSON.parse(JSON.stringify(o)); return Object.keys(t).length ? t as object : null }
 
 /** Programdaki verinin ilişkili tablolara dönüşmüş hâli. Olmayan bir kaydı gösteren kimlikler boş bırakılır. */
 export function toTables(s: AppState, factors: Map<string, Factor>): Tables {
   const known = (list: { id: string }[]) => { const ids = new Set(list.map(x => x.id)); return (id: string | undefined) => id && ids.has(id) ? id : null }
-  const site = known(s.sites), partner = known(s.partners), material = known(s.materials), asset = known(s.assets), product = known(s.products), flow = known(s.flows), route = known(s.routes), carrier = known(s.carriers), vehicle = known(vehiclesOf(s)), pack = known(s.packs), tags = new Map(s.meters.map(x => [x.tag, x])), mats = new Map(s.materials.map(x => [x.id, x]))
+  const site = known(s.sites), partner = known(s.partners), material = known(s.materials), asset = known(s.assets), product = known(s.products), flow = known(s.flows), route = known(s.routes), carrier = known(s.carriers), fuels = fuelPlan(s, factors), vehicle = known(vehiclesOf(s)), pack = known(s.packs), tags = new Map(s.meters.map(x => [x.tag, x])), mats = new Map(s.materials.map(x => [x.id, x]))
   const factor = (id: string | undefined) => id && factors.has(id) ? id : null
   const emission = new Map(computeRows(s, factors).map(r => [r.activity.id, r])), when = (p: string) => ({ donem: p, yil: +p.slice(0, 4), ay: +p.slice(5, 7) }), c = s.company
   const freight = freightCalculator(s, factors), sent = new Map(s.shipments.map(x => [x.id, freight(x)]))
@@ -86,10 +91,12 @@ export function toTables(s: AppState, factors: Map<string, Factor>): Tables {
     arac_tipleri: vehiclesOf(s).map(x => ({ id: x.id, kod: text(x.code), ad: text(x.name), tasima_yolu: MODES[x.mode], yakma_kg_co2e_tkm: m(x.burn), uretim_kg_co2e_tkm: m(x.upstream), kaynak: text(x.source), kutuphane: yes(libraryVehicle(x.id) === x) })),
     nakliyeciler: s.carriers.map(x => ({ id: x.id, kod: text(x.code), ad: text(x.name), ulke: text(x.country), iletisim: text(x.contact) })),
     guzergahlar: s.routes.map(x => ({ id: x.id, kod: text(x.code), nereden: text(x.origin), nereye: text(x.destination), tasima_yolu: MODES[x.mode], mesafe_km: m(x.km), nereden_boylam: m(x.originAt?.[0]), nereden_enlem: m(x.originAt?.[1]), nereye_boylam: m(x.destinationAt?.[0]), nereye_enlem: m(x.destinationAt?.[1]) })),
+    araclar: s.trucks.map(x => ({ id: x.id, plaka: text(x.plate), sahiplik: OWNERS[x.own], yakiti_alan: x.own === 'nakliyeci' && x.fuelBy ? FUEL_BY[x.fuelBy] : null, baslangic: text(x.from), bitis: text(x.to), arac_tipi_id: vehicle(x.vehicleId), tesis_id: site(x.siteId), nakliyeci_id: carrier(x.carrierId), onceki_donemler: x.past?.length ? x.past.map(pastOut) : null })),
+    arac_yakitlari: fuels.list.map(r => ({ id: r.log.id, ...when(r.log.period), plaka: text(r.log.plate), arac_id: r.truck?.id ?? null, tesis_id: site(r.siteId), sahiplik: r.term ? OWNERS[r.term.own] : null, yakit_id: factor(r.log.fuelId), miktar: m(r.log.quantity), birim: FUELS.find(f => f.id === r.log.fuelId)?.unit ?? r.factor?.unit ?? null, km: m(r.log.km), kapsam: r.status === 'ok' ? r.scope : null, kg_co2e: r.status === 'ok' ? n(r.kg) : null, toplama_giren_kg_co2e: r.status === 'ok' ? n(r.kg * r.part) : null, veri_kaynagi: SOURCE[r.log.source] })),
     sevkiyatlar: s.shipments.map(x => { const r = sent.get(x.id)!; return { id: x.id, sevkiyat_no: text(x.no), tarih: x.date, ...when(x.date.slice(0, 7)), yon: DIRECTIONS[x.direction], tesis_id: site(x.siteId), tedarikci_id: partner(x.partnerId), karsi_taraf: text(x.party), malzeme_id: material(x.materialId), urun_id: product(x.productId), agirlik_t: m(x.tons), navlunu_odeyen: x.direction !== 'giden' ? null : x.payer ? 'Müşteri' : 'Biz',
       ton_km: n(r.tkm), kg_co2e: n(r.kg), kg_co2e_uretim_dahil: n(r.full), veri_kaynagi: SOURCE[x.source], aciklama: text(x.note), baglanti_id: text(x.conn) } }),
-    sevkiyat_ayaklari: s.shipments.flatMap(x => { const r = sent.get(x.id)!; return r.legs.map((l, i) => ({ id: `${x.id}|${l.leg.id}`, sira: i + 1, sevkiyat_id: x.id, guzergah_id: route(l.leg.routeId), arac_tipi_id: vehicle(l.leg.vehicleId), nakliyeci_id: carrier(l.leg.carrierId), kendi_aracimiz: yes(l.leg.own), gercek_mesafe_km: m(l.leg.km), yakit_id: factor(l.leg.fuelId), yakit_miktari: m(l.leg.fuel), nakliyeci_kg_co2e: m(l.leg.carrierKg), nakliyeci_uretim_dahil: yes(l.leg.carrierFull),
-      ton_km: n(l.tkm), kapsam: l.leg.own ? l.leg.fuelId === 'el-dist' ? 2 : 1 : 3, kapsam3_kategori: l.leg.own ? null : r.category, dayanak: l.error ? null : LEVELS[l.level], toplama_girer: !l.leg.own, kg_co2e: n(l.kg), kg_co2e_uretim_dahil: n(l.full) })) }),
+    sevkiyat_ayaklari: s.shipments.flatMap(x => { const r = sent.get(x.id)!; return r.legs.map((l, i) => ({ id: `${x.id}|${l.leg.id}`, sira: i + 1, sevkiyat_id: x.id, guzergah_id: route(l.leg.routeId), arac_tipi_id: vehicle(l.leg.vehicleId), nakliyeci_id: carrier(l.leg.carrierId), plaka: text(l.leg.plate), sefer_no: text(l.leg.trip), sahiplik: l.owner.own ? OWNERS[l.owner.own] : null, kendi_aracimiz: l.leg.own ?? null, gercek_mesafe_km: m(l.leg.km), yakit_id: factor(l.leg.fuelId), yakit_miktari: m(l.leg.fuel), nakliyeci_kg_co2e: m(l.leg.carrierKg), nakliyeci_uretim_dahil: yes(l.leg.carrierFull),
+      ton_km: n(l.tkm), kapsam: l.scope, kapsam3_kategori: l.scope === 3 ? r.category : null, dayanak: l.error ? null : LEVELS[l.level], toplama_girer: !l.ours, kg_co2e: n(l.kg), kg_co2e_uretim_dahil: n(l.full) })) }),
     cbam_ayarlari: [{ id: 'cbam', isletmeci: text(s.cbam.operator), sicil_no: text(s.cbam.regNo), tesis_id: site(s.cbam.installationSiteId), sicil_tesis_kimligi: text(s.cbam.registryId), dogrulayici: text(s.cbam.verifier), sertifika_fiyati: m(s.cbam.certPrice), sebeke_faktoru: m(s.cbam.gridFactor) }],
     cbam_mallari: s.cbam.goods.map((g, i) => ({ id: g.id, sira: i + 1, urun_id: product(g.productId), cn_kodu: text(g.cn), sektor: SECTOR[g.sector], uretim_rotasi: text(g.route), ihracat_t: m(g.exportedT), varsayilan_deger: m(g.defaultValue), kiyas_degeri: m(g.benchmark), odenen_karbon_fiyati: m(g.carbonPricePaid), ad_en: text(g.nameEn), uretim_rotasi_en: text(g.routeEn) })),
     cbam_onculleri: s.cbam.goods.flatMap(g => g.precursors.map((x, i) => ({ id: `${g.id}|${x.id}`, sira: i + 1, mal_id: g.id, ad: text(x.name), ad_en: text(x.nameEn), cn_kodu: text(x.cn), ulke: text(x.country), oran: m(x.ratio), dogrudan_see: m(x.seeDirect), dolayli_see: m(x.seeIndirect), dayanak: PRE[x.basis], ureten_tesis: text(x.installation) }))),
@@ -224,7 +231,7 @@ export function fromTables(t: Partial<Tables>, cur: AppState | null, curTables: 
   const vehicles = flat('arac_tipleri', e.vehicles, r => slim({ id: r.id as string, code: str(r.kod), name: str(r.ad), mode: back(MODES, r.tasima_yolu, 'kara'), burn: num(r.yakma_kg_co2e_tkm), upstream: maybe(r.uretim_kg_co2e_tkm), source: str(r.kaynak) }), 'kod', rows('arac_tipleri').filter(r => !(r.kutuphane === true && libraryVehicle(r.id as string))))
   const shipments = flat<Shipment>('sevkiyatlar', e.shipments, r => DAY.test(str(r.tarih)) ? slim({ id: r.id as string, no: str(r.sevkiyat_no), date: str(r.tarih).slice(0, 10), direction: back(DIRECTIONS, r.yon, 'gelen'), siteId: str(r.tesis_id), partnerId: opt(r.tedarikci_id), party: opt(r.karsi_taraf), materialId: opt(r.malzeme_id), productId: opt(r.urun_id), tons: num(r.agirlik_t), payer: r.navlunu_odeyen === 'Müşteri' ? 'musteri' as const : undefined, source: back(SOURCE, r.veri_kaynagi, 'elle'), note: opt(r.aciklama), conn: opt(r.baglanti_id), legs: [] }) : null, 'tarih')
   const legRows = group('sevkiyat_ayaklari', 'sevkiyat_id'), oldShipment = new Map(e.shipments.map(x => [x.id, x]))
-  const fullShipment = (x: Shipment): Shipment => x === oldShipment.get(x.id) && legRows.same(x.id) ? x : { ...x, legs: legRows.of(x.id).map((r): Leg => slim({ id: short(x.id, r.id), routeId: str(r.guzergah_id), vehicleId: str(r.arac_tipi_id), km: maybe(r.gercek_mesafe_km) ?? undefined, carrierId: opt(r.nakliyeci_id), own: r.kendi_aracimiz === true || undefined, fuelId: opt(r.yakit_id), fuel: maybe(r.yakit_miktari) ?? undefined, carrierKg: maybe(r.nakliyeci_kg_co2e) ?? undefined, carrierFull: r.nakliyeci_uretim_dahil === true || undefined })) }
+  const fullShipment = (x: Shipment): Shipment => x === oldShipment.get(x.id) && legRows.same(x.id) ? x : { ...x, legs: legRows.of(x.id).map((r): Leg => slim({ id: short(x.id, r.id), routeId: str(r.guzergah_id), vehicleId: str(r.arac_tipi_id), km: maybe(r.gercek_mesafe_km) ?? undefined, carrierId: opt(r.nakliyeci_id), plate: opt(r.plaka), trip: opt(r.sefer_no), own: r.kendi_aracimiz === true || (r.kendi_aracimiz === false && !!r.plaka ? false : undefined), fuelId: opt(r.yakit_id), fuel: maybe(r.yakit_miktari) ?? undefined, carrierKg: maybe(r.nakliyeci_kg_co2e) ?? undefined, carrierFull: r.nakliyeci_uretim_dahil === true || undefined })) }
   const goods = kept(e.cbam.goods, g => g.id, (() => {
     const pre = group('cbam_onculleri', 'mal_id'), was = mine('cbam_mallari'), old = new Map(e.cbam.goods.map(g => [g.id, g])), out = new Map<string, CbamGood>()
     for (const r of [...rows('cbam_mallari')].sort((a, b) => num(a.sira, 1e9) - num(b.sira, 1e9))) {
@@ -253,6 +260,8 @@ export function fromTables(t: Partial<Tables>, cur: AppState | null, curTables: 
     activities: flat('faaliyetler', e.activities, r => PERIOD.test(str(r.donem)) ? slim({ id: r.id as string, siteId: str(r.tesis_id), period: str(r.donem), factorId: str(r.faktor_id), materialId: opt(r.malzeme_id), partnerId: opt(r.tedarikci_id), quantity: num(r.miktar), source: back(SOURCE, r.veri_kaynagi, 'elle'), ref: opt(r.belge_no), note: opt(r.aciklama), marketFactor: maybe(r.pazar_faktoru) ?? undefined,
       batchId: opt(r.aktarim_id), conn: opt(r.baglanti_id), partial: r.gecici === true || undefined }) : null, 'donem'),
     readings: flat('sayac_okumalari', e.readings, r => { const tag = opt(r.etiket) ?? opt(rows('sayaclar').find(x => x.id === r.sayac_id)?.etiket); return tag && PERIOD.test(str(r.donem)) ? slim({ id: r.id as string, tag, period: str(r.donem), value: num(r.deger), source: back(SOURCE, r.veri_kaynagi, 'elle'), batchId: opt(r.aktarim_id), conn: opt(r.baglanti_id), partial: r.gecici === true || undefined }) : null }, 'donem'),
+    trucks: flat<Truck>('araclar', e.trucks, r => r.plaka ? slim({ id: r.id as string, plate: showPlate(r.plaka), name: showPlate(r.plaka), ...termIn(r), vehicleId: opt(r.arac_tipi_id), siteId: opt(r.tesis_id), carrierId: opt(r.nakliyeci_id), past: Array.isArray(r.onceki_donemler) && r.onceki_donemler.length ? (r.onceki_donemler as Line[]).map(termIn) : undefined }) : null, 'plaka'),
+    fuelLogs: flat<FuelLog>('arac_yakitlari', e.fuelLogs, r => { const plate = showPlate(r.plaka), period = str(r.donem), fuelId = opt(r.yakit_id) ?? 'diesel-car'; return plate && PERIOD.test(period) ? slim({ id: r.id as string, code: fuelCode(plate, period, fuelId), name: `${plate}, ${period}`, plate, period, fuelId, quantity: num(r.miktar), km: maybe(r.km), source: back(SOURCE, r.veri_kaynagi, 'elle') }) : null }, 'donem'),
     vehicles, shipments: each(shipments, fullShipment, e.shipments),
     carriers: flat('nakliyeciler', e.carriers, r => slim({ id: r.id as string, code: str(r.kod), name: str(r.ad), country: str(r.ulke), contact: opt(r.iletisim) })),
     routes: flat('guzergahlar', e.routes, r => ({ id: r.id as string, code: str(r.kod), name: `${str(r.nereden)} → ${str(r.nereye)}`, origin: str(r.nereden), destination: str(r.nereye), mode: back(MODES, r.tasima_yolu, 'kara'), km: num(r.mesafe_km), ...point('originAt', r.nereden_boylam, r.nereden_enlem), ...point('destinationAt', r.nereye_boylam, r.nereye_enlem) })),

@@ -1,4 +1,5 @@
-import { shipmentEntries } from './tasima'
+import { fuelEntries } from './arac'
+import { factorOf, shipmentEntries } from './tasima'
 import type { Activity, AppState, Factor, GasKey, GwpSet, Scope } from './types'
 
 /**
@@ -63,6 +64,8 @@ export interface Row {
   gases: Partial<Record<GasKey, number>>
   /** Satır bir sevkiyattan geliyorsa onun kimliği; kayıt listesinde değil Sevkiyatlar ekranında değiştirilir */
   shipmentId?: string
+  /** Satır araç yakıtı listesinden geliyorsa kaydın kimliği */
+  fuelLogId?: string
 }
 
 export interface Totals {
@@ -92,7 +95,7 @@ export function computeRows(state: AppState, factors: Map<string, Factor>, filte
   const out: Row[] = []
   const cache = new Map<string, UnitEmission>()
   const shares = new Map(state.sites.map(s => [s.id, siteShare(state, s.id)]))
-  const put = (a: Activity, f: Factor, shipmentId?: string) => {
+  const put = (a: Activity, f: Factor, from?: Pick<Row, 'shipmentId' | 'fuelLogId'>) => {
     let u = cache.get(f.id)
     if (!u) { u = unitEmission(f, state.company.gwp); cache.set(f.id, u) }
     const q = a.quantity * (shares.get(a.siteId) ?? 0)
@@ -102,7 +105,7 @@ export function computeRows(state: AppState, factors: Map<string, Factor>, filte
     out.push({
       activity: a, factor: f, scope: f.scope, kg, unitKg: u.co2e,
       marketKg: f.scope === 2 && a.marketFactor != null ? q * a.marketFactor : kg,
-      biogenicKg: q * u.biogenic, gj: f.energy ? q * u.gj : 0, gases, ...(shipmentId && { shipmentId }),
+      biogenicKg: q * u.biogenic, gj: f.energy ? q * u.gj : 0, gases, ...from,
     })
   }
   for (const a of state.activities) {
@@ -111,7 +114,8 @@ export function computeRows(state: AppState, factors: Map<string, Factor>, filte
     const f = factors.get(a.factorId)
     if (f) put(a, f)
   }
-  for (const x of shipmentEntries(state, factors, filter)) put(x.activity, x.factor, x.shipmentId)
+  for (const x of shipmentEntries(state, factors, filter)) put(x.activity, x.factor, { shipmentId: x.shipmentId })
+  for (const x of fuelEntries(state, factors, filter, f => factorOf.fuel(f, 4))) put(x.activity, x.factor, { fuelLogId: x.fuelLogId })
   return out
 }
 

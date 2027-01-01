@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
+import { fleetOf, OWNERS, plateKey, showPlate } from '../../engine/arac'
 import { S3_CATEGORIES } from '../../engine/calc'
 import { fold } from '../../engine/importer'
 import { categoryOf } from '../../engine/kapsam'
@@ -26,8 +27,8 @@ export function Shipments({ id }: { id?: string }) {
   const all = useMemo(() => { const calc = freightCalculator(s, factors); return s.shipments.filter(x => x.date.startsWith(String(year))).map(x => ({ x, r: calc(x) })).sort((a, b) => b.x.date.localeCompare(a.x.date) || b.x.no.localeCompare(a.x.no, 'tr')) }, [s, factors, year])
   const names = useMemo(() => new Map([...s.partners, ...s.carriers, ...s.materials, ...s.products, ...s.sites].map(x => [x.id, x.name])), [s.partners, s.carriers, s.materials, s.products, s.sites])
   const who = (x: Shipment) => names.get(x.partnerId ?? '') ?? x.party ?? '', what = (x: Shipment) => names.get(x.materialId ?? x.productId ?? '') ?? ''
-  const rows = useMemo(() => all.filter(({ x, r }) => (!dir || x.direction === dir) && (!site || x.siteId === site) && (!level || (level === 'eksik' ? !!r.error : level === 'kendi' ? r.legs.some(l => l.leg.own) : r.legs.some(l => l.level === level && !l.error)))
-    && (!q || fold([x.no, who(x), what(x), path(r), x.note, ...r.legs.map(l => `${l.vehicle?.name} ${names.get(l.leg.carrierId ?? '') ?? ''}`)].join(' ')).includes(fold(q)))), [all, dir, site, level, q, names])
+  const rows = useMemo(() => all.filter(({ x, r }) => (!dir || x.direction === dir) && (!site || x.siteId === site) && (!level || (level === 'eksik' ? !!r.error : level === 'kendi' ? r.legs.some(l => l.ours) : r.legs.some(l => l.level === level && !l.error)))
+    && (!q || fold([x.no, who(x), what(x), path(r), x.note, ...r.legs.map(l => `${l.vehicle?.name} ${names.get(l.leg.carrierId ?? '') ?? ''} ${l.leg.plate ?? ''} ${l.leg.trip ?? ''}`)].join(' ')).includes(fold(q)))), [all, dir, site, level, q, names])
   const warnings = useMemo(() => freightWarnings(s, factors, year, f => categoryOf(f) === '1.hareketli'), [s, factors, year])
   const sum = (pick: (r: ShipmentResult) => number) => rows.reduce((a, o) => a + pick(o.r), 0), bad = rows.filter(o => o.r.error).length, partial = rows.some(o => o.r.full == null), filtered = !!(q || dir || site || level)
   const last = Math.max(0, Math.ceil(rows.length / PAGE) - 1), p = Math.min(page, last)
@@ -45,7 +46,7 @@ export function Shipments({ id }: { id?: string }) {
     {!all.length ? <Panel><Empty title={s.sites.length ? `${year} için sevkiyat yok` : 'Önce bir tesis ekleyin'} action={s.sites.length ? <div className="actions"><Button onClick={sample}>Örnek dosyayı indir</Button><Button kind="primary" onClick={() => setEdit(fresh(s))}>İlk sevkiyatı ekle</Button></div> : <Button kind="primary" onClick={() => go('anaveri', 'tesis')}>Tesis ekle</Button>}>
       {s.sites.length ? "Gelen hammadde, müşteriye giden ürün ve tesisler arası taşımalar burada durur. SAP'den çekin, Excel'den alın ya da tek tek ekleyin; kapsamını ve emisyonunu program bulur." : 'Sevkiyatlar bir tesise bağlanır.'}</Empty></Panel> : <>
       <div className="stats">
-        <Stat label="Toplama giren" value={t(sum(r => r.kg))} note={iso ? `yakıt üretimiyle ${partial ? 'hesaplanamadı' : t(rows.reduce((a, o) => a + o.r.legs.reduce((b, l) => b + (l.leg.own ? 0 : l.full ?? 0), 0), 0))}` : 'Kapsam 3'} />
+        <Stat label="Toplama giren" value={t(sum(r => r.kg))} note={iso ? `yakıt üretimiyle ${partial ? 'hesaplanamadı' : t(rows.reduce((a, o) => a + o.r.legs.reduce((b, l) => b + (l.ours ? 0 : l.full ?? 0), 0), 0))}` : 'Kapsam 3'} />
         <Stat label="4. Yukarı akış taşıma" value={t(sum(r => r.category === 4 ? r.kg : 0))} note="gelen, tesisler arası, navlunu sizde" />
         <Stat label="9. Aşağı akış taşıma" value={t(sum(r => r.category === 9 ? r.kg : 0))} note="navlunu müşteride" />
         <Stat label="Kendi aracınız" value={t(sum(r => r.ownKg))} note="Kapsam 1'de sayılır, buraya eklenmez" />
@@ -60,9 +61,9 @@ export function Shipments({ id }: { id?: string }) {
       </div>
       <Panel>{!rows.length ? <Empty title="Sevkiyat bulunamadı">Filtreleri değiştirin.</Empty> : <>
         <table className="hover"><thead><tr><th>Tarih</th><th>Sevkiyat</th><th>Yol</th><th className="r nowrap">Ağırlık, t</th><th className="r">t.km</th><th>Kapsam</th><th>Dayanak</th><th className="r">t CO₂e</th>{iso && <th className="r" title="Yakıtın üretimi de eklenmiş değer. GRI toplamına girmez.">Yakıt üretimiyle t CO₂e</th>}</tr></thead>
-          <tbody>{rows.slice(p * PAGE, (p + 1) * PAGE).map(({ x, r }) => { const own = r.legs.filter(l => l.leg.own).length; return <tr key={x.id}>
+          <tbody>{rows.slice(p * PAGE, (p + 1) * PAGE).map(({ x, r }) => { const own = r.legs.filter(l => l.ours).length; return <tr key={x.id}>
             <td className="nowrap">{dayLabel(x.date)}</td><td><button type="button" className="linkish" onClick={() => setEdit(draftOf(s, x))}>{x.no || 'Numarasız'}</button><small>{[DIRECTIONS[x.direction], who(x), what(x)].filter(Boolean).join(', ')}</small></td>
-            <td>{path(r) || '—'}<small>{[...new Set(r.legs.map(l => l.vehicle?.name ?? 'Araç tipi yok'))].join(' + ')}</small></td><td className="r">{exact(x.tons)}</td><td className="r">{exact(r.tkm)}</td>
+            <td>{path(r) || '—'}<small>{[...new Set(r.legs.map(l => l.vehicle?.name ?? 'Araç tipi yok'))].join(' + ')}{r.legs.some(l => l.leg.plate) && `, ${[...new Set(r.legs.map(l => l.leg.plate).filter(Boolean))].join(', ')}`}</small></td><td className="r">{exact(x.tons)}</td><td className="r">{exact(r.tkm)}</td>
             <td>{own === r.legs.length && own ? <><ScopeTag scope={1} /><small>Kendi aracınız</small></> : <><ScopeTag scope={3} /><small>{r.category}. kategori{own ? ', bir kısmı kendi aracınız' : ''}</small></>}</td>
             <td>{r.error ? <span className="state hata">{r.error}</span> : [...new Set(r.legs.map(l => LEVELS[l.level]))].join(', ')}</td>
             <td className="r">{own ? <>{t(r.kg)}<small className="nowrap" title="Kendi aracınızın emisyonu, yakıt kaydında sayılır">Kapsam 1: {t(r.ownKg)}</small></> : t(r.kg)}</td>{iso && <td className="r">{t(r.full)}</td>}</tr> })}</tbody></table>
@@ -88,7 +89,12 @@ function ShipmentForm({ value, onClose, iso }: { value: Draft; onClose: () => vo
   /** Yer ya da araç değişince mesafe güzergâh kaydından gelir. Eski mesafe başka bir yola aitse silinir. */
   const withKm = (l: DraftLeg, was: DraftLeg): DraftLeg => { const known = index.km(l.origin, l.destination, mode(l.vehicleId)); return known ? { ...l, km: known } : was.km && was.km === index.km(was.origin, was.destination, mode(was.vehicleId)) ? { ...l, km: null } : l }
   const leg = (i: number, p: Partial<DraftLeg>) => setD(o => ({ ...o, legs: o.legs.map((l, k) => { if (k !== i) return l; const x = { ...l, ...p }; return 'origin' in p || 'destination' in p || 'vehicleId' in p ? withKm(x, l) : x }) }))
-  const err = draftProblem(d, s), result = useMemo(() => { const next = settle({ ...s, shipments: [] }, [d], uid); return freightCalculator(next, factors)(next.shipments[0]) }, [s, d, factors]), own = result.legs.every(l => l.leg.own)
+  const err = draftProblem(d, s), result = useMemo(() => {
+    // Aylık yakıtın payı, aynı aracın öteki seferleriyle birlikte bulunur
+    const plates = new Set(d.legs.map(l => plateKey(l.plate)).filter(Boolean)), next = settle({ ...s, shipments: !plates.size ? [] : s.shipments.filter(x => x.id !== d.id && x.legs.some(l => plates.has(plateKey(l.plate)))) }, [d], uid); return freightCalculator(next, factors)(next.shipments.at(-1)!) }, [s, d, factors]), own = result.legs.every(l => l.ours)
+  /** Listede olan plakanın sahipliği ve araç tipi listeden gelir */
+  const plateOf = (i: number, plate: string) => { const t = fleetOf(s).get(plateKey(plate)); leg(i, { plate: plate || undefined, ...(t && { own: undefined, ...(t.vehicleId && { vehicleId: t.vehicleId }) }) }) }
+  const own1 = (i: number, v: string) => leg(i, v === 'nakliyeci' ? { own: d.legs[i].plate ? false : undefined } : { own: true, carrierId: undefined, carrierKg: undefined, carrierFull: undefined })
   const from = d.conn ? s.connections.find(c => c.id === d.conn) : undefined
   const save = () => { update(x => settle(x, [{ ...d, no: d.no.trim(), party: d.partnerId ? undefined : d.party?.trim() }], uid)); onClose() }
   const item = d.materialId ? `m:${d.materialId}` : d.productId ? `u:${d.productId}` : ''
@@ -106,7 +112,7 @@ function ShipmentForm({ value, onClose, iso }: { value: Draft; onClose: () => vo
         {d.direction === 'giden' && <><Text label="Müşteri" value={d.party ?? ''} onChange={party => set({ party })} /><Select label="Navlunu kim ödüyor?" value={d.payer ?? ''} onChange={v => set({ payer: v === 'musteri' ? v : undefined })} options={[{ value: '', label: 'Biz' }, { value: 'musteri', label: 'Müşteri (EXW, FCA, FOB)' }]} /></>}
         <Select label="Malzeme ya da ürün" span={2} value={item} onChange={v => set({ materialId: v.startsWith('m:') ? v.slice(2) : undefined, productId: v.startsWith('u:') ? v.slice(2) : undefined })} empty="Belirtilmedi" options={[...s.products.map(x => ({ value: `u:${x.id}`, label: `${x.sku} ${x.name}`, group: 'Ürünler' })), ...s.materials.map(x => ({ value: `m:${x.id}`, label: `${x.code} ${x.name}`, group: 'Malzemeler' }))]} />
       </div>
-      <datalist id={places}>{known.map(x => <option key={x} value={x} />)}</datalist>
+      <datalist id={`${places}-t`}>{s.trucks.map(x => <option key={x.id} value={x.name}>{OWNERS[x.own]}</option>)}</datalist><datalist id={places}>{known.map(x => <option key={x} value={x} />)}</datalist>
       {d.legs.map((l, i) => { const r = result.legs[i], fuel = FUELS.find(f => f.id === (l.fuelId ?? FUELS[0].id))!, saved = index.km(l.origin, l.destination, mode(l.vehicleId)), many = d.legs.length > 1; return <fieldset key={i} className="leg"><legend>{many ? `${i + 1}. ayak` : 'Yol'}</legend>
         {many && <Button kind="ghost" aria-label={`${i + 1}. ayağı sil`} icon={<Trash2 size={15} />} onClick={() => set({ legs: d.legs.filter((_, k) => k !== i) })} />}
         <div className="form four">
@@ -114,19 +120,23 @@ function ShipmentForm({ value, onClose, iso }: { value: Draft; onClose: () => vo
           <Select label="Araç tipi" value={l.vehicleId} onChange={vehicleId => leg(i, { vehicleId })} options={options} empty="Seçin" />
           <Num label="Mesafe" unit="km" nullable value={l.km} onChange={km => leg(i, { km })} hint={!l.origin || !l.destination ? undefined : saved ? l.km === saved ? 'Güzergâh kaydından geldi' : `Güzergâh kaydında ${exact(saved)} km` : 'Bir kez girin, sonra kendiliğinden gelir'} />
         </div>
-        <div className="legfoot"><span className="check"><input id={`${places}-o${i}`} type="checkbox" checked={!!l.own} onChange={e => leg(i, { own: e.target.checked || undefined, ...(e.target.checked && { carrierId: undefined, carrierKg: undefined, carrierFull: undefined }) })} /><label htmlFor={`${places}-o${i}`}>Kendi aracımızla</label></span>
-          <span>{r.error ? '' : r.level === 'ortalama' ? `${exact(r.tkm)} t.km × ${rate(r.vehicle!.burn)} kg = ` : `${LEVELS[r.level]}: `}{!r.error && <b>{t(r.kg)} t CO₂e</b>}</span></div>
+        <div className="form four platerow"><div className="field"><label htmlFor={`${places}-p${i}`}>Plaka</label><input id={`${places}-p${i}`} list={`${places}-t`} value={l.plate ?? ''} placeholder="34 ABC 123" onChange={e => plateOf(i, e.target.value)} onBlur={() => l.plate && leg(i, { plate: showPlate(l.plate) })} /></div>
+          <div className="field"><label htmlFor={`${places}-w${i}`}>Araç kimin?</label><select id={`${places}-w${i}`} disabled={r.owner.by === 'liste'} value={r.owner.own ?? ''} onChange={e => own1(i, e.target.value)}>{!r.owner.own && <option value="">Seçin</option>}{r.owner.own === 'kiralik' && <option value="kiralik">{OWNERS.kiralik}</option>}<option value="ozmal">Bizim aracımız</option><option value="nakliyeci">Nakliyecinin aracı</option></select>
+            <small>{r.owner.by === 'liste' ? 'Araç listesinden geldi' : l.plate && !r.owner.own ? 'Araç listesinde yok, sahipliğini seçin' : 'Kiralık araç da bizimdir'}</small></div>
+          <Text label="Sefer no" value={l.trip ?? ''} onChange={trip => leg(i, { trip: trip || undefined })} /></div>
+        <div className="legfoot"><span />
+          <span>{r.error ? '' : r.level === 'aylik' ? `Aylık yakıttan ${exact(r.burned!.quantity)} ${FUELS.find(f => f.id === r.burned!.fuelId)?.unit ?? ''}: ` : r.level === 'ortalama' ? `${exact(r.tkm)} t.km × ${rate(r.vehicle!.burn)} kg = ` : `${LEVELS[r.level]}: `}{!r.error && <b>{t(r.kg)} t CO₂e</b>}</span></div>
         <details open={!!(l.fuel || l.carrierKg || l.carrierId) || undefined}><summary>Nakliyeci ve daha kesin veri</summary><div className="form four">
-          {!l.own && <Select label="Nakliyeci" value={l.carrierId ?? ''} onChange={v => leg(i, { carrierId: v || undefined })} empty={s.carriers.length ? 'Belirtilmedi' : 'Ana veride nakliyeci yok'} options={s.carriers.map(x => ({ value: x.id, label: x.name }))} />}
+          {!r.ours && <Select label="Nakliyeci" value={l.carrierId ?? ''} onChange={v => leg(i, { carrierId: v || undefined })} empty={s.carriers.length ? 'Belirtilmedi' : 'Ana veride nakliyeci yok'} options={s.carriers.map(x => ({ value: x.id, label: x.name }))} />}
           <Select label="Yakıt türü" value={fuel.id} onChange={fuelId => leg(i, { fuelId })} options={FUELS.map(f => ({ value: f.id, label: f.label }))} />
           <Num label="Bu sevkiyatın harcadığı yakıt" nullable unit={fuel.unit} value={l.fuel} onChange={v => leg(i, { fuel: v || undefined, fuelId: v ? fuel.id : undefined })} hint="Girilirse hesap yakıttan yapılır" />
-          {!l.own && <Num label="Nakliyecinin verdiği değer" nullable unit="kg CO₂e" value={l.carrierKg} onChange={v => leg(i, { carrierKg: v || undefined, ...(!v && { carrierFull: undefined }) })} hint="Yakıt bilinmiyorsa kullanılır" />}
+          {!r.ours && <Num label="Nakliyecinin verdiği değer" nullable unit="kg CO₂e" value={l.carrierKg} onChange={v => leg(i, { carrierKg: v || undefined, ...(!v && { carrierFull: undefined }) })} hint="Yakıt bilinmiyorsa kullanılır" />}
           {!!l.carrierKg && <label className="check full"><input type="checkbox" checked={!!l.carrierFull} onChange={e => leg(i, { carrierFull: e.target.checked || undefined })} />Nakliyecinin değeri yakıtın üretimini de içeriyor (ISO 14083, WTW). GRI toplamına yalnızca yakma payı yazılır.</label>}
         </div></details></fieldset> })}
       <div><Button icon={<Plus size={15} />} onClick={() => setD(o => ({ ...o, legs: o.direction === 'gelen' && o.legs.length ? [...o.legs.slice(0, -1), { ...o.legs.at(-1)!, destination: '', km: null }, blankLeg('', o.legs.at(-1)!.destination)] : [...o.legs, blankLeg(o.legs.at(-1)?.destination)] }))}>Ayak ekle</Button> <small className="muted">Kamyon, gemi, kamyon gibi araç değişen yollar için</small></div>
       <Text label="Not" value={d.note ?? ''} onChange={note => set({ note })} />
       {from && <p className="muted">{from.name} bağlantısından geldi. SAP'den gelen alanlar sonraki çekmede SAP'deki değere döner; bağlantıda eşlenmeyen alanlara yazdıklarınız kalır.</p>}
-      <p className="calc">{own ? <>Kendi aracınız: <b>{t(result.ownKg)} t CO₂e</b>, Kapsam 1<small>Yakıtı Faaliyet verilerindeki araç yakıtı kaydında sayılır. Burada bilgi olarak durur, toplama yeniden eklenmez.</small></>
+      <p className="calc">{own ? <>Kendi aracınız: <b>{t(result.ownKg)} t CO₂e</b>, Kapsam 1<small>Yakıtı Araç yakıtı listesinde ya da Faaliyet verilerinde sayılır. Burada bilgi olarak durur, toplama yeniden eklenmez.</small></>
         : <><b>{t(result.kg)} t CO₂e</b>, Kapsam 3, {result.category}. {S3_CATEGORIES[result.category]}{iso && <>. Yakıt üretimiyle {t(result.full)} t CO₂e</>}<small>{d.direction === 'giden' ? d.payer ? 'Navlunu müşteri ödediği için aşağı akış sayılır.' : 'Navlunu siz ödediğiniz için yukarı akış sayılır.' : `${REASON[d.direction]} yukarı akış sayılır.`}{!!result.ownKg && ` Kendi aracınızın ${t(result.ownKg)} t CO₂e'si Kapsam 1'de sayılır.`}</small></>}</p>
     </div></Modal>
 }

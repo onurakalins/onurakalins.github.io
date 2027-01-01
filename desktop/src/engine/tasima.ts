@@ -1,20 +1,18 @@
 import { VEHICLES } from '../data/araclar'
+import { fleetOf, fuelPlan, isOurs, ownerOf, type Owner } from './arac'
+import { FUELS, plateKey, showPlate } from './plaka'
 import { siteShare, unitEmission } from './calc'
 import { detectDecimal, fold, parseNumber, parsePeriod, type RawRow } from './importer'
 import { convert, normUnit } from './units'
 import type { Activity, AppState, Carrier, DataSource, Direction, Factor, Leg, Mode, Route, ShipField, Shipment, ShipMap, Vehicle } from './types'
 
 export type { ShipField, ShipMap } from './types'
+export { FUELS } from './plaka'
 
 export const MODES: Record<Mode, string> = { kara: 'Kara yolu', deniz: 'Deniz yolu', demir: 'Demir yolu', hava: 'Hava yolu' }
 export const DIRECTIONS: Record<Direction, string> = { gelen: 'Gelen', giden: 'Giden', tesisler: 'Tesisler arası' }
-export type Level = 'yakit' | 'nakliyeci' | 'ortalama'
-export const LEVELS: Record<Level, string> = { yakit: 'Harcanan yakıt', nakliyeci: 'Nakliyeci değeri', ortalama: 'Araç tipi ortalaması' }
-/** Sevkiyatta girilebilen yakıtlar. up: yakıtın üretimini veren faktör; bilinmiyorsa yok */
-export const FUELS: { id: string; label: string; unit: string; up?: string; guess: RegExp }[] = [
-  { id: 'diesel-car', label: 'Motorin', unit: 'L', up: 'wtt-diesel', guess: /motorin|mazot|dizel|diesel/ }, { id: 'petrol-car', label: 'Benzin', unit: 'L', up: 'wtt-petrol', guess: /benzin|petrol|gasoline/ },
-  { id: 'lpg-car', label: 'Otogaz (LPG)', unit: 'L', guess: /lpg|otogaz/ }, { id: 'el-dist', label: 'Elektrik', unit: 'kWh', guess: /elektrik|electric/ },
-]
+export type Level = 'yakit' | 'aylik' | 'nakliyeci' | 'ortalama'
+export const LEVELS: Record<Level, string> = { yakit: 'Harcanan yakıt', aylik: 'Aylık yakıttan pay', nakliyeci: 'Nakliyeci değeri', ortalama: 'Araç tipi ortalaması' }
 
 /* ---------- Araç tipleri ---------- */
 const LIBRARY = new Map(VEHICLES.map(v => [v.id, v]))
@@ -35,7 +33,7 @@ const made = new WeakMap<object, Partial<Record<Cat, Factor>>>()
 /** Aynı kaynaktan hep aynı nesne döner; kategori özetleri ona göre toplanır */
 const once = (key: object, cat: Cat, make: () => Factor) => { let m = made.get(key); if (!m) made.set(key, m = {}); return m[cat] ??= make() }
 const yearIn = (t: string) => +(t.match(/\b(?:19|20)\d\d\b/)?.[0] ?? 0), STATED = {}
-const factorOf = {
+export const factorOf = {
   vehicle: (v: Vehicle, cat: Cat) => once(v, cat, () => ({ id: `tasima-${cat}-${v.id}`, name: v.name, group: 'Taşıma', scope: 3, s3cat: cat, unit: 't.km', basis: { kind: 'direct', co2e: v.burn }, source: v.source, year: yearIn(v.source), verification: LIBRARY.get(v.id) === v ? 'veritabani' : 'kullanici' })),
   fuel: (f: Factor, cat: Cat) => once(f, cat, () => ({ id: `tasima-${cat}-${f.id}`, name: `Nakliyecinin yakıtı: ${FUELS.find(x => x.id === f.id)?.label ?? f.name}`, group: 'Taşıma', scope: 3, s3cat: cat, unit: f.unit, basis: f.basis, source: f.source, year: f.year, verification: f.verification })),
   stated: (cat: Cat) => once(STATED, cat, () => ({ id: `tasima-${cat}-beyan`, name: 'Nakliyecinin verdiği değer', group: 'Taşıma', scope: 3, s3cat: cat, unit: 'kg CO₂e', basis: { kind: 'direct', co2e: 1 }, source: 'Nakliyeci beyanı', year: 0, verification: 'tedarikci' })),
@@ -49,34 +47,43 @@ export interface LegResult {
   full: number | null
   /** Toplama giren satırın faktörü ve miktarı; kendi aracında yok */
   factor?: Factor; quantity: number
+  /** Aracı biz işletiyoruz: emisyonu Kapsam 1'de, yakıt kaydında sayılır */
+  ours: boolean; owner: Owner; scope: 1 | 2 | 3 | null
+  /** Seferde yakılan yakıt, ölçülmüş ya da aylık yakıttan pay. Motorinde litre, elektrikte kWh */
+  burned?: { fuelId: string; quantity: number }
   error?: string
 }
 export interface ShipmentResult { legs: LegResult[]; tkm: number; category: Cat; kg: number; ownKg: number; full: number | null; error?: string }
 
+export const NO_OWNER = 'Aracın sahipliği bilinmiyor'
 /** whole: ortaklık payı uygulanmaz. Ürün ayak izi taşımanın tamamını ister */
 export function freightCalculator(s: AppState, factors: Map<string, Factor>, whole = false) {
   const routes = new Map(s.routes.map(r => [r.id, r])), vehicles = new Map(vehiclesOf(s).map(v => [v.id, v])), shares = new Map(s.sites.map(x => [x.id, whole ? 1 : siteShare(s, x.id)]))
-  const co2 = (f: Factor) => unitEmission(f, s.company.gwp).co2e
+  const co2 = (f: Factor) => unitEmission(f, s.company.gwp).co2e, fleet = fleetOf(s), shared = fuelPlan(s, factors).legs
   const legOf = (x: Shipment, leg: Leg, share: number, cat: Cat): LegResult => {
-    const route = routes.get(leg.routeId), vehicle = vehicles.get(leg.vehicleId), km = leg.km ?? route?.km ?? 0, tkm = x.tons * km, base = { leg, route, vehicle, km, tkm }
-    const fuel = leg.fuel && leg.fuel > 0 ? FUELS.find(f => f.id === leg.fuelId) : undefined, f = fuel && factors.get(fuel.id)
-    if (fuel && f) {
-      const q = convert(leg.fuel!, fuel.unit, f.unit) ?? 0, up = fuel.up ? factors.get(fuel.up) : undefined, kg = q * co2(f)
-      return { ...base, level: 'yakit', kg: kg * share, full: up ? (kg + q * co2(up)) * share : fuel.id === 'el-dist' ? kg * share : null, quantity: q, factor: leg.own ? undefined : factorOf.fuel(f, cat) }
+    const route = routes.get(leg.routeId), vehicle = vehicles.get(leg.vehicleId), km = leg.km ?? route?.km ?? 0, tkm = x.tons * km, owner = ownerOf(fleet, leg, x.date), ours = !!owner.own && isOurs({ own: owner.own })
+    const fuel = leg.fuel && leg.fuel > 0 ? FUELS.find(f => f.id === leg.fuelId) : undefined, f = fuel && factors.get(fuel.id), part = shared.get(leg), electric = f ? f.scope === 2 : part?.factor.scope === 2
+    const base = { leg, route, vehicle, km, tkm, owner, ours, scope: !owner.own ? null : ours ? electric ? 2 as const : 1 as const : 3 as const }
+    if (!owner.own) return { ...base, level: 'ortalama', kg: 0, full: 0, quantity: 0, error: NO_OWNER }
+    const burn = (level: Level, f: Factor, q: number): LegResult => {
+      const known = FUELS.find(x => x.id === f.id), up = known?.up ? factors.get(known.up) : undefined, kg = q * co2(f)
+      return { ...base, level, kg: kg * share, full: up ? (kg + q * co2(up)) * share : f.id === 'el-dist' ? kg * share : null, quantity: q, burned: { fuelId: f.id, quantity: known ? convert(q, f.unit, known.unit) ?? q : q }, factor: ours ? undefined : factorOf.fuel(f, cat) }
     }
+    if (fuel && f) return burn('yakit', f, convert(leg.fuel!, fuel.unit, f.unit) ?? 0)
+    if (part) return burn('aylik', part.factor, part.quantity)
     if (leg.carrierKg && leg.carrierKg > 0) {
       // Nakliyecinin değeri yakıt üretimini içeriyorsa yakma payı araç tipinin iki değerinin oranından bulunur; içermiyorsa üretim aynı oranla eklenir
       const part = vehicle?.upstream != null && vehicle.burn > 0 ? vehicle.burn / (vehicle.burn + vehicle.upstream) : null, kg = leg.carrierFull ? leg.carrierKg * (part ?? 1) : leg.carrierKg
-      return { ...base, level: 'nakliyeci', kg: kg * share, full: leg.carrierFull ? leg.carrierKg * share : part == null ? null : kg / part * share, quantity: kg, factor: leg.own ? undefined : factorOf.stated(cat) }
+      return { ...base, level: 'nakliyeci', kg: kg * share, full: leg.carrierFull ? leg.carrierKg * share : part == null ? null : kg / part * share, quantity: kg, factor: ours ? undefined : factorOf.stated(cat) }
     }
     const error = !vehicle ? 'Araç tipi seçilmedi' : !(km > 0) ? 'Mesafe yok' : !(x.tons > 0) ? 'Ağırlık yok' : undefined
     if (error) return { ...base, level: 'ortalama', kg: 0, full: 0, quantity: 0, error }
     const kg = tkm * vehicle!.burn * share
-    return { ...base, level: 'ortalama', kg, full: vehicle!.upstream == null ? null : kg + tkm * vehicle!.upstream * share, quantity: tkm, factor: leg.own ? undefined : factorOf.vehicle(vehicle!, cat) }
+    return { ...base, level: 'ortalama', kg, full: vehicle!.upstream == null ? null : kg + tkm * vehicle!.upstream * share, quantity: tkm, factor: ours ? undefined : factorOf.vehicle(vehicle!, cat) }
   }
   return (x: Shipment): ShipmentResult => {
     const category = freightCategory(x), share = shares.get(x.siteId) ?? 0, legs = x.legs.map(l => legOf(x, l, share, category)), sum = (list: LegResult[]) => list.reduce((a, l) => a + l.kg, 0)
-    return { legs, category, tkm: legs.reduce((a, l) => a + l.tkm, 0), kg: sum(legs.filter(l => !l.leg.own)), ownKg: sum(legs.filter(l => l.leg.own)), full: legs.some(l => l.full == null) ? null : legs.reduce((a, l) => a + l.full!, 0), error: !shares.has(x.siteId) ? 'Tesis seçilmedi' : !legs.length ? 'Ayak yok' : legs.find(l => l.error)?.error }
+    return { legs, category, tkm: legs.reduce((a, l) => a + l.tkm, 0), kg: sum(legs.filter(l => !l.ours)), ownKg: sum(legs.filter(l => l.ours)), full: legs.some(l => l.full == null) ? null : legs.reduce((a, l) => a + l.full!, 0), error: !shares.has(x.siteId) ? 'Tesis seçilmedi' : !legs.length ? 'Ayak yok' : legs.find(l => l.error)?.error }
   }
 }
 
@@ -92,13 +99,16 @@ export function shipmentEntries(s: AppState, factors: Map<string, Factor>, filte
 }
 
 /** Aynı taşımanın iki kez sayılabileceği ya da eksik kalabileceği yerler */
-export function freightWarnings(s: AppState, factors: Map<string, Factor>, year: number, mobile: (f: Factor) => boolean): { text: string; page?: 'faaliyet' }[] {
-  const y = String(year), list = s.shipments.filter(x => x.date.startsWith(y)), out: { text: string; page?: 'faaliyet' }[] = []
+export function freightWarnings(s: AppState, factors: Map<string, Factor>, year: number, mobile: (f: Factor) => boolean): { text: string; page?: 'faaliyet' | 'filo' }[] {
+  const y = String(year), list = s.shipments.filter(x => x.date.startsWith(y)), out: { text: string; page?: 'faaliyet' | 'filo' }[] = []
   if (!list.length) return out
   const acts = s.activities.filter(a => a.period.startsWith(y)), n = (v: number) => v.toLocaleString('tr-TR')
   const hand = acts.filter(a => { const f = factors.get(a.factorId); return f?.scope === 3 && (f.s3cat === 4 || f.s3cat === 9) }).length
   if (hand) out.push({ text: `Faaliyet verilerinde ${year} için ${n(hand)} ayrı taşıma kaydı var. Bu sevkiyatları da içeriyorlarsa silin, yoksa aynı taşıma iki kez sayılır.`, page: 'faaliyet' })
-  if (list.some(x => x.legs.some(l => l.own && l.fuelId !== 'el-dist')) && !acts.some(a => { const f = factors.get(a.factorId); return f && mobile(f) })) out.push({ text: `Kendi aracınızla sevkiyat var ama ${year} için araç yakıtı kaydı yok. Kendi araçların emisyonu yakıt kaydından sayılır, yakıtı Faaliyet verilerine ekleyin.`, page: 'faaliyet' })
+  const fleet = fleetOf(s), logs = fuelPlan(s, factors).list.filter(r => r.log.period.startsWith(y)), cars = acts.filter(a => { const f = factors.get(a.factorId); return f && mobile(f) }), driven = logs.filter(r => r.scope === 1 && r.counted > 0), sites = new Set(driven.map(r => `${r.siteId}|${r.log.period}|${r.log.fuelId}`)), both = cars.filter(a => sites.has(`${a.siteId}|${a.period}|${a.factorId}`))
+  if (both.length) out.push({ text: `${n(both.length)} araç yakıtı kaydı hem Faaliyet verilerinde hem Araç yakıtı listesinde aynı ay ve tesiste duruyor. Aynı litreleri içeriyorlarsa Faaliyet verilerindekini silin, yoksa iki kez sayılır.`, page: 'faaliyet' })
+  if (s.company.consolidation !== 'operasyonel' && list.some(x => x.legs.some(l => ownerOf(fleet, l, x.date).own === 'kiralik'))) out.push({ text: 'Kiralık araçlar Kapsam 1\'de sayılıyor. Bu kural operasyonel kontrol yaklaşımı içindir; sizin yaklaşımınızda kiralık araçlar Kapsam 3, kategori 8 olabilir. Denetçinize danışın.' })
+  if (list.some(x => x.legs.some(l => { const o = ownerOf(fleet, l, x.date).own; return o && isOurs({ own: o }) && l.fuelId !== 'el-dist' })) && !cars.length && !logs.length) out.push({ text: `Kendi aracınızla sevkiyat var ama ${year} için araç yakıtı kaydı yok. Kendi araçların emisyonu yakıt kaydından sayılır, yakıtı Araç yakıtı listesine ekleyin.`, page: 'filo' })
   const covered = new Set(acts.filter(a => a.materialId && factors.get(a.factorId)?.supplier?.transport).map(a => a.materialId)), twice = list.filter(x => x.direction === 'gelen' && x.materialId && covered.has(x.materialId))
   if (twice.length) out.push({ text: `${n(twice.length)} gelen sevkiyatın malzemesinde tedarikçinin değeri nakliyeyi zaten içeriyor (${[...new Set(twice.map(x => s.materials.find(m => m.id === x.materialId)?.name))].slice(0, 3).join(', ')}). Bu sevkiyatlar iki kez sayılıyor olabilir.` })
   return out
@@ -115,7 +125,7 @@ export function routeIndex(routes: Route[]) {
   return { exact: (o: string, d: string, mode: Mode) => m.get(placeKey(o, d, mode)), km: (o: string, d: string, mode: Mode) => (m.get(placeKey(o, d, mode)) ?? m.get(placeKey(d, o, mode)))?.km ?? null }
 }
 export const draftOf = (s: AppState, x: Shipment): Draft => ({ ...x, legs: x.legs.map(({ routeId, km, ...l }) => { const r = s.routes.find(r => r.id === routeId); return { ...l, origin: r?.origin ?? '', destination: r?.destination ?? '', km: km ?? r?.km ?? null } }) })
-const slim = <T extends object>(o: T): T => { const r = { ...o }; for (const k of Object.keys(r) as (keyof T)[]) if (r[k] === undefined || r[k] === '') delete r[k]; return r }
+export const slim = <T extends object>(o: T): T => { const r = { ...o }; for (const k of Object.keys(r) as (keyof T)[]) if (r[k] === undefined || r[k] === '') delete r[k]; return r }
 /** Sevkiyatları yazar. Mesafesi ilk kez girilen güzergâh ana veriye eklenir, sonrakilerde kendiliğinden gelir. */
 export function settle(s: AppState, drafts: Draft[], uid: () => string): AppState {
   const modes = new Map(vehiclesOf(s).map(v => [v.id, v.mode])), routes = [...s.routes], known = new Map<string, Route>(), codes = new Set(routes.map(r => fold(r.code)))
@@ -165,7 +175,9 @@ export const SHIP_FIELDS: { key: ShipField; label: string; required?: boolean; h
   { key: 'party', label: 'Tedarikçi / müşteri', guess: ['kunnr', 'shiptoparty', 'lifnr', 'supplier', 'musteri', 'tedarikci', 'karsi taraf', 'firma', 'partner', 'customer'] },
   { key: 'item', label: 'Malzeme / ürün', guess: ['matnr', 'malzeme', 'urun', 'material', 'product'] },
   { key: 'carrier', label: 'Nakliyeci', guess: ['tdlnr', 'nakliyeci', 'tasiyici', 'lojistik firmasi', 'carrier'] },
-  { key: 'own', label: 'Kendi aracımız', hint: 'Evet ya da hayır', guess: ['kendi aracimiz', 'ozmal'] },
+  { key: 'plate', label: 'Plaka', hint: 'Sahiplik araç listesinden gelir', guess: ['plaka', 'arac plakasi', 'cekici plakasi', 'plaka no', 'traid', 'licenseplate', 'license plate', 'truckplate'] },
+  { key: 'trip', label: 'Sefer no', hint: 'SAP nakliye numarası', guess: ['sefer no', 'seferno', 'sefer', 'trip'] },
+  { key: 'own', label: 'Kendi aracımız', hint: 'Evet, hayır, öz mal, kiralık ya da nakliyeci', guess: ['kendi aracimiz', 'ozmal', 'sahiplik', 'arac sahipligi'] },
   { key: 'payer', label: 'Navlunu ödeyen', hint: 'Biz, müşteri ya da teslim şekli (EXW, CIF)', guess: ['inco1', 'incoterm', 'incoterms', 'teslim sekli', 'navlun', 'navlunu odeyen', 'incotermsclassification'] },
   { key: 'fuelType', label: 'Yakıt türü', guess: ['yakit turu', 'yakit cinsi', 'fuel type'] },
   { key: 'fuel', label: 'Harcanan yakıt', hint: 'Litre, elektrikte kWh', guess: ['harcanan yakit', 'yakit miktari', 'yakit', 'fuel'] },
@@ -182,6 +194,8 @@ export function guessShipColumns(columns: string[]): ShipMap['cols'] {
   // Aynı alana birden çok sütun uyarsa tahmin listesinde önce yazan alınır: kalem ağırlığı başlığın ağırlığından önce gelir
   for (const t of [(f: typeof SHIP_FIELDS[number]) => [(c: string) => plain(f.label) === c], (f: typeof SHIP_FIELDS[number]) => f.guess.map(g => (c: string) => c === g), (f: typeof SHIP_FIELDS[number]) => f.guess.filter(g => g.length > 4).map(g => (c: string) => c.includes(g))])
     for (const f of SHIP_FIELDS) if (!out[f.key]) for (const hit of t(f)) { const h = cols.find(([c, x]) => !used.has(c) && hit(x)); if (h) { out[f.key] = h[0]; used.add(h[0]); break } }
+  // Nakliye ve teslimat numarası birlikte geliyorsa sevkiyat teslimattır, nakliye seferdir
+  const lot = out.no && !out.trip && /^tknum$|nakliye no|order$/.test(plain(tail(out.no))) && cols.find(([c, x]) => !used.has(c) && /^vbeln$|^teslimat( no)?$|^delivery(document)?$/.test(x)); if (lot) { out.trip = out.no; out.no = lot[0] }
   return out
 }
 const WORDS: [RegExp, string][] = [
@@ -206,7 +220,7 @@ export function parseDay(v: unknown): string | null {
 }
 const direction = (t: string): Direction | null => /tesis|transfer|ic sevk|inter/.test(t) ? 'tesisler' : /gelen|giris|satin ?al|inbound|tedarik/.test(t) ? 'gelen' : /giden|cikis|satis|musteri|outbound/.test(t) ? 'giden' : null
 const payer = (t: string): 'biz' | 'musteri' | null => /^(exw|fca|fas|fob)\b|musteri|alici|collect/.test(t) ? 'musteri' : /^(cfr|cif|cpt|cip|dap|dpu|dat|ddp)\b|\bbiz|satici|gonderen|prepaid/.test(t) ? 'biz' : null
-const yes = (t: string): boolean | null => !t || /^(hayir|h|no|n|0|false|-)$/.test(t) ? false : /^(evet|e|yes|y|x|1|true|kendi|ozmal)\b/.test(t) ? true : null
+const yes = (t: string): boolean | null => !t || /^(hayir|h|no|n|0|false|-)$|^(nakliyeci|tasiyici|taseron)/.test(t) ? false : /^(evet|e|yes|y|x|1|true|kendi|oz ?mal|kiralik)\b/.test(t) ? true : null
 
 export type ShipStatus = 'yeni' | 'guncel' | 'ayni' | 'cakisma' | 'silinecek' | 'hata'
 export interface ShipItem { no: string; rows: number[]; status: ShipStatus; message?: string; draft?: Draft; /** Ağırlık ya da mesafe yarıdan fazla değişti */ jump?: boolean }
@@ -239,7 +253,7 @@ export interface ShipOptions {
 export const CHILD = '__kalem'
 const NEW = '+'
 const byMode: Record<Mode, string> = { kara: 'KARA', deniz: 'GEMI-KNT', demir: 'TREN', hava: 'UCAK' }
-const canon = (x: Shipment | Draft, s: AppState): string => { const d = 'legs' in x && x.legs[0] && 'routeId' in x.legs[0] ? draftOf(s, x as Shipment) : x as Draft; return JSON.stringify([d.no, d.date, d.direction, d.siteId, d.partnerId ?? '', d.party ?? '', d.materialId ?? '', d.productId ?? '', d.tons, d.payer ?? '', d.note ?? '', d.legs.map(l => [fold(l.origin), fold(l.destination), l.vehicleId, l.km, l.carrierId ?? '', !!l.own, l.fuelId ?? '', l.fuel ?? 0, l.carrierKg ?? 0, !!l.carrierFull])]) }
+const canon = (x: Shipment | Draft, s: AppState): string => { const d = 'legs' in x && x.legs[0] && 'routeId' in x.legs[0] ? draftOf(s, x as Shipment) : x as Draft; return JSON.stringify([d.no, d.date, d.direction, d.siteId, d.partnerId ?? '', d.party ?? '', d.materialId ?? '', d.productId ?? '', d.tons, d.payer ?? '', d.note ?? '', d.legs.map(l => [fold(l.origin), fold(l.destination), l.vehicleId, l.km, l.carrierId ?? '', l.plate ? l.own ?? '' : !!l.own, plateKey(l.plate), l.trip ?? '', l.fuelId ?? '', l.fuel ?? 0, l.carrierKg ?? 0, !!l.carrierFull])]) }
 
 /**
  * Numarası aynı olan satırlar tek sevkiyattır: güzergâhı farklı satırlar ayakları, aynı olanlar kalemleri verir. Var olan numara güncellenir.
@@ -252,6 +266,7 @@ export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: Ship
   const finder = <T extends { id: string; name: string }>(list: T[], code: (x: T) => string) => { const a = new Map(list.map(x => [bare(code(x)), x.id])), b = new Map(list.map(x => [fold(x.name), x.id])); return (t: string) => t ? a.get(bare(t)) ?? b.get(fold(t)) : undefined }
   const site = finder(s.sites, x => x.code), partner = finder(s.partners, x => x.code), carrier = finder<Carrier>(s.carriers, x => x.code), material = finder(s.materials, x => x.code), product = finder(s.products, x => x.sku)
   const ours = (t: string) => { const x = fold(t); return !x ? undefined : site(t) ?? (x.length > 3 ? s.sites.find(y => fold(y.name).split(/[\s,]+/).includes(x))?.id : undefined) }
+  const fleet = fleetOf(s)
   // Aynı araç adı binlerce satırda geçer, bir kez aranır
   const cars = new Map<string, string | undefined>(), vehicle = (t: string) => { if (!cars.has(t)) cars.set(t, guessVehicle(t, vehicles)); return cars.get(t) }
   const siteName = (id?: string) => s.sites.find(x => x.id === id)?.name ?? ''
@@ -268,7 +283,7 @@ export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: Ship
   let repeated = 0, flat = 0
   rows.forEach((row, i) => { const no = cell(row, 'no'); if (!no) { if (Object.values(cols).some(c => c && String(row[c] ?? '').trim())) items.push({ no: '', rows: [i + 1], status: 'hata', message: 'Sevkiyat no boş' }); return } const k = fold(no); let g = groups.get(k); if (!g) groups.set(k, g = { no, list: [] }); g.list.push({ at: i + 1, row }) })
   const read = (no: string, list: { at: number; row: RawRow }[]): Draft => {
-    const seen = new Set<string>(), old = have.get(fold(no)), prev = old && draftOf(s, old), first = list[0].row, legs = new Map<string, { leg: DraftLeg; tons: number }>(), things = new Set<string>(), weights: number[] = []
+    const seen = new Set<string>(), old = have.get(fold(no)), prev = old && draftOf(s, old), first = list[0].row, legs = new Map<string, { leg: DraftLeg; tons: number; at: string }>(), things = new Set<string>(), weights: number[] = []
     const word = cell(first, 'direction'), text = cell(first, 'party'), partnerId = partner(text), where = cell(first, 'site'), toText = cell(first, 'toSite'), toSite = site(toText), told = word ? direction(fold(word)) : null
     if (word && !told) throw `Yön tanınmadı: "${word}"`
     if (where && !site(where)) throw `Tesis ana veride yok: "${where}"`
@@ -290,18 +305,19 @@ export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: Ship
       // Güzergâhı olmayan teslimatta yol, tesis ile karşı taraf arasıdır
       if ((!origin || !destination) && home && other && hint) { const [a, b] = hint === 'gelen' ? [other, home] : [home, other]; origin ||= a; destination ||= b }
       if (!origin || !destination) throw 'Nereden ve nereye gittiği yazmıyor'
-      const was = prev?.legs.find(l => fold(l.origin) === fold(origin) && fold(l.destination) === fold(destination)), car = cell(row, 'vehicle'), plain = opt.conn ? was?.vehicleId ?? fixed.vehicle : fixed.vehicle ?? was?.vehicleId
+      const was = prev?.legs.find(l => fold(l.origin) === fold(origin) && fold(l.destination) === fold(destination)), car = cell(row, 'vehicle'), plate = cols.plate ? cell(row, 'plate') : was?.plate ?? '', truck = plate ? fleet.get(plateKey(plate)) : undefined, plain = truck?.vehicleId ?? (opt.conn ? was?.vehicleId ?? fixed.vehicle : fixed.vehicle ?? was?.vehicleId)
       const general = known && vehicles.find(x => x.code === byMode[known.mode])?.id, vehicleId = car ? m.vehicles[car] || vehicle(car) : plain && (!known || modes.get(plain)?.mode === known.mode) ? plain : general ?? plain, v = vehicleId ? modes.get(vehicleId) : undefined
       if (!v) { if (car) unknown.add(car); throw car ? `Araç tipi tanınmadı: "${car}"` : 'Araç tipi yok' }
-      const own = cols.own ? yes(fold(cell(row, 'own'))) : !!was?.own; if (own === null) throw `"Kendi aracımız" evet ya da hayır olmalı: "${cell(row, 'own')}"`
+      const said = cols.own ? yes(fold(cell(row, 'own'))) : was?.own ?? false, trip = cols.trip ? cell(row, 'trip') : was?.trip ?? '', own = plate && said === false && (cols.own ? !cell(row, 'own') : was?.own == null) ? undefined : said; if (own === null) throw `"Kendi aracımız" evet ya da hayır olmalı: "${cell(row, 'own')}"`
       const firm = cell(row, 'carrier'), carrierId = cols.carrier ? firm ? carrier(firm) ?? NEW + firm : undefined : was?.carrierId
       const ft = cell(row, 'fuelType'), fuel = cols.fuel ? number(row, 'fuel', 'Harcanan yakıt') : was?.fuel, f = !cols.fuel ? FUELS.find(x => x.id === was?.fuelId) : ft ? FUELS.find(x => x.guess.test(fold(ft))) : fuel ? FUELS[0] : undefined; if (ft && fuel && !f) throw `Yakıt türü tanınmadı: "${ft}"`
       const carrierKg = cols.carrierKg ? number(row, 'carrierKg', 'Nakliyecinin değeri') : was?.carrierKg, key = placeKey(origin, destination, v.mode), given = number(row, 'km', 'Mesafe'), km = given || (was && modes.get(was.vehicleId)?.mode === v.mode ? was.km : null) || (known && known.mode === v.mode ? known.km : null) || m.km[key] || index.km(origin, destination, v.mode)
       if (!km && !fuel && !carrierKg) { const x = missing.get(key); if (x) x.count++; else missing.set(key, { key, origin, destination, mode: v.mode, count: 1 }) }
-      const id = [key, v.id, carrierId, own].join('|'), at = legs.get(id)
+      if ([...legs.values()].some(l => l.at === key && plateKey(l.leg.plate) !== plateKey(plate))) throw 'Aynı sevkiyat iki plakaya bölünmüş. Her araç için ayrı sevkiyat numarası gerekir'
+      const id = [key, v.id, carrierId, own, trip].join('|'), at = legs.get(id)
       if (at) { if (!echoed(row, 'weight')) at.tons += tons; if (cols.fuel && fuel && !echoed(row, 'fuel')) at.leg.fuel = (at.leg.fuel ?? 0) + fuel; if (cols.carrierKg && carrierKg && !echoed(row, 'carrierKg')) at.leg.carrierKg = (at.leg.carrierKg ?? 0) + carrierKg; continue }
       if (legs.size && (fuel && echoed(row, 'fuel') || carrierKg && echoed(row, 'carrierKg'))) throw 'Yakıt ya da nakliyecinin değeri sevkiyatın tamamı için gelmiş, ayaklara bölünemiyor'
-      legs.set(id, { tons, leg: slim({ id: was?.id ?? prev?.legs[legs.size]?.id ?? '', origin, destination, km, vehicleId: v.id, carrierId, own: own || undefined, fuelId: fuel ? f!.id : undefined, fuel: fuel || undefined, carrierKg: carrierKg || undefined, carrierFull: carrierKg && (was ?? prev?.legs[legs.size])?.carrierFull || undefined, code: code || undefined }) as DraftLeg })
+      legs.set(id, { tons, at: key, leg: slim({ id: was?.id ?? prev?.legs[legs.size]?.id ?? '', origin, destination, km, vehicleId: v.id, carrierId, own: plate ? own : own || undefined, plate: plate ? truck?.name ?? showPlate(plate) : undefined, trip, fuelId: fuel ? f!.id : undefined, fuel: fuel || undefined, carrierKg: carrierKg || undefined, carrierFull: carrierKg && (was ?? prev?.legs[legs.size])?.carrierFull || undefined, code: code || undefined }) as DraftLeg })
     }
     const all = [...legs.values()]; if (!all.length) throw 'Ağırlık boş'
     // Aynı kimlik iki ayağa düşmesin
@@ -341,16 +357,16 @@ export function applyShipments(s: AppState, plan: ShipPlan, uid: () => string, k
 export function shipmentSheets(s: AppState, factors: Map<string, Factor>, list: Shipment[]) {
   const calc = freightCalculator(s, factors), name = (l: { id: string; name: string }[], id?: string) => l.find(x => x.id === id)?.name ?? '', code = (l: { id: string }[], id: string | undefined, k: string) => String((l.find(x => x.id === id) as unknown as Record<string, unknown> | undefined)?.[k] ?? '')
   return [{ name: 'Sevkiyatlar', head: [...SHIP_HEAD, 't.km', 'Kapsam', 'Kategori', 'Hesabın dayanağı', 'Toplama giren kg CO2e', 'Kendi aracımız kg CO2e', 'Yakıt üretimi dahil kg CO2e'], rows: list.flatMap(x => { const r = calc(x); return r.legs.map(l => [
-    x.no, x.date.split('-').reverse().join('.'), DIRECTIONS[x.direction], code(s.sites, x.siteId, 'code'), x.partnerId ? code(s.partners, x.partnerId, 'code') : x.party ?? '', x.materialId ? code(s.materials, x.materialId, 'code') : code(s.products, x.productId, 'sku'), x.tons, 't', l.route?.origin ?? '', l.route?.destination ?? '', l.vehicle?.name ?? '', l.km, name(s.carriers, l.leg.carrierId), l.leg.own ? 'Evet' : '', x.direction === 'giden' ? x.payer ? 'Müşteri' : 'Biz' : '',
-    l.level === 'yakit' ? FUELS.find(f => f.id === l.leg.fuelId)?.label ?? '' : '', l.level === 'yakit' ? l.leg.fuel! : '', l.leg.carrierKg ?? '', x.note ?? '', l.tkm, l.leg.own ? l.leg.fuelId === 'el-dist' ? 2 : 1 : 3, l.leg.own ? '' : r.category, l.error ?? LEVELS[l.level], l.leg.own ? 0 : l.kg, l.leg.own ? l.kg : 0, l.full ?? '']) }) }]
+    x.no, x.date.split('-').reverse().join('.'), DIRECTIONS[x.direction], code(s.sites, x.siteId, 'code'), x.partnerId ? code(s.partners, x.partnerId, 'code') : x.party ?? '', x.materialId ? code(s.materials, x.materialId, 'code') : code(s.products, x.productId, 'sku'), x.tons, 't', l.route?.origin ?? '', l.route?.destination ?? '', l.vehicle?.name ?? '', l.km, name(s.carriers, l.leg.carrierId), l.leg.own ? 'Evet' : l.leg.own === false ? 'Hayır' : '', x.direction === 'giden' ? x.payer ? 'Müşteri' : 'Biz' : '',
+    l.level === 'yakit' ? FUELS.find(f => f.id === l.leg.fuelId)?.label ?? '' : '', l.level === 'yakit' ? l.leg.fuel! : '', l.leg.carrierKg ?? '', x.note ?? '', l.leg.plate ?? '', l.leg.trip ?? '', l.tkm, l.scope ?? '', l.scope === 3 ? r.category : '', l.error ?? LEVELS[l.level], l.ours ? 0 : l.kg, l.ours ? l.kg : 0, l.full ?? '']) }) }]
 }
-const SHIP_HEAD = ['Sevkiyat no', 'Tarih', 'Yön', 'Tesis', 'Tedarikçi / müşteri', 'Malzeme / ürün', 'Ağırlık', 'Ağırlık birimi', 'Nereden', 'Nereye', 'Araç tipi', 'Mesafe, km', 'Nakliyeci', 'Kendi aracımız', 'Navlunu ödeyen', 'Yakıt türü', 'Harcanan yakıt', 'Nakliyecinin değeri, kg CO2e', 'Not']
+const SHIP_HEAD = ['Sevkiyat no', 'Tarih', 'Yön', 'Tesis', 'Tedarikçi / müşteri', 'Malzeme / ürün', 'Ağırlık', 'Ağırlık birimi', 'Nereden', 'Nereye', 'Araç tipi', 'Mesafe, km', 'Nakliyeci', 'Kendi aracımız', 'Navlunu ödeyen', 'Yakıt türü', 'Harcanan yakıt', 'Nakliyecinin değeri, kg CO2e', 'Not', 'Plaka', 'Sefer no']
 /** Boş programa verilen örnek dosya: gelen, üç ayaklı ihracat, müşterinin ödediği satış, kendi aracı */
 export const shipmentTemplate = (year: number, site: string, place: string): { head: string[]; rows: (string | number)[][] } => ({ head: SHIP_HEAD, rows: [
-  ['SVK-0001', `12.01.${year}`, 'Gelen', site, 'Örnek Metal', '', 24, 't', 'Konya', place, 'Tır', 610, '', '', '', '', '', '', ''],
-  ['SVK-0002', `15.01.${year}`, 'Giden', site, 'Musterman GmbH', '', 22, 't', place, 'Ambarlı Limanı', 'Tır', 75, '', '', 'Biz', '', '', '', 'Üç ayaklı ihracat'],
-  ['SVK-0002', `15.01.${year}`, 'Giden', site, 'Musterman GmbH', '', 22, 't', 'Ambarlı Limanı', 'Hamburg Limanı', 'Konteyner gemisi', 5900, '', '', 'Biz', '', '', '', ''],
-  ['SVK-0002', `15.01.${year}`, 'Giden', site, 'Musterman GmbH', '', 22, 't', 'Hamburg Limanı', 'Hannover', 'Tır', 150, '', '', 'Biz', '', '', '', ''],
-  ['SVK-0003', `20.01.${year}`, 'Giden', site, 'Örnek Yapı', '', 14, 't', place, 'Ankara', 'Kamyon, 17 ton üzeri', 400, '', '', 'EXW', '', '', '', 'Navlunu müşteri ödüyor'],
-  ['SVK-0004', `22.01.${year}`, 'Giden', site, 'Örnek İnşaat', '', 8, 't', place, 'Bursa', 'Kamyon, 7,5 ile 17 ton arası', 140, '', 'Evet', 'Biz', 'Motorin', 42, '', 'Kendi aracımız'],
+  ['SVK-0001', `12.01.${year}`, 'Gelen', site, 'Örnek Metal', '', 24, 't', 'Konya', place, 'Tır', 610, '', '', '', '', '', '', '', '', ''],
+  ['SVK-0002', `15.01.${year}`, 'Giden', site, 'Musterman GmbH', '', 22, 't', place, 'Ambarlı Limanı', 'Tır', 75, '', '', 'Biz', '', '', '', 'Üç ayaklı ihracat', '', ''],
+  ['SVK-0002', `15.01.${year}`, 'Giden', site, 'Musterman GmbH', '', 22, 't', 'Ambarlı Limanı', 'Hamburg Limanı', 'Konteyner gemisi', 5900, '', '', 'Biz', '', '', '', '', '', ''],
+  ['SVK-0002', `15.01.${year}`, 'Giden', site, 'Musterman GmbH', '', 22, 't', 'Hamburg Limanı', 'Hannover', 'Tır', 150, '', '', 'Biz', '', '', '', '', '', ''],
+  ['SVK-0003', `20.01.${year}`, 'Giden', site, 'Örnek Yapı', '', 14, 't', place, 'Ankara', 'Kamyon, 17 ton üzeri', 400, '', '', 'EXW', '', '', '', 'Navlunu müşteri ödüyor', '', ''],
+  ['SVK-0004', `22.01.${year}`, 'Giden', site, 'Örnek İnşaat', '', 8, 't', place, 'Bursa', 'Kamyon, 7,5 ile 17 ton arası', 140, '', 'Evet', 'Biz', 'Motorin', 42, '', 'Kendi aracımız', '34 ABC 123', ''],
 ] })

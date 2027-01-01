@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, ChartPie, Route as RouteIcon, History, Boxes, Building2, ClipboardCheck, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, X } from 'lucide-react'
+import { BarChart3, ChartPie, Route as RouteIcon, History, Boxes, Building2, ClipboardCheck, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Fuel, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, X } from 'lucide-react'
 import { dismiss, go, native, replaceState, run, uid, update, useApp, useAuth, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { emptyState } from '../data/bos'
 import { isSample } from '../data/ornek'
@@ -26,7 +26,8 @@ import { LogPage } from './pages/Log'
 import { DatabasePage } from './pages/Database'
 import { SampleOffer, SamplePage, useSampleServer } from './pages/Sample'
 import { Freight } from './pages/Freight'
-import { isFreight } from '../engine/master'
+import { isFleet, isFreight } from '../engine/master'
+import { Fleet } from './pages/Fleet'
 import { Shipments } from './pages/Shipments'
 import { Suppliers } from './pages/Suppliers'
 import { Users } from './pages/Users'
@@ -36,7 +37,7 @@ export const NAV: { group: string; admin?: boolean; items: { id: PageId; label: 
   { group: '', items: [{ id: 'ana', label: 'Ana sayfa', icon: <Home size={I} /> }, { id: 'ornek', label: 'Örnek süreç', icon: <ListChecks size={I} />, sample: true }, { id: 'pano', label: 'Karbon panosu', icon: <BarChart3 size={I} /> }] },
   { group: 'Ana veri', items: [{ id: 'anaveri', label: 'Ana veri kayıtları', icon: <Database size={I} /> }, { id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }] },
   { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'tedarikci', label: 'Tedarikçi verisi', icon: <Handshake size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
-  { group: 'Taşıma', items: [{ id: 'tasima', label: 'Taşıma özeti', icon: <ChartPie size={I} /> }, { id: 'sevkiyat', label: 'Sevkiyatlar', icon: <Truck size={I} /> }, { id: 'tasimaveri', label: 'Güzergâh ve araçlar', icon: <RouteIcon size={I} /> }] },
+  { group: 'Taşıma', items: [{ id: 'tasima', label: 'Taşıma özeti', icon: <ChartPie size={I} /> }, { id: 'sevkiyat', label: 'Sevkiyatlar', icon: <Truck size={I} /> }, { id: 'filo', label: 'Araçlar ve yakıt', icon: <Fuel size={I} /> }, { id: 'tasimaveri', label: 'Güzergâhlar', icon: <RouteIcon size={I} /> }] },
   { group: 'Ürün ve süreç', items: [{ id: 'akis', label: 'Enerji akışı', icon: <Gauge size={I} /> }, { id: 'urun', label: 'Ürün ayak izi', icon: <Boxes size={I} /> }] },
   { group: 'Raporlar', items: [{ id: 'gri', label: 'GRI raporu', icon: <FileText size={I} /> }, { id: 'iso', label: 'ISO 14064-1', icon: <ClipboardCheck size={I} /> }, { id: 'cbam', label: 'CBAM', icon: <Ship size={I} /> }, { id: 'gunluk', label: 'İşlem günlüğü', icon: <History size={I} /> }] },
   { group: 'Ayarlar', items: [{ id: 'kurulus', label: 'Kuruluş ayarları', icon: <Building2 size={I} /> }, { id: 'guncelleme', label: 'Güncelleme', icon: <Download size={I} /> }] },
@@ -55,13 +56,16 @@ function Shell() {
   const s = useApp(), route = useRoute(), auth = useAuth(), user = auth?.user, admin = user?.role === 'yonetici', [change, setChange] = useState(false)
   const [slim, setSlim] = useState(false), sample = isSample(s)
   useSampleServer(sample)
-  const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), ...s.shipments.map(x => +x.date.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
+  const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), ...s.shipments.map(x => +x.date.slice(0, 4)), ...s.fuelLogs.map(x => +x.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
+  // Araç ve yakıt kayıtları nereden açılırsa açılsın kendi sayfasında görünür
+  const fleet = (route.page === 'anaveri' || route.page === 'tasimaveri') && isFleet(route.id)
   const page = {
     ana: <HomePage />, ornek: <SamplePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, tasima: <Freight />, tasimaveri: <Master id={route.id ?? 'guzergah'} />, sevkiyat: <Shipments key={route.id} id={route.id} />, tedarikci: <Suppliers />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
     urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, iso: <IsoReport />, gunluk: <LogPage />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />, kullanicilar: admin ? <Users /> : <HomePage />, eposta: admin ? <MailPage /> : <HomePage />, hesapyeri: admin ? <CloudPage /> : <HomePage />, veritabani: admin ? <DatabasePage /> : <HomePage />,
-  }[route.page]
+    filo: <Fleet key={route.id} id={route.id} />,
+  }[fleet ? 'filo' : route.page]
   // Güzergâh, nakliyeci ve araç tipleri nereden açılırsa açılsın Taşıma bölümünde görünür
-  const here = route.page === 'anaveri' && isFreight(route.id) ? 'tasimaveri' : route.page
+  const here = fleet ? 'filo' : route.page === 'anaveri' && isFreight(route.id) ? 'tasimaveri' : route.page
   return <div className={`shell ${slim || route.page === 'akis' && route.id ? 'slim' : ''}`}>
     <header className="bar">
       <Button kind="ghost" aria-label="Menüyü daralt ya da genişlet" icon={<PanelLeft size={18} />} onClick={() => setSlim(!slim)} />
