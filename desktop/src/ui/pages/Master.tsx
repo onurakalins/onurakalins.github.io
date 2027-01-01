@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { ASSET_KINDS, applyMaster, cellOut, CHOICES, dotted, guessColumns, FREIGHT_KINDS, isFreight, KINDS, MASTER, materialRate, mustMap, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, wordKey, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
 import { libraryVehicle, MODES, vehiclesOf } from '../../engine/tasima'
@@ -10,6 +10,7 @@ import type { TableName } from '../../engine/veritabani'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { choose, exact, getState, go, nf, num, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, LongTable, Modal, Notes, Num, Page, Panel, Segmented, Select, Text } from '../kit'
+import { downloadTemplate } from '../Sablon'
 import { useFactorOptions } from './Activities'
 import { NameMeters } from './Readings'
 import { RoutesMap } from './RoutesMap'
@@ -35,6 +36,7 @@ export function Master({ id }: { id?: string }) {
     <Panel title={d.title} sub={d.sub} actions={<>
       {all.length > 8 && <input aria-label={`${d.title} içinde ara`} placeholder="Ara" value={q} onChange={e => setQ(e.target.value)} />}
       <Button onClick={() => go('baglanti', `yeni:${kind}`)}>SAP'den çek</Button>
+      <Button onClick={() => downloadTemplate(kind)}>Şablonu indir</Button>
       <Button onClick={exp}>Excel'e aktar</Button>
       <label className="btn plain">Excel'den al<input type="file" accept=".xlsx,.csv,.txt" hidden onChange={e => { read(e.target.files?.[0]); e.target.value = '' }} /></label>
       <Button kind="primary" icon={<Plus size={16} />} onClick={() => setEdit(blank())}>{d.one} ekle</Button></>}>
@@ -91,11 +93,11 @@ export function RecordForm({ kind, value, onClose, onSaved }: { kind: MasterKind
 /** Excel'deki kodların karşılığı (01 = öz mal) bu bilgisayarda hatırlanır; SAP bağlantısınınki bağlantıda durur */
 const wordsAt = (kind: MasterKind) => `yaprak.kodlar.${getState().sirket ?? ''}.${kind}`
 const wordsOf = (kind: MasterKind): Record<string, string> => { try { const x = JSON.parse(localStorage.getItem(wordsAt(kind)) ?? '{}') as Record<string, unknown>; return Object.fromEntries(Object.entries(x).filter((e): e is [string, string] => e[0].startsWith('=') && typeof e[1] === 'string')) } catch { return {} } }
-export function MasterImport({ kind, file, onClose }: { kind: MasterKind; file: { name: string; sheets: SheetData[] }; onClose: () => void }) {
+export function MasterImport({ kind, file, onClose, tools }: { tools?: ReactNode; kind: MasterKind; file: { name: string; sheets: SheetData[] }; onClose: () => void }) {
   const [at, setAt] = useState(0), sheet = file.sheets[at], [m, setM] = useState<MasterMap>(() => ({ cols: guessColumns(kind, sheet.columns), fixed: wordsOf(kind) }))
   const done = () => { const l = Object.entries(m.fixed).filter(([k]) => k.startsWith('=')); if (l.length) try { localStorage.setItem(wordsAt(kind), JSON.stringify({ ...wordsOf(kind), ...Object.fromEntries(l) })) } catch { /* yer yoksa bir dahaki sefere yeniden sorulur */ } onClose() }
   return <Page title={`${MASTER[kind].title}: Excel'den al`} sub={`${file.name}, ${nf(sheet.rows.length)} satır`} actions={<Button onClick={onClose}>Vazgeç</Button>}>
-    {file.sheets.length > 1 && <div className="filters"><Select label="Sayfa" value={String(at)} onChange={v => { setAt(+v); setM({ cols: guessColumns(kind, file.sheets[+v].columns), fixed: wordsOf(kind) }) }} options={file.sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} /></div>}
+    {(tools || file.sheets.length > 1) && <div className="filters">{tools}{file.sheets.length > 1 && <Select label="Sayfa" value={String(at)} onChange={v => { setAt(+v); setM({ cols: guessColumns(kind, file.sheets[+v].columns), fixed: wordsOf(kind) }) }} options={file.sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} />}</div>}
     <MasterMapper kind={kind} rows={sheet.rows} columns={sheet.columns} value={m} onChange={setM} onDone={done} src={file.name} />
   </Page>
 }

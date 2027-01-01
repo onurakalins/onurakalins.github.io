@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { fold, type RawRow } from '../../engine/importer'
 import { rowLimitHit } from '../../engine/sync'
 import { applyShipments, DIRECTIONS, guessShipColumns, MODES, planShipments, SHIP_FIELDS, vehiclesOf, type ShipField, type ShipItem, type ShipMap, type ShipOptions } from '../../engine/tasima'
@@ -17,10 +17,10 @@ const keep = (columns: string[], m: ShipMap) => { try { const all = Object.entri
 const STATUS: Record<ShipItem['status'], [string, string]> = { hata: ['hata', 'Eksik'], silinecek: ['tekrar', 'Kaynakta yok'], cakisma: ['tekrar', 'Başka kaynaktan var, atlanacak'], guncel: ['ok', 'Güncellenecek'], yeni: ['ok', 'Yeni'], ayni: ['ok', 'Aynı'] }
 const ORDER = Object.keys(STATUS)
 
-export function ShipmentImport({ file, onClose }: { file: { name: string; sheets: SheetData[] }; onClose: () => void }) {
+export function ShipmentImport({ file, onClose, tools }: { tools?: ReactNode; file: { name: string; sheets: SheetData[] }; onClose: () => void }) {
   const [at, setAt] = useState(0), sheet = file.sheets[at], [m, setM] = useState(() => start(sheet.columns))
   return <Page title="Sevkiyatlar: Excel'den al" sub={`${file.name}, ${nf(sheet.rows.length)} satır`} actions={<Button onClick={onClose}>Vazgeç</Button>}>
-    {file.sheets.length > 1 && <div className="filters"><Select label="Sayfa" value={String(at)} onChange={v => { setAt(+v); setM(start(file.sheets[+v].columns)) }} options={file.sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} /></div>}
+    {(tools || file.sheets.length > 1) && <div className="filters">{tools}{file.sheets.length > 1 && <Select label="Sayfa" value={String(at)} onChange={v => { setAt(+v); setM(start(file.sheets[+v].columns)) }} options={file.sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} />}</div>}
     <ShipmentMapper key={at} rows={sheet.rows} columns={sheet.columns} value={m} onChange={setM} name={file.name} onDone={() => { keep(sheet.columns, m); onClose() }} /></Page>
 }
 

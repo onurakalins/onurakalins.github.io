@@ -168,6 +168,7 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 ## Dışarıdan veri
 
 - **Excel:** Sütunlar bir kez eşlenir, aynı düzendeki sonraki dosyada eşleme hatırlanır.
+- **Şablonlar:** On beş verinin her biri için boş şablon var (`src/engine/sablon.ts`). Sütunlar ve örnekler `MASTER`, `SHIP_FIELDS` ve `FIELDS` tanımlarından üretilir, alan eklenince şablon da değişir. İlk sayfa doldurulur, "Nasıl doldurulur" sayfası ve gizli liste sayfası içe alınmaz. Yüklenen dosyanın türü önce sayfa adından anlaşılır.
 - **SAP MII, OData, REST:** Program adresten XML veya JSON çeker, elle ya da takvimle.
 - **Gönderim:** Dış sistem `http://<bilgisayar>:47820/api/v1/ingest/<bağlantı kimliği>` adresine `Authorization: Bearer <anahtar>` başlığıyla POST yapar. Kapalı gelir, *Sistem bağlantıları* ekranından açılır. Gelen veri onaylanana kadar gelen kutusunda bekler.
 

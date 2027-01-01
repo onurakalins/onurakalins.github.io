@@ -5,10 +5,11 @@ import { computeRows, sumRows } from '../../engine/calc'
 import { MASTER, type Rec } from '../../engine/master'
 import { DIRECTIONS, freightCalculator, LEVELS, MODES, vehiclesOf, type LegResult } from '../../engine/tasima'
 import type { Ownership, Shipment, Term, Truck } from '../../engine/types'
-import { exportTable, readWorkbook, type SheetData } from '../../excel'
+import { readWorkbook, type SheetData } from '../../excel'
 import { exact, go, monthName, nf, periodLabel, run, uid, update, useApp, useFactors } from '../../store'
 import { Alv, type Col, type Status } from '../Alv'
 import { Button, Empty, Modal, Notes, Page, ScopeTag, Segmented, Text } from '../kit'
+import { downloadTemplate } from '../Sablon'
 import { MasterImport, RecordForm } from './Master'
 
 type Tab = 'sefer' | 'yakit' | 'plaka'
@@ -67,10 +68,7 @@ export function Fleet({ id }: { id?: string }) {
   const fixLog = ({ r }: Log) => r.status === 'sahipsiz' || r.status === 'celiski' ? setAsk([r.log.plate]) : r.status === 'tesis' ? openCar(r.log.plate) : setEdit({ kind: 'yakit', rec: r.log as unknown as Rec })
   const blank = (kind: 'plaka' | 'yakit') => setEdit({ kind, rec: { ...structuredClone(MASTER[kind].blank), id: '', ...(kind === 'plaka' ? { siteId: site || (s.sites[0]?.id ?? '') } : { period: `${year}-${String(from).padStart(2, '0')}` }) } })
   const read = (kind: 'plaka' | 'yakit', f?: File) => f && run(readWorkbook(f).then(sheets => setFile({ kind, name: f.name, sheets })))
-  const template = (kind: 'plaka' | 'yakit') => run(kind === 'plaka'
-    ? exportTable('yaprak-arac-sablonu.xlsx', 'Araçlar', ['Plaka', 'Sahiplik', 'Yakıtı alan', 'Başlangıç', 'Bitiş', 'Araç tipi', 'Tesis'], [['34 ABC 123', 'Öz mal', '', '', '', 'Tır', s.sites[0]?.code ?? ''], ['34 ABC 124', 'Kiralık', '', `01.07.${year}`, `30.06.${year + 1}`, 'Tır', s.sites[0]?.code ?? ''], ['34 ABC 125', 'Nakliyeci', 'Biz', '', '', 'Tır', s.sites[0]?.code ?? '']])
-    : exportTable('yaprak-arac-yakiti-sablonu.xlsx', 'Araç yakıtı', ['Plaka', 'Ay', 'Yakıt türü', 'Litre', 'km'], [['34 ABC 123', `01.${year}`, 'Motorin', 1850, 6100], ['34 ABC 123', `02.${year}`, 'Motorin', 1790, 5900]]))
-  const tools = (kind: 'plaka' | 'yakit') => <><Button onClick={() => { const c = s.connections.find(x => x.master === kind); go('baglanti', c ? undefined : `yeni:${kind}`) }}>SAP'den çek</Button><Button onClick={() => template(kind)}>Şablonu indir</Button>
+  const tools = (kind: 'plaka' | 'yakit') => <><Button onClick={() => { const c = s.connections.find(x => x.master === kind); go('baglanti', c ? undefined : `yeni:${kind}`) }}>SAP'den çek</Button><Button onClick={() => downloadTemplate(kind)}>Şablonu indir</Button>
     <label className="btn plain">Excel'den al<input type="file" accept=".xlsx,.csv,.txt" hidden onChange={e => { read(kind, e.target.files?.[0]); e.target.value = '' }} /></label><Button kind="primary" icon={<Plus size={16} />} onClick={() => blank(kind)}>{kind === 'plaka' ? 'Araç' : 'Yakıt'} ekle</Button></>
   if (file) return <MasterImport key={file.name} kind={file.kind} file={file} onClose={() => setFile(null)} />
 

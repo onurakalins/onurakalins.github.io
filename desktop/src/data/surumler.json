@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2027-01-01",
+    "items": [
+      "Excel aktarımı sayfasında her veri için ayrı şablon var: tesis, tedarikçi, malzeme, ürün, ekipman, sayaç, güzergâh, nakliyeci, araç tipi, araç, faaliyet, sayaç okuması, üretim, sevkiyat ve araç yakıtı.",
+      "Şablonlarda zorunlu sütunlar koyu yeşil, açılır listeler programdaki kayıtlarınızdan gelir. İkinci sayfa her sütuna ne yazılacağını örnekle anlatır.",
+      "Doldurduğunuz dosyayı Excel aktarımı sayfasına bırakmanız yeter. Hangi veri olduğunu program tanır, yanlış tanırsa \"Dosyada ne var?\" kutusundan değiştirirsiniz.",
+      "Ana veri, güzergâh ve sevkiyat sayfalarına \"Şablonu indir\" düğmesi eklendi."
+    ]
+  },
+  {
     "version": "0.34.1",
     "date": "2027-01-01",
     "items": [

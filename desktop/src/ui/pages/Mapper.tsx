@@ -55,7 +55,7 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
     if (conn) onDone?.(ok)
   }
   return <>
-    <Panel title="Sütunları eşleyin" sub={`${nf(rows.length)} satır, ${columns.length} sütun bulundu`} actions={<Segmented label="Veri türü" value={m.target} onChange={setTarget} options={TARGETS} />}>
+    <Panel title="Sütunları eşleyin" sub={`${nf(rows.length)} satır, ${columns.length} sütun bulundu`} actions={source !== 'excel' && <Segmented label="Veri türü" value={m.target} onChange={setTarget} options={TARGETS} />}>
       <div className="maprows">{defs.map(d => <div key={d.key} className={d.required && !m.fields[d.key] && !m.fixed[d.key] ? 'todo' : ''}>
         <label htmlFor={`m-${d.key}`}>{d.label}{d.required && <abbr title="Zorunlu">*</abbr>}{d.hint && <small>{d.hint}</small>}</label>
         <select id={`m-${d.key}`} value={m.fields[d.key] ?? ''} onChange={e => setField(d.key, e.target.value)}><option value="">{d.required ? 'Sütun seçin' : 'Yok'}</option>{columns.map(c => <option key={c}>{c}</option>)}</select>

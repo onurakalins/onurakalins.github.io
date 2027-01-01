@@ -9,6 +9,7 @@ import type { AppState, Direction, Shipment } from '../../engine/types'
 import { exportSheets, exportTable, readWorkbook, type SheetData } from '../../excel'
 import { exact, go, nf, rate, run, uid, update, useApp, useFactors } from '../../store'
 import { Button, Empty, Modal, Notes, Num, Page, Panel, ScopeTag, Segmented, Select, Text, type Opt } from '../kit'
+import { downloadTemplate } from '../Sablon'
 import { ShipmentImport } from './ShipmentImport'
 
 const PAGE = 100, t = (kg: number | null) => kg == null ? '—' : exact(kg / 1000)
@@ -41,7 +42,7 @@ export function Shipments({ id }: { id?: string }) {
   return <Page wide db={['sevkiyatlar', 'sevkiyat_ayaklari', 'guzergahlar', 'arac_tipleri', 'nakliyeciler']} title="Sevkiyatlar" sub={`${year} yılı, ${nf(rows.length)} sevkiyat, ${exact(sum(r => r.tkm))} t.km`} actions={<>
     <Button onClick={() => go('tasima')}>Özeti aç</Button>
     <Button onClick={() => go('baglanti', linked ? undefined : 'yeni:sevkiyat')}>SAP'den çek</Button>
-    <Button disabled={!rows.length} onClick={() => run(exportSheets(`sevkiyatlar-${year}.xlsx`, shipmentSheets(s, factors, rows.map(o => o.x))))}>Excel'e aktar</Button>{upload}
+    <Button disabled={!rows.length} onClick={() => run(exportSheets(`sevkiyatlar-${year}.xlsx`, shipmentSheets(s, factors, rows.map(o => o.x))))}>Excel'e aktar</Button><Button onClick={() => downloadTemplate('sevkiyat')}>Şablonu indir</Button>{upload}
     <Button kind="primary" icon={<Plus size={16} />} disabled={!s.sites.length} onClick={() => setEdit(fresh(s))}>Sevkiyat ekle</Button></>}>
     {!all.length ? <Panel><Empty title={s.sites.length ? `${year} için sevkiyat yok` : 'Önce bir tesis ekleyin'} action={s.sites.length ? <div className="actions"><Button onClick={sample}>Örnek dosyayı indir</Button><Button kind="primary" onClick={() => setEdit(fresh(s))}>İlk sevkiyatı ekle</Button></div> : <Button kind="primary" onClick={() => go('anaveri', 'tesis')}>Tesis ekle</Button>}>
       {s.sites.length ? "Gelen hammadde, müşteriye giden ürün ve tesisler arası taşımalar burada durur. SAP'den çekin, Excel'den alın ya da tek tek ekleyin; kapsamını ve emisyonunu program bulur." : 'Sevkiyatlar bir tesise bağlanır.'}</Empty></Panel> : <>

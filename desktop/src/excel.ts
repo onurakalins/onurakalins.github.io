@@ -2,6 +2,7 @@ import type ExcelJS from 'exceljs'
 import { columnFormat } from './engine/bicim'
 import type { RawRow } from './engine/importer'
 import type { FormBook } from './engine/tedarikci'
+import type { Template } from './engine/sablon'
 import { saveFile } from './store'
 
 type Cell = string | number | null | undefined
@@ -59,6 +60,32 @@ export async function formBytes(b: FormBook): Promise<Uint8Array> {
 }
 export const saveForm = async (file: string, b: FormBook) => saveFile(file, await formBytes(b))
 
+const GUIDE = 'Nasıl doldurulur', LISTS = 'Listeler'
+/** Boş şablon: ilk sayfa doldurulur, ikincisi sütunları örnekle anlatır. Açılır listeler programdaki kayıtlardan gelir, listede olmayan değer de yazılabilir. */
+export async function templateBytes(t: Template): Promise<Uint8Array> {
+  const X = await lib(), wb = new X.Workbook(), fill = (argb: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb } }), name = 'Calibri', white = { name, bold: true, color: { argb: 'FFFFFFFF' } }
+  wb.creator = 'Yaprak'
+  const ws = wb.addWorksheet(t.title, { views: [{ state: 'frozen', ySplit: 1 }] }), g = wb.addWorksheet(GUIDE), l = wb.addWorksheet(LISTS)
+  const h = ws.addRow(t.cols.map(c => c.head)); h.height = 24
+  t.cols.forEach((c, i) => {
+    const col = ws.getColumn(i + 1), head = h.getCell(i + 1)
+    col.width = Math.min(34, Math.max(c.head.length, ...c.examples.map(x => String(x).length)) + 4); col.numFmt = c.text ? '@' : '#,##0.00####'
+    head.numFmt = '@'; head.font = white; head.fill = fill(c.required ? 'FF146C3A' : 'FF7A8F82'); head.alignment = { vertical: 'middle' }
+    if (!c.list) return
+    c.list.forEach((x, r) => { const cell = l.getCell(r + 1, i + 1); cell.numFmt = '@'; cell.value = x })
+    const a = ws.getColumn(i + 1).letter
+    for (let r = 2; r <= 501; r++) ws.getCell(r, i + 1).dataValidation = { type: 'list', allowBlank: true, showErrorMessage: false, formulae: [`${LISTS}!$${a}$1:$${a}$${c.list.length}`] }
+  })
+  l.state = 'veryHidden'
+  const lines = [`${t.title}: bu dosya nasıl doldurulur?`, `1. "${t.title}" sayfasına geçin, başlıkların altına her satıra bir kayıt yazın ya da kendi listenizden yapıştırın.`, '2. Koyu yeşil sütunlar zorunlu, gri sütunlar isteğe bağlı. Bilmediğiniz hücreyi boş bırakın.', '3. Dosyayı kaydedip programda Excel aktarımı sayfasına bırakın. Aşağıdaki örnekler programa alınmaz.']
+  lines.forEach((x, i) => { g.addRow([x]).font = i ? { name } : { name, bold: true, size: 14, color: { argb: 'FF146C3A' } } }); g.addRow([])
+  const gh = g.addRow(['Sütun', 'Zorunlu mu?', 'Ne yazılır?', 'Örnek 1', 'Örnek 2']); gh.eachCell(c => { c.font = white; c.fill = fill('FF146C3A') })
+  for (const c of t.cols) { const r = g.addRow([c.head, c.required ? 'Evet' : 'Hayır', c.note, ...c.examples]); r.alignment = { wrapText: true, vertical: 'top' }; r.getCell(1).font = { name, bold: c.required } }
+  ;[30, 13, 70, 34, 34].forEach((w, i) => { g.getColumn(i + 1).width = w })
+  return new Uint8Array(await wb.xlsx.writeBuffer() as ArrayBuffer)
+}
+export const saveTemplate = async (t: Template) => saveFile(t.file, await templateBytes(t))
+
 export interface SheetData { name: string; columns: string[]; rows: RawRow[] }
 
 function toSheet(name: string, grid: unknown[][]): SheetData {
@@ -107,7 +134,8 @@ export async function readWorkbook(file: File): Promise<SheetData[]> {
   if (!/\.xlsx$/i.test(file.name)) throw new Error('Desteklenen dosyalar: .xlsx ve .csv. Eski .xls dosyasını Excel ile .xlsx olarak kaydedin.')
   const X = await lib(), wb = new X.Workbook()
   try { await wb.xlsx.load(await file.arrayBuffer()) } catch { throw new Error('Dosya açılamadı. Bozuk ya da parola korumalı olabilir.') }
-  const sheets = wb.worksheets.map(ws => {
+  // Programın kendi açıklama ve liste sayfaları veri değildir
+  const sheets = wb.worksheets.filter(ws => ws.name !== GUIDE && ws.state !== 'veryHidden').map(ws => {
     const grid: unknown[][] = []
     ws.eachRow(r => { const a: unknown[] = []; r.eachCell({ includeEmpty: true }, (c, i) => { a[i - 1] = plain(c.value) }); grid.push(a) })
     return toSheet(ws.name, grid)
