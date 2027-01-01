@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react'
 import { FUELS, FUEL_BY, fuelPlan, isOurs, oddFuel, OWNERS, per100, plateKey, setOwner, showPlate, unknownPlates, type FuelResult, type Unknown } from '../../engine/arac'
 import { computeRows, sumRows } from '../../engine/calc'
 import { MASTER, type Rec } from '../../engine/master'
-import { DIRECTIONS, freightCalculator, LEVELS, vehiclesOf, type LegResult } from '../../engine/tasima'
+import { DIRECTIONS, freightCalculator, LEVELS, MODES, vehiclesOf, type LegResult } from '../../engine/tasima'
 import type { Ownership, Shipment, Term, Truck } from '../../engine/types'
 import { exportTable, readWorkbook, type SheetData } from '../../excel'
 import { exact, go, monthName, nf, periodLabel, run, uid, update, useApp, useFactors } from '../../store'
@@ -43,7 +43,7 @@ export function Fleet({ id }: { id?: string }) {
   const tripCols: Col<Trip>[] = [
     { key: 'ay', label: 'Ay', get: t => t.x.date.slice(0, 7), show: t => periodLabel(t.x.date.slice(0, 7)), group: true }, { key: 'tarih', label: 'Tarih', get: t => t.x.date, show: t => day(t.x.date) }, { key: 'sefer', label: 'Sefer no', get: t => t.l.leg.trip ?? '' },
     { key: 'no', label: 'Teslimat', get: t => t.x.no, cell: t => <button type="button" className="linkish" onClick={() => go('sevkiyat', t.x.id)}>{t.x.no}</button> }, { key: 'yon', label: 'Yön', get: t => DIRECTIONS[t.x.direction], group: true },
-    { key: 'plaka', label: 'Plaka', get: t => t.l.leg.plate ? showPlate(t.l.leg.plate) : '', group: true }, { key: 'sahip', label: 'Sahiplik', get: t => ownerText(t.l.owner.own), group: true }, { key: 'nak', label: 'Nakliyeci', get: t => names.get(t.l.leg.carrierId ?? t.l.owner.truck?.carrierId ?? '') ?? '', group: true },
+    { key: 'plaka', label: 'Plaka', get: t => t.l.leg.plate ? showPlate(t.l.leg.plate) : '', cell: t => t.l.leg.plate ? showPlate(t.l.leg.plate) : t.l.vehicle && t.l.vehicle.mode !== 'kara' ? <span className="muted">{MODES[t.l.vehicle.mode]}</span> : '', tip: 'Gemi, tren ve uçakta plaka olmaz', group: true }, { key: 'sahip', label: 'Sahiplik', get: t => ownerText(t.l.owner.own), group: true }, { key: 'nak', label: 'Nakliyeci', get: t => names.get(t.l.leg.carrierId ?? t.l.owner.truck?.carrierId ?? '') ?? '', group: true },
     { key: 'yol', label: 'Güzergâh', get: t => t.l.route?.name ?? '', group: true }, { key: 'km', label: 'km', get: t => t.l.km, num: true }, { key: 'ton', label: 't', get: t => t.x.tons, num: true }, { key: 'tkm', label: 't.km', get: t => t.l.tkm, num: true, sum: true },
     { key: 'yakit', label: 'Yakıt', get: t => t.l.burned?.quantity, num: true, sum: true, tip: 'Seferin yakıtı ya da aylık yakıttan yük ve km oranında düşen pay. Litre, elektrikte kWh' }, { key: 'kg', label: 't CO₂e', get: t => t.l.error ? null : t.l.kg / 1000, num: true, sum: true },
     { key: 'kapsam', label: 'Kapsam', get: t => t.l.scope === 3 ? `Kapsam 3, kategori ${t.category}` : t.l.scope ? `Kapsam ${t.l.scope}` : '', cell: t => t.l.scope ? <><ScopeTag scope={t.l.scope} /><small className="nowrap">{t.l.scope === 3 ? `${t.category}. kategori` : 'yakıt listesinde sayılır'}</small></> : '', group: true }, { key: 'dayanak', label: 'Dayanak', get: t => t.l.error ? '' : LEVELS[t.l.level], group: true },

@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.34.1",
+    "date": "2027-01-01",
+    "items": [
+      "Örnek şirkette kamyonla yapılan bütün sevkiyatların plakası ve sefer numarası dolduruldu. Görmek için Örnek süreç sayfasında 12 ayı yeniden çekin.",
+      "Sefer listesinde gemi, tren ve uçakla giden yüklerin plaka sütununda taşıma yolu yazar."
+    ]
+  },
+  {
     "version": "0.34.0",
     "date": "2027-01-01",
     "items": [
