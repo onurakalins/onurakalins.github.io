@@ -25,7 +25,7 @@ const moved = async () => { await pc().move('http://127.0.0.1', await setupCode(
 beforeAll(async () => {
   if (process.env.PG_URL) { const { default: postgres } = await import('postgres'), sql = postgres(process.env.PG_URL, { prepare: false, max: 4, onnotice: () => {} }); db = { tx: fn => sql.begin(t => fn((a, b = []) => t.unsafe(a, b as any))) as any, end: () => sql.end(), exec: t => sql.unsafe(t) } }
   else { const p = new PGlite(); db = { tx: fn => p.transaction(t => fn(async (a, b) => (await t.query(a, b as any)).rows as any)) as any, end: () => p.close(), exec: t => p.exec(t) } }
-  await db.exec(VAULT); for (const f of ['20261223110000_yaprak_hesaplar', '20261223130000_yaprak_kurtarma_oturumu']) await db.exec(readFileSync(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
+  await db.exec(VAULT); for (const f of ['20261223110000_yaprak_hesaplar', '20261223130000_yaprak_kurtarma_oturumu', '20270101120000_yaprak_izleyici']) await db.exec(readFileSync(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
   pw = { admin: await hash('cok-gizli-1'), ayse: await hash('ayse-sifre-1'), rec: await hash('AAAABBBBCCCCDDDDEEEE') }
 }, 60000)
 afterAll(() => db.end())
