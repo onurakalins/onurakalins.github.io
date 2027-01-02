@@ -49,6 +49,11 @@ describe('Supabase hesapları', () => {
     for (const t of [undefined, 'uydurma', "' or 1=1 --"]) expect((await raw({ op: 'list', args: [], token: t })).error).toContain('yönetici')
     expect(JSON.stringify(await raw({ op: 'state' }))).not.toContain('admin')
   })
+  it('izleyici yetkisi sunucuda açılır, girer, yönetim yapamaz; tanınmayan yetki reddedilir', async () => {
+    const a = await moved(), b = pc(); await a.save({ username: 'denetci', name: 'Denetçi', role: 'izleyici', active: true, password: 'gecici-123', isNew: true, email: '' })
+    expect((await b.login('denetci', 'gecici-123')).user).toMatchObject({ role: 'izleyici', mustChange: true }); await b.password('gecici-123', 'denetci-sifre-1'); expect(b.signedIn()).toBe(true); await expect(b.list()).rejects.toThrow('yönetici')
+    await expect(a.save({ username: 'x-y', name: 'X', role: 'patron', active: true, password: 'gecici-123', isNew: true, email: '' })).rejects.toThrow('Yetki geçersiz')
+  })
   it('kapatılan, silinen ya da şifresi sıfırlanan hesap diğer bilgisayarda düşer', async () => {
     const a = await moved(), b = pc(), ayse = { username: 'ayse', name: 'Ayşe', role: 'kullanici', active: true, password: '', isNew: false }; await b.login('ayse', 'ayse-sifre-1'); await b.refresh(); expect(b.ended()).toBe(0)
     await a.save({ ...ayse, password: 'yeni-gecici-1' }); await b.refresh(); expect(b.ended()).toBe(1); expect(b.signedIn()).toBe(false); await b.login('ayse', 'yeni-gecici-1'); await a.save({ ...ayse, active: false }); await b.refresh(); expect(b.ended()).toBe(2); await expect(b.login('ayse', 'yeni-gecici-1')).rejects.toThrow('kapatılmış'); await a.remove('ayse'); expect(await q('select * from yaprak.oturumlar')).toHaveLength(1)
