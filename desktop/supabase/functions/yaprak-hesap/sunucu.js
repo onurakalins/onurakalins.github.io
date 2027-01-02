@@ -168,9 +168,14 @@ export function createServer({ q, tx, url, anon, service, fetch = globalThis.fet
       if (mustVerify(p, c) && old && to !== old) throw new Error('Kod yalnızca hesabınızda kayıtlı adrese gider. Adres yanlışsa yöneticinize başvurun.')
       if (to !== old) {
         try { await signOut((await check(p, password)).access_token) } catch (e) { throw e.message === WRONG ? new Error('Şu anki şifre yanlış.') : e }
-        if (!old) await api('PUT', `/admin/users/${p.id}`, { email: to, email_confirm: true })
+        // Doğrulanmamış adres yanlış yazılmış olabilir: kod beklemeden, şifreyle düzelir
+        if (!p.eposta_dogrulandi) {
+          await api('PUT', `/admin/users/${p.id}`, { email: to, email_confirm: true }); c.p = await byId(p.id)
+          try { await send(p, to, 'POST', '/otp', { email: to, create_user: false }) } catch (e) { throw e instanceof AuthError ? new Error(`Yeni adresiniz kaydedildi, ama doğrulama kodu gönderilemedi. ${e.message}`) : e }
+          return mask(to)
+        }
       }
-      await (to === old || !old ? send(p, to, 'POST', '/otp', { email: to, create_user: false }) : send(p, to, 'PUT', '/user', { email: to }, c.t.a))
+      await (to === old ? send(p, to, 'POST', '/otp', { email: to, create_user: false }) : send(p, to, 'PUT', '/user', { email: to }, c.t.a))
       return mask(to)
     },
     async emailDone(c, code) {

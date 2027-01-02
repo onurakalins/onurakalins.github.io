@@ -110,6 +110,11 @@ describe('Supabase hesapları', () => {
   it('doğrulanmış adres, yeni adrese gelen kodla değişir; kod yazılmadan eskisi geçerlidir', async () => {
     const a = await moved(); await a.emailStart('yeni@ornek.com', 'cok-gizli-1'); expect(a.state().user.email).toBe('ben@ornek.com'); expect((await a.list())[0].email).toBe('ben@ornek.com'); expect(await a.emailDone(code('yeni@ornek.com'))).toMatchObject({ email: 'yeni@ornek.com', emailOk: true }); expect((await a.list())[0].email).toBe('yeni@ornek.com'); await pc().login('yeni@ornek.com', 'cok-gizli-1'); await expect(pc().login('ben@ornek.com', 'cok-gizli-1')).rejects.toThrow('yanlış')
   })
+  it('yanlış yazılmış, doğrulanmamış adres posta hesabı olmadan da şifreyle düzelir', async () => {
+    const d = await doc(); d.users[0].emailOk = false; await pc().move('http://127.0.0.1', await setupCode(), d); const a = pc(); await a.login('admin', 'cok-gizli-1'); m.fail = 'Error sending magic link email'
+    await expect(a.emailStart('dogru@ornek.com', 'yanlis-sifre')).rejects.toThrow('Şu anki şifre'); expect((await a.list())[0].email).toBe('ben@ornek.com'); await expect(a.emailStart('dogru@ornek.com', 'cok-gizli-1')).rejects.toThrow('kaydedildi, ama doğrulama kodu gönderilemedi'); expect(a.state().user).toMatchObject({ email: 'dogru@ornek.com', emailOk: false }); expect((await a.list())[0].email).toBe('dogru@ornek.com')
+    await expect(pc().login('ben@ornek.com', 'cok-gizli-1')).rejects.toThrow('yanlış'); await pc().login('dogru@ornek.com', 'cok-gizli-1'); m.fail = ''; await a.emailStart('dogru@ornek.com', ''); expect(await a.emailDone(code('dogru@ornek.com'))).toMatchObject({ emailOk: true })
+  })
   it('internet yokken bu bilgisayarda girmiş kullanıcı 14 gün girebilir, yönetim yapamaz', async () => {
     const a = await moved(), b = pc(); a.logout(); down = true; await expect(b.login('admin', 'cok-gizli-1')).rejects.toThrow('ulaşılamadı'); await expect(a.login('admin', 'yanlis-1')).rejects.toThrow('yanlış'); expect((await a.login('ben@ornek.com', 'cok-gizli-1')).user.offline).toBe(true); expect(a.signedIn()).toBe(true); await expect(a.list()).rejects.toThrow('İnternetsiz'); await a.refresh(); expect(a.ended()).toBe(0)
     a.logout(); now += 15 * 864e5; await expect(a.login('admin', 'cok-gizli-1')).rejects.toThrow('14 günde'); expect(JSON.stringify(a.file())).not.toContain('cok-gizli-1')
