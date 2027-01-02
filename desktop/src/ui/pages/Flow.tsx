@@ -147,7 +147,7 @@ function Editor({ flow }: { flow: Flow }) {
       <Button kind="ghost" onClick={() => go('akis')}>Akışlar</Button>
       <input className="title" aria-label="Akış adı" value={flow.name} onChange={e => setFlow(f => ({ ...f, name: e.target.value }))} />
       <select aria-label="Tesis" value={flow.siteId} onChange={e => setFlow(f => ({ ...f, siteId: e.target.value }))}>{s.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-      <select aria-label="Yıl" value={flow.year} onChange={e => setFlow(f => ({ ...f, year: +e.target.value }))}>{Array.from({ length: 7 }, (_, i) => new Date().getFullYear() + 1 - i).map(y => <option key={y}>{y}</option>)}</select>
+      <select aria-label="Yıl" value={flow.year} onChange={e => setFlow(f => ({ ...f, year: +e.target.value }))}>{Array.from({ length: 7 }, (_, i) => new Date().getFullYear() + 1 - i).map(y => <option key={y} value={y}>{y}</option>)}</select>
       <span className="grow" />
       <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'tuval', label: 'Tuval' }, { value: 'sankey', label: 'Sankey' }]} />
       <Button kind="ghost" aria-label="Akışı sil" icon={<Trash2 size={16} />} onClick={() => { update(x => ({ ...x, flows: x.flows.filter(f => f.id !== flow.id) }), 'Akış silindi'); go('akis') }} />

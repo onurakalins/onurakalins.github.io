@@ -23,7 +23,7 @@ export function NameMeters({ onClose }: { onClose: () => void }) {
       <td><b>{g.tag}</b></td><td><input aria-label={`${g.tag} adı`} value={g.name} onChange={e => set(g.tag, { name: e.target.value })} /></td>
       <td><select aria-label={`${g.tag} tesisi`} value={g.siteId} onChange={e => set(g.tag, { siteId: e.target.value })}><option value="">Seçin</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
       <td><input aria-label={`${g.tag} ölçülen`} value={g.medium} onChange={e => set(g.tag, { medium: e.target.value })} /></td>
-      <td><select aria-label={`${g.tag} birimi`} value={g.unit} onChange={e => set(g.tag, { unit: e.target.value })}><option value="">Seçin</option>{UNITS.map(u => <option key={u}>{u}</option>)}</select></td></tr>)}</tbody></table></Modal>
+      <td><select aria-label={`${g.tag} birimi`} value={g.unit} onChange={e => set(g.tag, { unit: e.target.value })}><option value="">Seçin</option>{UNITS.map(u => <option key={u} value={u}>{u}</option>)}</select></td></tr>)}</tbody></table></Modal>
 }
 
 type Col = 'name' | 'site' | 'medium' | 'total'
@@ -45,7 +45,7 @@ export function Readings() {
     <div className="filters">
       <label>Ara<input value={q} onChange={e => setQ(e.target.value)} placeholder="Ad ya da etiket" /></label>
       <label>Tesis<select value={site} onChange={e => setSite(e.target.value)}><option value="">Hepsi ({nf(all.length)})</option>{s.sites.filter(x => count(x.id)).map(x => <option key={x.id} value={x.id}>{x.name} ({nf(count(x.id))})</option>)}{!!count('') && <option value="-">Tesisi belli değil ({nf(count(''))})</option>}</select></label>
-      <label>Ölçülen<select value={medium} onChange={e => setMedium(e.target.value)}><option value="">Hepsi</option>{[...new Set(all.map(r => r.medium).filter(Boolean))].sort(text).map(m => <option key={m}>{m}</option>)}</select></label>
+      <label>Ölçülen<select value={medium} onChange={e => setMedium(e.target.value)}><option value="">Hepsi</option>{[...new Set(all.map(r => r.medium).filter(Boolean))].sort(text).map(m => <option key={m} value={m}>{m}</option>)}</select></label>
       {(q || site || medium) && <Button kind="ghost" onClick={() => { setQ(''); setSite(''); setMedium('') }}>Filtreleri temizle</Button>}
     </div>
     {!!missing && <Panel title={`${nf(missing)} sayaç ana veride kayıtlı değil`} sub="Aşağıda önerilen adlarla görünüyorlar. Kaydedince enerji akışında seçilebilir ve faturayla karşılaştırılırlar." actions={<Button kind="primary" onClick={() => setNaming(true)}>Adları gözden geçir ve kaydet</Button>}>{null}</Panel>}

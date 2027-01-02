@@ -1,3 +1,4 @@
+import { loc } from '../../engine/bicim'
 import { useState } from 'react'
 import { FileSpreadsheet, Upload } from 'lucide-react'
 import { emptyMapping, guessFields, guessTarget, suggestValues } from '../../engine/importer'
@@ -53,7 +54,7 @@ export function ImportPage() {
         <input type="file" accept=".xlsx,.csv,.txt" onChange={e => { run(open(e.target.files?.[0])); e.target.value = '' }} /></label>
       <TemplateList />
       {!!s.batches.length && <Panel title="Aktarım geçmişi" sub="Excel'den alınan ve SAP'den çekilen kayıtlar. Bir aktarımı silerseniz onunla gelen kayıtlar da silinir."><table><thead><tr><th>Tarih</th><th>Kaynak</th><th>Veri türü</th><th className="r">Aktarılan</th><th className="r">Atlanan</th><th /></tr></thead><tbody>{s.batches.map(b => <tr key={b.id}>
-        <td>{new Date(b.at).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{b.name}</td><td>{TARGETS.find(t => t.value === b.target)?.label}</td><td className="r">{nf(b.rows)}</td><td className="r">{nf(b.skipped)}</td>
+        <td>{new Date(b.at).toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{b.name}</td><td>{TARGETS.find(t => t.value === b.target)?.label}</td><td className="r">{nf(b.rows)}</td><td className="r">{nf(b.skipped)}</td>
         <td className="r">{b.target !== 'uretim' && b.id !== 'b0' && <Button kind="ghost" onClick={() => undoBatch(b.id)}>Bu aktarımı sil</Button>}</td></tr>)}</tbody></table></Panel>}
     </> : <>
       <div className="filters"><span className="fileName"><FileSpreadsheet size={18} aria-hidden />{file}</span><KindSelect value={m.target} onChange={choose} />{sheets.length > 1 && <Select label="Sayfa" value={String(at)} onChange={v => pick(sheets, +v)} options={sheets.map((x, i) => ({ value: String(i), label: `${x.name} (${nf(x.rows.length)} satır)` }))} />}</div>

@@ -1,3 +1,4 @@
+import { loc } from './bicim'
 import { unitEmission } from './calc'
 import { computeFlow, flowByProduct } from './flow'
 import { inboundOf, isFreightFactor, outboundOf, type Hauled } from './tasimaUrun'
@@ -28,7 +29,7 @@ export interface Pcf {
   warnings: string[]
 }
 
-const two = (v: number) => v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const two = (v: number) => v.toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export function computePcf(state: AppState, factors: Map<string, Factor>, p: Product, year: number): Pcf {
   const stages = Object.fromEntries(STAGES.map(s => [s.key, 0])) as Record<StageKey, number>
   const items: PcfItem[] = [], warnings: string[] = []
@@ -49,7 +50,7 @@ export function computePcf(state: AppState, factors: Map<string, Factor>, p: Pro
   for (const stage of ['tasima', 'dagitim'] as const) for (const h of hauled[stage].lines) {
     const rate = h.kg / h.tons, kg = rate * h.perUnit
     stages[stage] += kg
-    items.push({ stage, name: stage === 'tasima' ? `${h.name}, gelen sevkiyatlar` : h.name, kg, origin: 'sevkiyat', note: `${h.count.toLocaleString('tr-TR')} sevkiyat, ${two(h.tons)} t, ton başına ${two(rate)} kg CO₂e` })
+    items.push({ stage, name: stage === 'tasima' ? `${h.name}, gelen sevkiyatlar` : h.name, kg, origin: 'sevkiyat', note: `${h.count.toLocaleString(loc())} sevkiyat, ${two(h.tons)} t, ton başına ${two(rate)} kg CO₂e` })
   }
   const flow = state.flows.find(f => f.id === p.flowId)
   if (flow) {

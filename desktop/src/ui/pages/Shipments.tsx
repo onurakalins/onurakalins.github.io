@@ -1,3 +1,4 @@
+import { gun } from '../../engine/bicim'
 import { useId, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { fleetOf, OWNERS, plateKey, showPlate } from '../../engine/arac'
@@ -13,7 +14,7 @@ import { downloadTemplate } from '../Sablon'
 import { ShipmentImport } from './ShipmentImport'
 
 const PAGE = 100, t = (kg: number | null) => kg == null ? '—' : exact(kg / 1000)
-export const dayLabel = (d: string) => d.split('-').reverse().join('.')
+export const dayLabel = gun
 const remembered = () => { try { return localStorage.getItem('yaprak-iso14083') !== 'kapali' } catch { return true } }
 /** Sevkiyatın yolu tek satırda: Gebze → Ambarlı → Hamburg */
 const path = (r: ShipmentResult) => r.legs.reduce((a, l) => !l.route ? a : a.at(-1) === l.route.origin ? [...a, l.route.destination] : [...a, l.route.origin, l.route.destination], [] as string[]).join(' → ')

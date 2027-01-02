@@ -1,3 +1,4 @@
+import { loc } from './bicim'
 import { unitEmission } from './calc'
 import { convert } from './units'
 import type { AppState, Factor, Flow, FlowEdge, FlowNode, GwpSet, Scope } from './types'
@@ -193,7 +194,7 @@ function split(n: FlowNode, outs: FlowEdge[], byId: Map<string, FlowNode>, res: 
   if (rest > 1e-6) issues.push({ level: 'uyari', nodeId: n.id, text: `${n.name}: giriş miktarının %${fmt(rest * 100)} kadarı hiçbir sayaçta görünmüyor; bu pay dağıtılmadı.` })
   return { shares: values.map(v => ({ share: v! / total!, basis: 'sayac' })), lost: rest > 1e-6 ? rest : 0 }
 }
-const fmt = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
+const fmt = (n: number) => n.toLocaleString(loc(), { maximumFractionDigits: 2 })
 
 export interface ProductShare { s1: number; s2: number; s3: number; total: number; gj: number; steps: { nodeId: string; name: string; kg: number }[] }
 

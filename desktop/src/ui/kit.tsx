@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { AlertTriangle, CircleX, Info, X } from 'lucide-react'
-import { parseTyped } from '../engine/bicim'
+import { parseTyped, loc } from '../engine/bicim'
 import type { TableName } from '../engine/veritabani'
 import { Refresh } from './Refresh'
 
@@ -23,7 +23,7 @@ export function Panel({ title, sub, actions, children, className = '' }: { title
 const STEP = 300
 /** Uzun listenin tamamı kendi içinde kayan tabloda; çok büyük dosyada satırlar bölüm bölüm açılır. */
 export function LongTable<T>({ label, head, rows, row }: { label: string; head: ReactNode; rows: T[]; row: (x: T, i: number) => ReactNode }) {
-  const [n, setN] = useState(STEP), nf = (v: number) => v.toLocaleString('tr-TR')
+  const [n, setN] = useState(STEP), nf = (v: number) => v.toLocaleString(loc())
   return <><div className="scroll long" tabIndex={0} role="region" aria-label={label}><table><thead><tr>{head}</tr></thead><tbody>{rows.slice(0, n).map(row)}</tbody></table></div>
     <p className="muted rowcount">{rows.length > n ? <>{`${nf(rows.length)} satırdan ilk ${nf(n)} satır listede. `}<button type="button" className="linkish" onClick={() => setN(n + STEP)}>{`Sonraki ${nf(Math.min(STEP, rows.length - n))} satırı göster`}</button></> : `${nf(rows.length)} satırın tamamı listede.`}</p></>
 }
@@ -36,7 +36,7 @@ export function Text({ label, value, onChange, hint, span, type = 'text', placeh
 }
 /** Türkçe sayı girişi: virgül ondalık, nokta binlik. Yazarken metni korur. */
 export function NumInput({ id, value, onChange, nullable, unit, year, ...rest }: { year?: boolean; id?: string; value: number | null | undefined; onChange: (v: number | null) => void; nullable?: boolean; unit?: string; placeholder?: string; 'aria-label'?: string; disabled?: boolean }) {
-  const parse = parseTyped, show = (v: number | null | undefined) => v == null ? '' : v.toLocaleString('tr-TR', { maximumFractionDigits: 8, useGrouping: !year })
+  const parse = parseTyped, show = (v: number | null | undefined) => v == null ? '' : v.toLocaleString(loc(), { maximumFractionDigits: 8, useGrouping: !year })
   const [text, setText] = useState(show(value))
   const focus = useRef(false)
   useEffect(() => { if (!focus.current) setText(show(value)) }, [value])

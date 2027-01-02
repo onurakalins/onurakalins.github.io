@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2027-01-02",
+    "items": [
+      "Program artık İngilizce de çalışır: sağ üstteki dil düğmesiyle bütün ekranlar, uyarılar, şablonlar ve Excel çıktıları İngilizceye geçer. Kayıtlarınız ve hesap aynı kalır.",
+      "GRI ve ISO 14064-1 raporlarında rapor dili ayrıca seçilir. Ekranı Türkçe kullanırken İngilizce rapor alabilirsiniz.",
+      "İngilizce ekranda sayılar 1,234.56, yüzdeler 12.5% biçiminde yazılır ve okunur.",
+      "İngilizce başlıklı Excel ve CSV dosyaları kendiliğinden eşlenir."
+    ],
+    "en": [
+      "The program now also works in English: the language button at the top right switches all screens, warnings, templates and Excel files. Your records and the calculation stay the same.",
+      "The report language of the GRI and ISO 14064-1 reports is selected separately.",
+      "In English, numbers are written and read as 1,234.56 and percentages as 12.5%.",
+      "Excel and CSV files with English column names are mapped automatically."
+    ]
+  },
+  {
     "version": "0.36.0",
     "date": "2027-01-02",
     "items": [
@@ -11,6 +27,16 @@
       "Düzeltme: sayı kutusuna 12.5 yazılınca 125 okunuyordu, artık 12,5 okunur. Dosyalarda sütunun düzenine uymayan sayı yanlış okunmaz, satır hatalı gösterilir.",
       "Düzeltme: ana sayfa, her ayda tek kayıt olsa bile verinin tamam olduğunu yazıyordu.",
       "Türkiye elektrik faktörü yurt dışındaki bir tesiste kullanılırsa program uyarır. Ciro için para birimi seçilir."
+    ],
+    "en": [
+      "New Data control page: finds records without a factor or site, duplicates, negative values, records in future months, values far from the other months and missing months. Each item opens the record concerned, and you can accept a correct one with a reason.",
+      "Yearly approval and lock: once an administrator approves the year, its records do not change and data from connected systems cannot change them. If a factor or setting changes later, the difference from the approved total is shown source by source.",
+      "The GRI and ISO 14064-1 reports state the approval, the fingerprint of the records and the open items.",
+      "Uncertainty is now calculated: enter the quantity and factor rates of each source and the program finds the uncertainty of the total.",
+      "Viewer role: an auditor sees the data and takes reports, but cannot change any record.",
+      "Fixed: 12.5 typed in a number field was read as 125. A number in a file that does not fit the pattern of its column is no longer misread; the row is shown as an error.",
+      "Fixed: the home page reported complete data even if each month had only one record.",
+      "The program warns if the Turkish electricity factor is used for a site abroad. A currency can be selected for revenue."
     ]
   },
   {
@@ -21,6 +47,11 @@
       "Şablonlarda zorunlu sütunlar koyu yeşil, açılır listeler programdaki kayıtlarınızdan gelir. İkinci sayfa her sütuna ne yazılacağını örnekle anlatır.",
       "Doldurduğunuz dosyayı Excel aktarımı sayfasına bırakmanız yeter. Hangi veri olduğunu program tanır, yanlış tanırsa \"Dosyada ne var?\" kutusundan değiştirirsiniz.",
       "Ana veri, güzergâh ve sevkiyat sayfalarına \"Şablonu indir\" düğmesi eklendi."
+    ],
+    "en": [
+      "The Excel import page has a separate template for every kind of data, from sites and suppliers to shipments and vehicle fuel.",
+      "In the templates, required columns are dark green and lists come from your records. The second sheet explains every column with examples.",
+      "Drop the completed file on the Excel import page. The program recognises what it contains."
     ]
   },
   {

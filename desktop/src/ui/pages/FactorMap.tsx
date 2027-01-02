@@ -1,3 +1,4 @@
+import { both } from '../../dil'
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { unitEmission } from '../../engine/calc'
@@ -22,7 +23,7 @@ export function FactorMap({ start }: { start?: string }) {
   const choice = (t: MapTarget): Choice | undefined => mine[t.key] === null ? undefined : mine[t.key] ?? auto.get(t.key)
   const set = (t: MapTarget, c: Choice | null) => setMine(m => ({ ...m, [t.key]: c }))
   const pickOf = (t: MapTarget, c: Choice): MapPick => ({ target: t, factorId: c.factorId, perUnit: c.perUnit })
-  const list = targets.filter(t => (!only || !t.factorId) && (!q || fold(`${t.code} ${t.name} ${t.sub ?? ''} ${factors.get(t.factorId)?.name ?? ''}`).includes(fold(q))))
+  const list = targets.filter(t => (!only || !t.factorId) && (!q || fold(`${t.code} ${t.name} ${t.sub ?? ''} ${both(factors.get(t.factorId)?.name)}`).includes(fold(q))))
     .sort((a, b) => Number(!!auto.get(b.key)) - Number(!!auto.get(a.key)))
   const picks = targets.flatMap(t => { const c = choice(t); return c?.on ? [pickOf(t, c)] : [] }), ready = picks.filter(p => pickRate(s, factors, p) != null), stuck = picks.length - ready.length
   const bare = targets.filter(t => !t.factorId).length, lost = view === 'faaliyet' ? ready.filter(p => losesEnergy(factors.get(p.target.factorId), factors.get(p.factorId), s.company.gwp)).length : 0

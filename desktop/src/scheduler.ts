@@ -1,3 +1,4 @@
+import { T } from './dil'
 import { parsePayload, rowsFromJson, type RawRow } from './engine/importer'
 import { applyMaster, decideMaster, describeMaster, flatten, writes } from './engine/master'
 import { applyShipments } from './engine/tasima'
@@ -71,7 +72,7 @@ const retry = new Map<string, { at: number; n: number }>()
 export const clearRetry = (id: string) => { retry.delete(id) }
 
 /** Pencere kapalıysa işletim sistemi bildirimi de gösterilir. */
-const alarm = (text: string) => { toast(text, 'hata'); void native!.notify(text).catch(() => {}) }
+const alarm = (text: string) => { toast(text, 'hata'); void native!.notify(T(text)).catch(() => {}) }
 
 async function runAuto(c: Connection) {
   try {

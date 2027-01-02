@@ -1,3 +1,4 @@
+import { en } from '../dil/cevir'
 import { convert, normUnit } from './units'
 import { codeKey, MAT, materialRate } from './master'
 import { resolvePurchase } from './tedarikci'
@@ -99,6 +100,8 @@ export function guessFields(columns: string[], target: ImportTarget): Record<str
   const out: Record<string, string> = {}, used = new Set<string>()
   const defs = FIELDS[target]
   const cols = columns.map(c => [c, fold(c)] as const)
+  // İngilizce indirilen şablonun başlıkları
+  for (const d of defs) { const h = cols.find(([c, f]) => !used.has(c) && f === fold(en(d.label))); if (h) { out[d.key] = h[0]; used.add(h[0]) } }
   for (const exact of [true, false]) for (const d of defs) {
     if (out[d.key]) continue
     const hit = cols.find(([c, f]) => !used.has(c) && d.guess.some(g => exact ? f === g : g.length > 2 && f.includes(g)))
@@ -113,7 +116,7 @@ export function guessFactor(value: string, unit: string | null, factors: Factor[
   let best: string | null = null, score = 0
   for (const f of factors) {
     if (f.supplier) continue // yalnızca malzeme ve tedarikçi üzerinden bulunur
-    const names = [fold(f.name), ...(f.aliases ?? [])]
+    const names = [fold(f.name), fold(en(f.name)), ...(f.aliases ?? [])]
     let s = 0
     for (const n of names) {
       if (n === v) s = Math.max(s, 100)
@@ -127,25 +130,31 @@ export function guessFactor(value: string, unit: string | null, factors: Factor[
 
 export const distinct = (rows: RawRow[], col?: string) => col ? [...new Set(rows.map(r => String(r[col] ?? '').trim()).filter(Boolean))] : []
 
+/** Adıyla bulur. İngilizce şablonun listesi adı çevrilmiş verebilir; kendi adı tutmazsa İngilizcesine bakılır. */
+export function nameFinder<T extends { name: string }>(list: T[]): (t: string) => T | undefined {
+  const own = new Map(list.map(x => [fold(x.name), x])); let other: Map<string, T> | undefined
+  return t => { const k = fold(t); return k ? own.get(k) ?? (other ??= new Map(list.map(x => [fold(en(x.name)), x]))).get(k) : undefined }
+}
+
 export function suggestValues(rows: RawRow[], m: Mapping, state: AppState, factors: Factor[]): Mapping['values'] {
-  const values = structuredClone(m.values), byCode = new Map(state.materials.map(x => [codeKey(x.code), x])), byName = new Map(state.materials.map(x => [fold(x.name), x]))
+  const values = structuredClone(m.values), byCode = new Map(state.materials.map(x => [codeKey(x.code), x])), byName = nameFinder(state.materials), siteName = nameFinder(state.sites), productName = nameFinder(state.products)
   for (const v of distinct(rows, m.fields.factor)) if (!values.factor[v]) {
     const u = m.fields.unit ? rows.find(r => String(r[m.fields.factor] ?? '').trim() === v)?.[m.fields.unit] : null
-    const mat = byCode.get(codeKey(v)) ?? byName.get(fold(v))
+    const mat = byCode.get(codeKey(v)) ?? byName(v)
     const g = mat ? MAT + mat.id : guessFactor(v, u ? normUnit(String(u)) : null, factors)
     if (g) values.factor[v] = g
   }
   for (const v of distinct(rows, m.fields.site)) if (!values.site[v]) {
-    const s = state.sites.find(s => codeKey(s.code) === codeKey(v) || fold(s.name) === fold(v)) ?? state.sites.find(s => fold(v).length > 2 && fold(s.name).includes(fold(v)))
+    const s = state.sites.find(s => codeKey(s.code) === codeKey(v)) ?? siteName(v) ?? state.sites.find(s => fold(v).length > 2 && fold(s.name).includes(fold(v)))
     if (s) values.site[v] = s.id
   }
   for (const v of distinct(rows, m.fields.product)) if (!values.product[v]) {
-    const p = state.products.find(p => codeKey(p.sku) === codeKey(v) || fold(p.name) === fold(v))
+    const p = state.products.find(p => codeKey(p.sku) === codeKey(v)) ?? productName(v)
     if (p) values.product[v] = p.id
   }
   if (m.fields.partner && m.target === 'faaliyet') {
-    const code = new Map(state.partners.map(x => [codeKey(x.code), x.id])), name = new Map(state.partners.map(x => [fold(x.name), x.id])), to = (values.partner ??= {})
-    for (const v of distinct(rows, m.fields.partner)) if (!to[v]) { const p = code.get(codeKey(v)) ?? name.get(fold(v)); if (p) to[v] = p }
+    const code = new Map(state.partners.map(x => [codeKey(x.code), x.id])), name = nameFinder(state.partners), to = (values.partner ??= {})
+    for (const v of distinct(rows, m.fields.partner)) if (!to[v]) { const p = code.get(codeKey(v)) ?? name(v)?.id; if (p) to[v] = p }
   }
   return values
 }

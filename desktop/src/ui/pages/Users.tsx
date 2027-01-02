@@ -1,3 +1,4 @@
+import { loc, shortDate } from '../../engine/bicim'
 import { useEffect, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { native, refreshAuth, run, toast, useAuth, type Account } from '../../store'
@@ -6,7 +7,7 @@ import { CodeBox } from '../Auth'
 
 type Draft = { username: string; name: string; role: Account['role']; active: boolean; password: string; email: string; isNew: boolean; me?: boolean }
 const ROLE = { yonetici: 'Yönetici', kullanici: 'Kullanıcı', izleyici: 'İzleyici' } as const
-const when = (t: string | null) => t ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : 'Henüz girmedi'
+const when = (t: string | null) => t ? new Date(t).toLocaleString(loc(), { dateStyle: shortDate(), timeStyle: 'short' }) : 'Henüz girmedi'
 
 export function Users() {
   const cloud = useAuth()?.cloud

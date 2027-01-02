@@ -1,3 +1,4 @@
+import { both } from '../dil'
 import { useMemo, useState } from 'react'
 import { unitEmission } from '../engine/calc'
 import { fold } from '../engine/importer'
@@ -7,7 +8,7 @@ import { Empty, Modal, ScopeTag, Select, sourceLabel, Text } from './kit'
 
 /** Binlerce faktör arasında ad, grup, kod ve kaynakta arama; sözcüklerin hepsi geçmeli */
 export function useFactorSearch(pool: Factor[]) {
-  const index = useMemo(() => pool.map(f => [f, fold(`${f.name} ${f.group} ${f.code ?? ''} ${f.source} ${(f.aliases ?? []).join(' ')}`)] as const), [pool])
+  const index = useMemo(() => pool.map(f => [f, fold(`${both(f.name, f.group)} ${f.code ?? ''} ${f.source} ${(f.aliases ?? []).join(' ')}`)] as const), [pool])
   return (q: string) => { const w = fold(q).split(/\s+/).filter(Boolean); return w.length ? index.filter(([, t]) => w.every(x => t.includes(x))).map(([f]) => f) : pool }
 }
 export function usePackOptions() {

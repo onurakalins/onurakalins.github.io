@@ -1,3 +1,4 @@
+import { en } from '../dil/cevir'
 import { S3_CATEGORIES, unitEmission } from './calc'
 import { detectDecimal, fold, parseNumber, type RawRow } from './importer'
 import { codeKey, MAT, materialRate } from './master'
@@ -25,7 +26,7 @@ export type PackCols = Partial<Record<PackField, string>>
 export function guessPackColumns(columns: string[]): PackCols {
   const out: PackCols = {}, used = new Set<string>(), cols = columns.map(c => [c, fold(c).replace(/\s+/g, ' ')] as const)
   const take = (k: PackField, hit?: readonly [string, string]) => { if (hit) { out[k] = hit[0]; used.add(hit[0]) } }
-  const tests: ((f: typeof PACK_FIELDS[0], c: string) => boolean)[] = [(f, c) => fold(f.label) === c, (f, c) => f.guess.includes(c)]
+  const tests: ((f: typeof PACK_FIELDS[0], c: string) => boolean)[] = [(f, c) => fold(f.label) === c || fold(en(f.label)) === c, (f, c) => f.guess.includes(c)]
   for (const t of tests) for (const f of PACK_FIELDS) if (!out[f.key]) take(f.key, cols.find(([c, x]) => !used.has(c) && t(f, x)))
   if (!out.value) take('value', cols.find(([c, x]) => !used.has(c) && /co2|conversion factor|emisyon fakt|emission factor/.test(x)))
   return out

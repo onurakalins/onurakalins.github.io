@@ -1,3 +1,5 @@
+import { lang } from '../../dil'
+import { loc } from '../../engine/bicim'
 import { useCallback, useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 import history from '../../data/surumler.json'
@@ -24,6 +26,6 @@ export function UpdatePage() {
         : next ? <p>Program {next.size ? `${nf(next.size / 1e6)} MB indirir, ` : ''}kapanır, güncellenir ve yeniden açılır. <a className="linkish" href={next.url} target="_blank" rel="noreferrer">Neler değişti?</a></p>
         : <p className="muted">Program yalnızca bu sayfa açıldığında github.com adresine bağlanır. Verileriniz gönderilmez.</p>}
     </Panel>
-    <Panel title="Sürüm geçmişi"><div className="history">{history.map(h => <section key={h.version}><h3>{h.version}{h.version === version && <span className="state ok">Yüklü</span>}</h3><small>{new Date(h.date).toLocaleDateString('tr-TR', { dateStyle: 'long' })}</small><ul>{h.items.map(t => <li key={t}>{t}</li>)}</ul></section>)}</div></Panel>
+    <Panel title="Sürüm geçmişi"><div className="history">{(history as { version: string; date: string; items: string[]; en?: string[] }[]).filter(h => lang() === 'tr' || h.en).map(h => <section key={h.version}><h3>{h.version}{h.version === version && <span className="state ok">Yüklü</span>}</h3><small>{new Date(h.date).toLocaleDateString(loc(), { dateStyle: 'long' })}</small><ul>{(lang() === 'en' ? h.en! : h.items).map(t => <li key={t}>{t}</li>)}</ul></section>)}</div></Panel>
   </Page>
 }

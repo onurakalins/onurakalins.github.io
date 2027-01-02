@@ -1,3 +1,4 @@
+import { loc, shortDate } from '../../engine/bicim'
 import { useMemo } from 'react'
 import { applyParsed, detectDecimal, distinct, FIELDS, guessFields, parseRows, SKIP, suggestValues, type RawRow } from '../../engine/importer'
 import { applySync, changes, planSync, rowLimitHit, type SyncStatus } from '../../engine/sync'
@@ -58,9 +59,9 @@ export function Mapper({ rows, columns, mapping: m, setMapping, onDone, source, 
     <Panel title="Sütunları eşleyin" sub={`${nf(rows.length)} satır, ${columns.length} sütun bulundu`} actions={source !== 'excel' && <Segmented label="Veri türü" value={m.target} onChange={setTarget} options={TARGETS} />}>
       <div className="maprows">{defs.map(d => <div key={d.key} className={d.required && !m.fields[d.key] && !m.fixed[d.key] ? 'todo' : ''}>
         <label htmlFor={`m-${d.key}`}>{d.label}{d.required && <abbr title="Zorunlu">*</abbr>}{d.hint && <small>{d.hint}</small>}</label>
-        <select id={`m-${d.key}`} value={m.fields[d.key] ?? ''} onChange={e => setField(d.key, e.target.value)}><option value="">{d.required ? 'Sütun seçin' : 'Yok'}</option>{columns.map(c => <option key={c}>{c}</option>)}</select>
+        <select id={`m-${d.key}`} value={m.fields[d.key] ?? ''} onChange={e => setField(d.key, e.target.value)}><option value="">{d.required ? 'Sütun seçin' : 'Yok'}</option>{columns.map(c => <option key={c} value={c}>{c}</option>)}</select>
         {!m.fields[d.key] && (d.key === 'site' || d.key === 'factor' || d.key === 'product' || d.key === 'partner' && !!partnerOpts.length) ? <select aria-label={`${d.label}, tüm satırlar için`} value={m.fixed[d.key] ?? ''} onChange={e => choose(e.target.value, v => setFixed(d.key, v))}><option value="">ya da tüm satırlar için seçin</option><Options options={d.key === 'site' ? siteOpts : d.key === 'factor' ? options : d.key === 'partner' ? partnerOpts : prodOpts} /></select>
-          : <span className="sample">{m.fields[d.key] && rows.slice(0, 3).map(r => r[m.fields[d.key]]).map(v => v instanceof Date ? v.toLocaleDateString('tr-TR') : String(v ?? '')).join(', ')}</span>}
+          : <span className="sample">{m.fields[d.key] && rows.slice(0, 3).map(r => r[m.fields[d.key]]).map(v => v instanceof Date ? v.toLocaleDateString(loc(), { dateStyle: shortDate() }) : String(v ?? '')).join(', ')}</span>}
       </div>)}
         <div className={ambiguous ? 'todo' : ''}><label htmlFor="m-dec">Ondalık ayracı</label>
           <select id="m-dec" value={m.decimal} onChange={e => setMapping({ ...m, decimal: e.target.value as Mapping['decimal'] })}><option value="auto">Otomatik algıla</option><option value=",">Virgül: 1.234,56</option><option value=".">Nokta: 1,234.56</option></select>

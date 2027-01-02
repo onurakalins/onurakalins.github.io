@@ -1,3 +1,4 @@
+import { loc, shortDate } from '../../engine/bicim'
 import { useCallback, useEffect, useState } from 'react'
 import { ExternalLink, Link2, Upload } from 'lucide-react'
 import { isBlank } from '../../data/ornek'
@@ -8,7 +9,7 @@ import { Button, Modal, Notes, Page, Panel } from '../kit'
 import { useSync } from '../Refresh'
 import { ConnectModal } from './WebForms'
 
-const when = (t: string) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })
+const when = (t: string) => new Date(t).toLocaleString(loc(), { dateStyle: shortDate(), timeStyle: 'short' })
 const SUB = 'Karbon verisi Supabase projenizdeki tablolarda durur. Ekranlar bu tablolardan okur, yaptığınız değişiklikler oraya yazılır.'
 
 /** Projedeki şirketler. Bağlı değilse null */

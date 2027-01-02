@@ -1,3 +1,4 @@
+import { en } from '../dil/cevir'
 import { FIELDS, fold } from './importer'
 import { ASSET_KINDS, CHOICES, MASTER, type MasterField, type MasterKind } from './master'
 import { DIRECTIONS, MODES, SHIP_FIELDS, vehiclesOf, type ShipField } from './tasima'
@@ -89,4 +90,4 @@ const NOTE: Record<string, string> = {
 }
 
 /** Yüklenen sayfa bizim şablonumuzsa hangi veri olduğu sayfanın adından anlaşılır */
-export const kindOfSheet = (name: string): SheetKind | undefined => TEMPLATE_KINDS.find(k => fold(sheetTitle(k)) === fold(name))
+export const kindOfSheet = (name: string): SheetKind | undefined => TEMPLATE_KINDS.find(k => [sheetTitle(k), en(sheetTitle(k))].some(t => fold(t).slice(0, 31) === fold(name).slice(0, 31)))

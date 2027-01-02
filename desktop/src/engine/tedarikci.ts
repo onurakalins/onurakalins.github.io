@@ -1,3 +1,4 @@
+import { loc } from './bicim'
 import { S3_CATEGORIES, unitEmission, type Row } from './calc'
 import { detectDecimal, fold, guessFactor, parseNumber, parsePeriod, type RawRow } from './importer'
 import { codeKey, materialRate, resolveLine, resolveMaterial, type Resolved } from './master'
@@ -323,7 +324,7 @@ export interface Check {
   average: number | null
   parts?: { name: string; kg: number }[]
 }
-const n2 = (v: number) => v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const n2 = (v: number) => v.toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const isTR = (c: string) => /^(tr|tur|turkiye|turkey)$/.test(fold(c))
 
 export function production(p: Production, m: Material, factors: Map<string, Factor>, gwp: GwpSet, country: string): { co2e: number | null; parts: { name: string; kg: number }[]; errors: string[] } {
@@ -392,11 +393,11 @@ const transportTwice = (s: AppState, factors: Map<string, Factor>, materialId: s
 /* ---------- Onay ---------- */
 const GROUP = 'Tedarikçi değerleri'
 const catOf = (m: Material, factors: Map<string, Factor>) => { const f = factors.get(m.factorId); return f?.scope === 3 && f.s3cat && S3_CATEGORIES[f.s3cat] ? f.s3cat : 1 }
-const amount = (q: number, u: string) => `${q.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} ${u}`
+const amount = (q: number, u: string) => `${q.toLocaleString(loc(), { maximumFractionDigits: 3 })} ${u}`
 
 function toFactor(s: AppState, factors: Map<string, Factor>, d: Draft, co2e: number, id: string, at: string): Factor {
   const m = s.materials.find(x => x.id === d.materialId)!, p = s.partners.find(x => x.id === d.partnerId)!, t = (v: string) => v.trim() || undefined
-  const calc = d.prod && [`${amount(d.prod.output, m.unit)} üretim`, ...d.prod.inputs.map(i => `${i.name} ${amount(i.qty, i.unit)}`), ...(d.prod.processT ? [`proses ${amount(d.prod.processT, 't CO₂')}`] : []), ...(d.prod.grid != null ? [`elektrik ${d.prod.grid.toLocaleString('tr-TR', { maximumFractionDigits: 4 })} kg CO₂e/kWh`] : [])].join(', ')
+  const calc = d.prod && [`${amount(d.prod.output, m.unit)} üretim`, ...d.prod.inputs.map(i => `${i.name} ${amount(i.qty, i.unit)}`), ...(d.prod.processT ? [`proses ${amount(d.prod.processT, 't CO₂')}`] : []), ...(d.prod.grid != null ? [`elektrik ${d.prod.grid.toLocaleString(loc(), { maximumFractionDigits: 4 })} kg CO₂e/kWh`] : [])].join(', ')
   return {
     id, name: `${m.name}, ${p.name}`, group: GROUP, scope: 3, s3cat: catOf(m, factors), unit: m.unit, basis: { kind: 'direct', co2e }, year: +d.from.slice(0, 4), verification: 'tedarikci',
     source: d.prod ? `${p.name} ${d.docNo.trim()} üretim verisinden hesap` : [[d.docType.trim() || 'Tedarikçi beyanı', d.docNo.trim()].filter(Boolean).join(' '), t(d.verifier)].filter(Boolean).join(', '),

@@ -1,3 +1,4 @@
+import { loc } from '../../engine/bicim'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, LockKeyhole, Minus } from 'lucide-react'
 import { computeRows, sumRows } from '../../engine/calc'
@@ -8,7 +9,7 @@ import { Button, LongTable, Modal, Page, Panel, ScopeTag, Text } from '../kit'
 import { uncertaintyText } from './Gri'
 
 const LEVEL = { hata: ['hata', 'Düzeltin'], uyari: ['tekrar', 'Bakın'], bilgi: ['', 'Açıklayın'] } as const
-const stamp = (t: string) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' })
+const stamp = (t: string) => new Date(t).toLocaleString(loc(), { dateStyle: 'long', timeStyle: 'short' })
 
 /** Onaylı yılın bugünkü hâli: özet yeniden hesaplanır, onaydakiyle karşılaştırılır. null: hesaplanıyor */
 export function useLockState(year: number): { lock: Lock | null; same: boolean | null } {

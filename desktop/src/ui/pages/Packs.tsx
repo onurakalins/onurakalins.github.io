@@ -1,3 +1,4 @@
+import { loc, shortDate } from '../../engine/bicim'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Trash2, Upload } from 'lucide-react'
 import { S3_CATEGORIES, unitEmission } from '../../engine/calc'
@@ -26,7 +27,7 @@ export function Packs() {
     <Panel title="Yüklü paketler" actions={<Button onClick={() => run(template())}>Örnek şablon indir</Button>}>
       {!s.packs.length ? <Empty title="Henüz paket yok">Paketi yükledikten sonra Eşleme sekmesinde malzeme ve ürünlerinize bağlayın.</Empty> :
         <table><thead><tr><th>Paket</th><th>Kaynak</th><th>Yıl</th><th className="r">Faktör</th><th className="r">Kullanılan</th><th /></tr></thead><tbody>{s.packs.map(p => { const list = packFactors(s, p.id), n = list.filter(f => used.has(f.id)).length; return <tr key={p.id}>
-          <td><b>{p.name}</b><small>{[p.version, `${new Date(p.at).toLocaleDateString('tr-TR')} tarihinde yüklendi`].filter(Boolean).join(', ')}</small></td><td>{p.source || <span className="muted">Faktörlerde yazılı</span>}</td><td>{p.year}</td><td className="r">{nf(list.length)}</td><td className="r">{nf(n)}</td>
+          <td><b>{p.name}</b><small>{[p.version, `${new Date(p.at).toLocaleDateString(loc(), { dateStyle: shortDate() })} tarihinde yüklendi`].filter(Boolean).join(', ')}</small></td><td>{p.source || <span className="muted">Faktörlerde yazılı</span>}</td><td>{p.year}</td><td className="r">{nf(list.length)}</td><td className="r">{nf(n)}</td>
           <td className="r"><div className="actions end"><Button icon={<ArrowRight size={15} />} onClick={() => go('faktor', `esleme:${p.id}`)}>Eşle</Button><Button onClick={() => run(exp(p))}>Excel'e aktar</Button>
             <Button kind="ghost" aria-label={`${p.name} paketini sil`} title={n ? 'Faktörü kullanılan paket silinemez' : undefined} disabled={!!n} icon={<Trash2 size={15} />} onClick={() => update(x => removePack(x, p.id), 'Paket silindi')} /></div></td></tr> })}</tbody></table>}
     </Panel></>
@@ -66,7 +67,7 @@ function PackImport({ file, onClose }: { file: { name: string; sheets: SheetData
       <Num year label="Yıl" value={meta.year} onChange={v => setMeta({ ...meta, year: v ?? 0 })} /><Text label="Sürüm" value={meta.version} onChange={version => setMeta({ ...meta, version })} />
     </div></Panel>
     <Panel title="Sütunları eşleyin" sub="Tanınan sütunlar seçili geldi."><div className="maprows">{PACK_FIELDS.map(f => <div key={f.key} className={f.required && !cols[f.key] ? 'todo' : ''}><label htmlFor={`p-${f.key}`}>{f.label}{f.required && <abbr title="Zorunlu">*</abbr>}{f.hint && <small>{f.hint}</small>}</label>
-      <select id={`p-${f.key}`} value={cols[f.key] ?? ''} onChange={e => col(f.key, e.target.value)}><option value="">Dosyada yok</option>{sheet.columns.map(o => <option key={o}>{o}</option>)}</select>
+      <select id={`p-${f.key}`} value={cols[f.key] ?? ''} onChange={e => col(f.key, e.target.value)}><option value="">Dosyada yok</option>{sheet.columns.map(o => <option key={o} value={o}>{o}</option>)}</select>
       {!cols[f.key] && f.key === 'scope' ? <select aria-label="Tüm satırların kapsamı" value={opt.scope} onChange={e => setOpt({ ...opt, scope: +e.target.value as Scope })}>{[1, 2, 3].map(x => <option key={x} value={x}>Hepsi Kapsam {x}</option>)}</select>
         : !cols[f.key] && f.key === 's3cat' ? <select aria-label="Tahmin edilemeyen satırların kategorisi" value={opt.s3cat} onChange={e => setOpt({ ...opt, s3cat: +e.target.value })}>{Object.entries(S3_CATEGORIES).map(([k, l]) => <option key={k} value={k}>Tahmin edilemezse {k}. {l}</option>)}</select>
         : f.key === 'value' ? <select aria-label="Değerin ölçüsü" value={opt.mass} onChange={e => setOpt({ ...opt, mass: e.target.value as 'kg' })}><option value="kg">kg CO₂e</option><option value="t">ton CO₂e</option><option value="g">gram CO₂e</option></select>

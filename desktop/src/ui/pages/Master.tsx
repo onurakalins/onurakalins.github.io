@@ -1,3 +1,5 @@
+import { both } from '../../dil'
+import { loc } from '../../engine/bicim'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { ASSET_KINDS, applyMaster, cellOut, CHOICES, dotted, guessColumns, FREIGHT_KINDS, isFreight, KINDS, MASTER, materialRate, mustMap, planMaster, problem, records, removeRecord, saveRecord, unregisteredMeters, usage, wordKey, type MasterField, type MasterKind, type MasterRow, type Rec } from '../../engine/master'
@@ -21,7 +23,7 @@ const TABLE: Record<MasterKind, TableName> = { tesis: 'tesisler', urun: 'urunler
 export function Master({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), kind = KINDS.find(k => k === id) ?? 'tesis', d = MASTER[kind], freight = isFreight(kind)
   const [naming, setNaming] = useState(false), [q, setQ] = useState(''), [edit, setEdit] = useState<Rec | null>(null), [file, setFile] = useState<{ name: string; sheets: SheetData[] } | null>(null)
-  const all = records(s, kind), list = all.filter(r => !q || fold(d.fields.map(f => cellOut(s, factors, f, r)).join(' ')).includes(fold(q)))
+  const all = records(s, kind), list = all.filter(r => !q || fold(both(...d.fields.map(f => String(cellOut(s, factors, f, r))))).includes(fold(q)))
   const cols = d.fields.filter(f => !f.detail && !f.virtual), open = kind === 'guzergah' ? 'origin' : 'name', out = d.fields.filter(f => !f.virtual), stray = kind === 'sayac' ? unregisteredMeters(s) : [], sure = stray.filter(r => r.sure)
   const blank = (): Rec => ({ ...structuredClone(d.blank), id: '', ...('siteId' in d.blank && { siteId: s.sites[0]?.id ?? '' }) })
   const exp = () => run(exportTable(`${kind}-ana-veri.xlsx`, d.title, out.map(f => f.label), all.map(r => out.map(f => cellOut(s, factors, f, r)))))
@@ -51,7 +53,7 @@ export function Master({ id }: { id?: string }) {
     {naming && <NameMeters onClose={() => setNaming(false)} />}
   </Page>
 }
-const fine = (v: number | null) => v == null ? '—' : v.toLocaleString('tr-TR', { maximumFractionDigits: 5 })
+const fine = (v: number | null) => v == null ? '—' : v.toLocaleString(loc(), { maximumFractionDigits: 5 })
 const strip = ({ sure: _, ...r }: Rec): Rec => ({ ...r, id: uid() }) as Rec
 
 export function RecordForm({ kind, value, onClose, onSaved }: { kind: MasterKind; value: Rec; onClose: () => void; onSaved?: (r: Rec) => void }) {
@@ -116,7 +118,7 @@ export function MasterMapper({ kind, rows, columns, value: m, onChange, onDone, 
   const diff = (p: MasterRow) => p.status !== 'guncel' ? p.message : d.fields.filter(f => !f.virtual && (p.old![f.key] ?? '') !== (p.rec![f.key] ?? '')).map(f => `${f.label}: ${cellOut(s, factors, f, p.old!) || 'boş'} → ${cellOut(s, factors, f, p.rec!)}`).join(', ')
   return <>
     <Panel title="Sütunları eşleyin" sub={kind === 'yakit' ? 'Plakası, ayı ve yakıtı aynı olan satırlar toplanır. Aynı ay yeniden gelirse miktarı güncellenir, listede olmayan kayıt silinmez.' : kind === 'plaka' ? 'Plakası aynı olan araç güncellenir, listede olmayan araç silinmez. Aynı plaka farklı başlangıç tarihleriyle geçiyorsa önceki dönemleri de saklanır.' : 'Kodu aynı olan kayıt güncellenir, yeni kod eklenir. Boş hücre var olan değeri silmez, listede olmayan kayıt silinmez.'}><div className="maprows">{d.fields.map(f => <div key={f.key} className={need.includes(f.key) || f.type === 'tesis' && !cols[f.key] && !fixed[f.key] && s.sites.length > 1 ? 'todo' : ''}><label htmlFor={`a-${f.key}`}>{f.label}{f.required && <abbr title="Zorunlu">*</abbr>}</label>
-      <select id={`a-${f.key}`} value={cols[f.key] ?? ''} onChange={e => { const x = { ...cols }; if (e.target.value) x[f.key] = e.target.value; else delete x[f.key]; onChange({ ...m, cols: x }) }}><option value="">{conn ? 'Yanıtta yok' : 'Dosyada yok'}</option>{columns.map(o => <option key={o}>{o}</option>)}</select>
+      <select id={`a-${f.key}`} value={cols[f.key] ?? ''} onChange={e => { const x = { ...cols }; if (e.target.value) x[f.key] = e.target.value; else delete x[f.key]; onChange({ ...m, cols: x }) }}><option value="">{conn ? 'Yanıtta yok' : 'Dosyada yok'}</option>{columns.map(o => <option key={o} value={o}>{o}</option>)}</select>
       {f.type === 'tesis' && !cols[f.key] ? <select aria-label="Yeni kayıtların tesisi" value={fixed[f.key] ?? ''} onChange={e => onChange({ ...m, fixed: { ...fixed, [f.key]: e.target.value } })}><option value="">ya da yeni kayıtlar için seçin</option>{s.sites.map(x => <option key={x.id} value={x.id}>{x.code} {x.name}</option>)}</select>
         : CHOICES[f.type] && !cols[f.key] && f.key !== 'fuelBy' ? <select aria-label={`Bütün satırlar için ${f.label.toLocaleLowerCase('tr')}`} value={fixed[f.key] ?? (f.key === 'fuelId' ? 'diesel-car' : '')} onChange={e => onChange({ ...m, fixed: { ...fixed, [f.key]: e.target.value } })}><option value="">ya da hepsi için seçin</option>{CHOICES[f.type]!.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
         : <span className="sample">{cols[f.key] && rows.slice(0, 3).map(r => String(r[cols[f.key]] ?? '')).filter(Boolean).join(', ')}</span>}</div>)}</div>

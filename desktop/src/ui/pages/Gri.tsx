@@ -1,3 +1,6 @@
+import { T } from '../../dil'
+import { ReportLang } from '../Dil'
+import { loc } from '../../engine/bicim'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { baseTotals, computeRows, GWP, S3_CATEGORIES, sumRows, unitEmission, type Row } from '../../engine/calc'
 import { byCategory, categorySheet, onSide, reasonKey, SCOPE_TITLE, SIDES } from '../../engine/kapsam'
@@ -42,7 +45,7 @@ export function uncertaintyText(rows: Row[], notes: Record<string, string>) {
 /** Raporun hangi veriye dayandığı: onay, özet ve açık maddeler */
 export function DataState({ year }: { year: number }) {
   const s = useApp(), factors = useFactors(), { lock, same } = useLockState(year), list = useMemo(() => checkData(s, factors, year, currentPeriod(new Date())), [s, factors, year]), n = (l: string) => list.filter(x => x.level === l && !x.accepted).length, ok = list.filter(x => x.accepted)
-  return <><table className="kvt"><tbody><tr><th>Onay</th><td>{!lock ? 'Bu yılın verisi onaylanmadı, değişebilir.' : <>{lock.by || 'Kullanıcı hesabı yok'}, {new Date(lock.at).toLocaleDateString('tr-TR', { dateStyle: 'long' })}. Onaylanan toplam {tons(lock.s1 + lock.s2 + lock.s3)} t CO₂e.</>}</td></tr>
+  return <><table className="kvt"><tbody><tr><th>Onay</th><td>{!lock ? 'Bu yılın verisi onaylanmadı, değişebilir.' : <>{lock.by || 'Kullanıcı hesabı yok'}, {new Date(lock.at).toLocaleDateString(loc(), { dateStyle: 'long' })}. Onaylanan toplam {tons(lock.s1 + lock.s2 + lock.s3)} t CO₂e.</>}</td></tr>
     {lock && <tr><th>Onaydan sonra</th><td>{same == null ? 'Hesaplanıyor' : same ? 'Kayıtlar, faktörler ve toplam değişmedi.' : 'Veriler değişti. Bu rapordaki sayılar onaylanan toplamla aynı olmayabilir.'}</td></tr>}{lock && <tr><th>Kayıtların özeti (SHA-256)</th><td><code className="hash">{lock.hash}</code></td></tr>}
     <tr><th>Programın veri kontrolü</th><td>{`${nf(n('hata'))} düzeltilecek, ${nf(n('uyari'))} bakılacak, ${nf(n('bilgi'))} açıklanacak madde açık.`}</td></tr></tbody></table>
     {!!ok.length && <><h3>Gerekçesiyle kabul edilenler</h3><ul>{ok.map(x => <li key={x.key}>{x.title}. Gerekçe: {x.accepted}</li>)}</ul></>}</>
@@ -91,9 +94,9 @@ export function GriReport() {
     { name: 'GRI içerik indeksi', head: ['Bildirim', 'Başlık', 'Durum', 'Bölüm'], rows: index.map(d => [d.code, d.title, shown(d), d.where]) },
   ])
 
-  return <Page db={['gri_aciklamalari', 'faaliyetler', 'sirketler']} title="GRI raporu" sub="Rapor güncel verilerle her an yeniden hesaplanır." actions={<>
+  return <Page db={['gri_aciklamalari', 'faaliyetler', 'sirketler']} title="GRI raporu" sub="Rapor güncel verilerle her an yeniden hesaplanır." actions={<><ReportLang />
     <Segmented label="GRI sürümü" value={ed} onChange={edition => update(x => ({ ...x, gri: { ...x.gri, edition } }))} options={[{ value: '2025', label: 'GRI 102 ve 103 (2025)' }, { value: '2016', label: 'GRI 305 ve 302 (2016)' }]} />
-    <Button onClick={() => run(exp())}>Excel'e aktar</Button><PrintButton name={`gri-raporu-${year}.pdf`} title={`${s.company.name} karbon ve enerji raporu ${year}`} /></>}>
+    <Button onClick={() => run(exp())}>Excel'e aktar</Button><PrintButton name={`gri-raporu-${year}.pdf`} title={T(`${s.company.name} karbon ve enerji raporu ${year}`)} /></>}>
     <p className="muted noprint">{y25 ? '1 Ocak 2027 ve sonrasında yayımlanan raporlarda GRI 102 ve 103 kullanılır.' : 'GRI 305-1 ile 305-5 ve GRI 302, 1 Ocak 2027’de yerini GRI 102 ve 103’e bırakır. Daha sonra yayımlayacaksanız yeni sürümü seçin.'}</p>
     <article className="report">
       <header className="cover"><p>{s.company.name}</p><h1>Karbon ve enerji raporu {year}</h1><p>GRI {y25 ? '102: İklim Değişikliği 2025 ve GRI 103: Enerji 2025' : '305: Emisyonlar 2016 ve GRI 302: Enerji 2016'} standartlarına atıfla hazırlanmıştır.</p>

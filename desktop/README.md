@@ -165,6 +165,15 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 - Bağlantı yalnızca kendi getirdiği sevkiyatı günceller (`Shipment.conn`, `sevkiyatlar.baglanti_id`). Kaynakta sütunu olmayan alanlarda programda girilen değer kalır.
 - `decideShipments` otomatik çekmeye karar verir. Eksik satır tek başına bekler. Silinen sevkiyat, %50'den büyük ağırlık ya da mesafe farkı, eksik sütun ve satır sınırı paketi bütünüyle durdurur.
 
+## Diller
+
+Program Türkçe ve İngilizce çalışır. Kodda ve kayıtlı veride bütün metin Türkçe durur; ekran dili İngilizceyse metin yalnızca gösterilirken çevrilir (`src/dil/jsx-runtime.ts`), veri ve hesap değişmez.
+
+- Sözlük `src/dil/en.json` dosyasındadır: `"Türkçe metin": "English text"`. `{}` ya da `{0}` değişen yer, `{#}` yalnızca sayı, `<0>` metnin içindeki öğedir.
+- Yeni bir metin yazınca sözlüğe de ekleyin. Eksikleri görmek için geliştirici araçlarında `localStorage.setItem('yaprak-dil-denetim', '1')` yazıp sayfayı yenileyin, gezdikten sonra `eksikCeviri` kümesine bakın.
+- Sayı, yüzde ve tarih `loc()` ile dilin biçimini alır. Kullanıcının yazdığı açıklamalar çevrilmez; adı sözlükteki bir sözcükle aynı olan kayıt İngilizce ekranda çevrilmiş görünür.
+- GRI ve ISO 14064-1 sayfalarındaki *Rapor dili* yalnızca o sayfada geçerlidir.
+
 ## Veri kontrolü ve yıl onayı
 
 *Veri kontrolü* sayfası (`src/engine/guven.ts`) raporlama yılının kayıtlarını her değişiklikte denetler.

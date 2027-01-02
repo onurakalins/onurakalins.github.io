@@ -1,3 +1,4 @@
+import { en } from '../dil/cevir'
 import { renew } from './arac'
 import { fuelCode, FUEL_BY, FUELS, OWNERS, plateKey, showPlate } from './plaka'
 import { fold, parseNumber, parsePeriod, detectDecimal, type RawRow } from './importer'
@@ -279,7 +280,7 @@ export const cellOut = (s: AppState, factors: Map<string, Factor>, f: MasterFiel
 }
 export function guessColumns(k: MasterKind, columns: string[]): Record<string, string> {
   const out: Record<string, string> = {}, used = new Set<string>(), cols = columns.map(c => [c, fold(c).split('.').at(-1)!] as const)
-  const tests = [(f: MasterField, c: string) => fold(f.label) === c, (f: MasterField, c: string) => f.guess.includes(c), (f: MasterField, c: string) => f.guess.some(g => g.length > 3 && c.includes(g))]
+  const tests = [(f: MasterField, c: string) => fold(f.label) === c || fold(en(f.label)) === c, (f: MasterField, c: string) => f.guess.includes(c), (f: MasterField, c: string) => f.guess.some(g => g.length > 3 && c.includes(g))]
   for (const t of tests) for (const f of MASTER[k].fields) if (!out[f.key]) { const h = cols.find(([c, x]) => !used.has(c) && t(f, x)); if (h) { out[f.key] = h[0]; used.add(h[0]) } }
   return out
 }
@@ -302,8 +303,8 @@ const indexBy = (list: Rec[], key: (r: Rec) => string) => { const m = new Map<st
 export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterKind, rows: RawRow[], cols: Record<string, string>, opt: PlanOptions = {}): MasterRow[] {
   if (k === 'yakit') rows = fuelRows(rows, cols, opt)
   const d = MASTER[k], seen = new Map<string, string>(), fixed = Object.fromEntries(Object.entries(opt.fixed ?? {}).filter(([x]) => !x.startsWith('='))), fields = d.fields.filter(f => !f.virtual)
-  const mine = indexBy(records(s, k), r => keyOf(k, r[d.code])), facs = indexBy([...factors.values()] as unknown as Rec[], f => fold(String(f.name))), facCodes = indexBy([...factors.values()].filter(f => f.code) as unknown as Rec[], f => codeKey(f.code))
-  const refs = Object.fromEntries((['tesis', 'tedarikci', 'nakliyeci'] as const).map(t => [t, { code: indexBy(records(s, t), r => codeKey(r[MASTER[t].code])), name: indexBy(records(s, t), r => fold(String(r.name))) }]))
+  const mine = indexBy(records(s, k), r => keyOf(k, r[d.code])), facs = indexBy([...factors.values()] as unknown as Rec[], f => fold(String(f.name))), facsEn = indexBy([...factors.values()] as unknown as Rec[], f => fold(en(String(f.name)))), facCodes = indexBy([...factors.values()].filter(f => f.code) as unknown as Rec[], f => codeKey(f.code))
+  const refs = Object.fromEntries((['tesis', 'tedarikci', 'nakliyeci'] as const).map(t => [t, { code: indexBy(records(s, t), r => codeKey(r[MASTER[t].code])), name: indexBy(records(s, t), r => fold(String(r.name))), other: indexBy(records(s, t), r => fold(en(String(r.name)))) }]))
   const dec = Object.fromEntries(d.fields.filter(f => f.type === 'sayi' && cols[f.key]).map(f => [f.key, detectDecimal(rows.map(r => r[cols[f.key]])) ?? (opt.dot ? '.' : null)]))
   const plan = rows.map((raw, i): MasterRow => {
     const cell = (key: string) => cols[key] ? String(raw[cols[key]] ?? '').trim() : ''
@@ -327,7 +328,7 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
       if (BLANKS.includes(fold(t))) continue
       if (f.type === 'metin' || f.type === 'ay') rec[f.key] = t
       else if (CHOICES[f.type]) {
-        const list = CHOICES[f.type]!, told = opt.fixed?.[wordKey(f.key, t)], hit = told ?? (list.find(x => x.value === t || fold(x.label) === fold(t)) ?? list.find(x => x.guess.test(fold(t))))?.value
+        const list = CHOICES[f.type]!, told = opt.fixed?.[wordKey(f.key, t)], hit = told ?? (list.find(x => x.value === t || [x.label, en(x.label)].some(l => fold(l) === fold(t))) ?? list.find(x => x.guess.test(fold(t))))?.value
         if (!hit) return { ...bad(`${f.label} tanınmadı: "${t}". Karşılığını seçin`), word: { field: f.key, text: t } }
         rec[f.key] = hit
       } else if (f.type === 'gun') { const v = raw[cols[f.key]], x = /^0{8}$|^9999/.test(t) ? '' : parseDay(typeof v === 'string' ? t : v); if (x == null) { if (/^(31[-./]12[-./]9999)/.test(t)) continue; return bad(`${f.label} okunamadı: "${t}"`) } if (x) rec[f.key] = x }
@@ -348,15 +349,15 @@ export function planMaster(s: AppState, factors: Map<string, Factor>, k: MasterK
         const mu = cell('massUnit'), kg = mu ? convert(n, mu, 'kg') : n
         if (kg == null) return bad(`Kütle birimi tanınmadı: "${mu}"`)
         rec.massKg = +kg.toPrecision(12); mass = true
-      } else if (f.type === 'tur') { const x = fold(t); if (/altyapi|kazan|kompresor|sogutma|utility/.test(x)) rec[f.key] = 'altyapi'; else if (/uretim|hat|line|production/.test(x)) rec[f.key] = 'hat'; else return bad(`Tür "Üretim adımı" ya da "Altyapı" olmalı: "${t}"`) }
+      } else if (f.type === 'tur') { const x = fold(t); if (/altyapi|kazan|kompresor|sogutma|utility|infrastructure/.test(x)) rec[f.key] = 'altyapi'; else if (/uretim|hat|line|production/.test(x)) rec[f.key] = 'hat'; else return bad(`Tür "Üretim adımı" ya da "Altyapı" olmalı: "${t}"`) }
       else if (f.type === 'yol') { const x = fold(t), m = /deniz|gemi|sea|ship|vessel/.test(x) ? 'deniz' : /demir|tren|rail/.test(x) ? 'demir' : /hava|ucak|air/.test(x) ? 'hava' : /kara|kamyon|tir|road|truck/.test(x) ? 'kara' : null; if (!m) return bad(`Taşıma yolu tanınmadı: "${t}"`); rec[f.key] = m }
       else if (f.type === 'faktor') {
         // Aynı kod ya da ad birden çok pakette olabilir: önce kaydın şu anki faktörü, sonra en yeni yıl
-        const h = facCodes.get(codeKey(t)) ?? facs.get(fold(t)) ?? [], top = Math.max(...h.map(x => Number(x.year))), last = h.filter(x => x.year === top), pick = h.find(x => x.id === rec[f.key]) ?? (last.length === 1 && (h.length === 1 || facCodes.has(codeKey(t))) ? last[0] : undefined)
+        const h = facCodes.get(codeKey(t)) ?? facs.get(fold(t)) ?? facsEn.get(fold(t)) ?? [], top = Math.max(...h.map(x => Number(x.year))), last = h.filter(x => x.year === top), pick = h.find(x => x.id === rec[f.key]) ?? (last.length === 1 && (h.length === 1 || facCodes.has(codeKey(t))) ? last[0] : undefined)
         if (!pick) return bad(h.length ? `"${t}" adında birden çok faktör var, faktör kodunu yazın` : `Emisyon faktörü bulunamadı: "${t}"`)
         rec[f.key] = pick.id
       }
-      else { const x = refs[f.type as 'tesis'], byName = x.name.get(fold(t)), h = x.code.get(codeKey(t))?.[0] ?? (byName?.length === 1 ? byName[0] : undefined); if (!h) return bad(`${f.label} ana veride yok: "${t}"`); rec[f.key] = h.id }
+      else { const x = refs[f.type as 'tesis'], byName = x.name.get(fold(t)) ?? x.other.get(fold(t)), h = x.code.get(codeKey(t))?.[0] ?? (byName?.length === 1 ? byName[0] : undefined); if (!h) return bad(`${f.label} ana veride yok: "${t}"`); rec[f.key] = h.id }
     }
     if (k === 'urun' && !mass) { const kg = convert(1, String(rec.unit), 'kg'); if (kg == null) return bad('Birim kütlesi (kg) gerekli'); rec.massKg = kg }
     if ('siteId' in rec && !rec.siteId && s.sites.length === 1) rec.siteId = s.sites[0].id

@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('yaprak', {
   serverInfo: call('server:info'), serverSet: call('server:set'), serverRotate: call('server:rotate'),
   inboxList: call('inbox:list'), inboxRemove: call('inbox:remove'), inboxPut: call('inbox:put'),
   saveFile: call('file:save'), pdf: call('pdf'),
-  bgInfo: call('bg:info'), bgSet: call('bg:set'), bgStatus: call('bg:status'), notify: call('notify'),
+  bgInfo: call('bg:info'), bgSet: call('bg:set'), bgStatus: call('bg:status'), notify: call('notify'), lang: call('lang'),
   updateInfo: call('update:info'), updateCheck: call('update:check'), updateInstall: call('update:install'),
   auth: Object.fromEntries(['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep'].map(n => [n, call(`auth:${n}`)])),
   cloudInfo: call('cloud:info'), cloudMove: call('cloud:move'), cloudConnect: call('cloud:connect'), cloudDisconnect: call('cloud:disconnect'),

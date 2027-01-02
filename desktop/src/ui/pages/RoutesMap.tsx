@@ -1,3 +1,4 @@
+import { lang } from '../../dil'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { locate, movePlace, openMap, project, routeMap, searchPlaces, tooShort, type Point, type Spot } from '../../engine/harita'
@@ -14,7 +15,8 @@ export const MODE_COLOR: Record<Mode, string> = { kara: '#c94f17', deniz: '#1f6f
 const DASH: Record<Mode, string | undefined> = { kara: undefined, deniz: '9 5', demir: '2 5', hava: '14 5 2 5' }
 type Opened = Awaited<ReturnType<typeof openMap>>
 const useMap = () => { const [m, set] = useState<Opened | null>(null); useEffect(() => { let on = true; void openMap().then(x => on && set(x)); return () => { on = false } }, []); return m }
-const countryName = (m: Opened, iso: string) => m.map.ulkeler.find(x => x.i === iso)?.ad ?? ''
+const region = (iso: string) => { try { return new Intl.DisplayNames('en', { type: 'region' }).of(iso) ?? iso } catch { return iso } }
+const countryName = (m: Opened, iso: string) => lang() === 'en' ? region(iso) : m.map.ulkeler.find(x => x.i === iso)?.ad ?? ''
 const where = (m: Opened, x: { name: string; region: string; country: string }) => [...new Set([x.name, x.country === 'TR' ? x.region : '', countryName(m, x.country)])].filter(Boolean).join(', ')
 
 /** Çizginin uzunluğunun yarısına düşen parça */

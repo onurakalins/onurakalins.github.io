@@ -110,6 +110,7 @@ interface Native {
   bgSet(p: Partial<Pick<Background, 'background' | 'login'>>): Promise<Background>
   bgStatus(s: { active: boolean; attention: number }): Promise<void>
   notify(text: string): Promise<void>
+  lang(l: string): Promise<void>
   updateInfo(): Promise<{ version: string; supported: boolean }>
   updateCheck(): Promise<NewVersion | null>
   updateInstall(): Promise<void>

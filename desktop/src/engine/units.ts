@@ -13,7 +13,7 @@ const ALIAS: Record<string, string> = {
   kg: 'kg', kgm: 'kg', t: 't', to: 't', ton: 't', tonne: 't', tonnes: 't', tne: 't', kilogram: 'kg', g: 'g', gr: 'g',
   'ton-km': 't.km', 'ton.km': 't.km', tkm: 't.km', 't.km': 't.km', 'tonne.km': 't.km', 'kg.km': 'kg.km',
   'yolcu.km': 'yolcu.km', pkm: 'yolcu.km', 'yolcu-km': 'yolcu.km', 'passenger.km': 'yolcu.km', km: 'km', gece: 'gece', 'oda-gece': 'gece', 'room per night': 'gece',
-  adet: 'adet', ad: 'adet', ea: 'adet', pc: 'adet', st: 'adet', saat: 'saat', h: 'saat',
+  adet: 'adet', ad: 'adet', ea: 'adet', pc: 'adet', pcs: 'adet', piece: 'adet', pieces: 'adet', night: 'gece', nights: 'gece', hour: 'saat', hours: 'saat', 'thousand m³': 'bin m³', 'thousand m3': 'bin m³', st: 'adet', saat: 'saat', h: 'saat',
 }
 export const UNITS = Object.keys(U)
 export const normUnit = (s: string): string | null => {

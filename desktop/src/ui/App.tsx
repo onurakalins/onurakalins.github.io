@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BarChart3, ChartPie, Route as RouteIcon, History, Boxes, Building2, ClipboardCheck, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Fuel, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, ShieldCheck, X } from 'lucide-react'
 import { dismiss, go, native, replaceState, run, uid, update, useApp, useAuth, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { emptyState } from '../data/bos'
 import { isSample } from '../data/ornek'
+import { setReportLang, T, useLang } from '../dil'
+import { LangSwitch } from './Dil'
 import { Button, Num, Text } from './kit'
 import { AccountModal, AuthScreen, signOut, VerifyScreen } from './Auth'
 import { FactorPicker } from './FactorPicker'
@@ -46,17 +48,19 @@ export const NAV: { group: string; admin?: boolean; items: { id: PageId; label: 
 ]
 
 export function App() {
-  const loaded = useLoaded(), state = useStore(), auth = useAuth(), [later, setLater] = useState('')
+  const loaded = useLoaded(), state = useStore(), auth = useAuth(), dil = useLang(), [later, setLater] = useState('')
   const user = auth?.user
   // Başkası girince yeniden sorulur
   if (!user && later) setLater('')
-  return <>{!loaded ? null : native && auth && (!auth.user || auth.user.mustChange || auth.code) ? <AuthScreen key={auth.code ?? auth.user?.username ?? ''} auth={auth} /> : user?.mustVerify ? <VerifyScreen user={user} /> : auth?.mail && user?.email && !user.emailOk && later !== user.username ? <VerifyScreen user={user} skip={() => setLater(user.username)} /> : state ? <Shell /> : <Welcome />}<Toasts /></>
+  return <>{!loaded ? null : native && auth && (!auth.user || auth.user.mustChange || auth.code) ? <AuthScreen key={`${dil} ${auth.code ?? auth.user?.username ?? ''}`} auth={auth} /> : user?.mustVerify ? <VerifyScreen user={user} /> : auth?.mail && user?.email && !user.emailOk && later !== user.username ? <VerifyScreen user={user} skip={() => setLater(user.username)} /> : state ? <Shell dil={dil} /> : <Welcome />}<Toasts /></>
 }
 
-function Shell() {
+function Shell({ dil }: { dil: string }) {
   const s = useApp(), route = useRoute(), auth = useAuth(), user = auth?.user, admin = user?.role === 'yonetici', [change, setChange] = useState(false)
   const [slim, setSlim] = useState(false), sample = isSample(s)
   useSampleServer(sample)
+  // Raporun dili yalnızca rapor sayfasında geçerlidir
+  useEffect(() => { if (route.page !== 'gri' && route.page !== 'iso') setReportLang(null) }, [route.page])
   const years = [...new Set([...s.activities.map(a => +a.period.slice(0, 4)), ...s.shipments.map(x => +x.date.slice(0, 4)), ...s.fuelLogs.map(x => +x.period.slice(0, 4)), s.company.year, new Date().getFullYear()])].sort((a, b) => b - a)
   // Araç ve yakıt kayıtları nereden açılırsa açılsın kendi sayfasında görünür
   const fleet = (route.page === 'anaveri' || route.page === 'tasimaveri') && isFleet(route.id)
@@ -73,12 +77,13 @@ function Shell() {
       <button type="button" className="logo" onClick={() => go('ana')}><Leaf size={20} aria-hidden />Yaprak</button>
       <span className="co">{s.company.name || 'Adsız kuruluş'}</span>
       {s.demo && <span className="demo">Örnek veri</span>}
-      <label className="year">Raporlama yılı<select value={s.company.year} onChange={e => update(x => ({ ...x, company: { ...x.company, year: +e.target.value } }))}>{years.map(y => <option key={y}>{y}</option>)}</select></label>
+      <label className="year">Raporlama yılı<select value={s.company.year} onChange={e => update(x => ({ ...x, company: { ...x.company, year: +e.target.value } }))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
+      <LangSwitch />
       {user && <div className="me">{user.offline && <span className="demo">İnternetsiz</span>}<Button kind="ghost" title="Hesabım" icon={<UserRound size={17} />} onClick={() => setChange(true)}>{user.name}</Button><Button kind="ghost" title="Çıkış yap" aria-label="Çıkış yap" icon={<LogOut size={17} />} onClick={() => run(signOut())} /></div>}
     </header>
     <nav aria-label="Ana menü">{NAV.filter(g => !g.admin || admin).map(g => <div key={g.group}>{g.group && <h2>{g.group}</h2>}{g.items.filter(i => !i.sample || sample).map(i =>
       <button type="button" key={i.id} title={i.label} aria-current={here === i.id ? 'page' : undefined} onClick={() => go(i.id)}>{i.icon}<span>{i.label}</span></button>)}</div>)}</nav>
-    <main>{page}</main>
+    <main key={dil}>{page}</main>
     <FactorPicker />
     {change && user && <AccountModal user={user} mail={!!auth?.mail} onClose={() => setChange(false)} />}
   </div>
@@ -88,10 +93,10 @@ function Welcome() {
   const [name, setName] = useState(''), [site, setSite] = useState(''), [year, setYear] = useState<number | null>(new Date().getFullYear())
   const start = () => {
     const e = emptyState(), y = year ?? e.company.year
-    replaceState({ ...e, company: { ...e.company, name: name.trim(), year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: site.trim() || 'Merkez', city: '', country: 'Türkiye', share: 100 }] }, { all: ['Başlangıç', 'Yeni kuruluş'] })
+    replaceState({ ...e, company: { ...e.company, name: name.trim(), year: y, baseYear: y }, sites: [{ id: uid(), code: '1000', name: site.trim() || T('Merkez'), city: '', country: 'Türkiye', share: 100 }] }, { all: ['Başlangıç', 'Yeni kuruluş'] })
   }
   return <div className="welcome"><div>
-    <span className="logo"><Leaf size={24} aria-hidden />Yaprak</span>
+    <span className="logo"><Leaf size={24} aria-hidden />Yaprak<LangSwitch /></span>
     <h1>Şirketinizin karbon hesabını tutun.</h1>
     <p>Kurumsal ayak izi, ürün ayak izi ve CBAM aynı veriden hesaplanır. Veriler bu bilgisayarda durur, isterseniz kendi Supabase projenize taşınır.</p>
     <SampleOffer dark />

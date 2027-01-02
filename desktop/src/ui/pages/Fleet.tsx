@@ -1,3 +1,4 @@
+import { gun } from '../../engine/bicim'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { FUELS, FUEL_BY, fuelPlan, isOurs, oddFuel, OWNERS, per100, plateKey, setOwner, showPlate, unknownPlates, type FuelResult, type Unknown } from '../../engine/arac'
@@ -17,7 +18,7 @@ interface Trip { key: string; x: Shipment; l: LegResult; category: 4 | 9 }
 interface Log { key: string; r: FuelResult }
 interface Car { key: string; t: Truck; litre: number; trips: number; /** Yakıt kayıtlarının hepsi elektrik */ el?: boolean }
 const carScope = (x: Car) => !isOurs(x.t) ? 3 : x.el ? 2 : 1
-const day = (d?: string) => d ? d.split('-').reverse().join('.') : '', OK: Status = { light: 'ok', text: 'Tamam' }
+const day = (d?: string) => d ? gun(d) : '', OK: Status = { light: 'ok', text: 'Tamam' }
 
 export function Fleet({ id }: { id?: string }) {
   const s = useApp(), factors = useFactors(), year = s.company.year, [tab, setTab] = useState<Tab>(id === 'yakit' || id === 'plaka' ? id : 'sefer')

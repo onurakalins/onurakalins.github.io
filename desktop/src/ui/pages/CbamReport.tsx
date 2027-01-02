@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+// Raporun kendi dil seçimi var, ekran çevirisinden geçmez
 import type { CbamResult, Lang } from '../../engine/cbam'
 import { installationRows, precursorRows, routeName, sectorName, TEXT } from '../../engine/cbamText'
 import { useApp } from '../../store'

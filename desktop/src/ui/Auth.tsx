@@ -1,3 +1,4 @@
+import { LangSwitch } from './Dil'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Leaf } from 'lucide-react'
 import { native, refreshAuth, run, setAuth, toast, useStore, type AuthState, sealLog, type User } from '../store'
@@ -14,7 +15,7 @@ const same = (a: string, b: string) => { if (a !== b) throw new Error('İki şif
 function Screen({ title, text, children, onSubmit }: { title: string; text: string; children: ReactNode; onSubmit?: () => void }) {
   const ref = useRef<HTMLFormElement>(null)
   useEffect(() => { [...ref.current!.querySelectorAll('input')].find(i => !i.value)?.focus() }, [])
-  return <div className="welcome"><div><span className="logo"><Leaf size={24} aria-hidden />Yaprak</span><h1>{title}</h1><p>{text}</p></div>
+  return <div className="welcome"><div><span className="logo"><Leaf size={24} aria-hidden />Yaprak<LangSwitch /></span><h1>{title}</h1><p>{text}</p></div>
     <form ref={ref} onSubmit={e => { e.preventDefault(); onSubmit?.() }}>{children}</form></div>
 }
 

@@ -1,3 +1,4 @@
+import { loc, shortDate } from '../engine/bicim'
 import { useSyncExternalStore } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { TableName } from '../engine/veritabani'
@@ -6,7 +7,7 @@ import { go, native, nf, run, toast, useDataCopy, useStore } from '../store'
 import { Button } from './kit'
 
 export const useSync = () => useSyncExternalStore(onSync, syncState)
-const at = (t: string) => { const d = new Date(t); return d.toLocaleString('tr-TR', d.toDateString() === new Date().toDateString() ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }
+const at = (t: string) => { const d = new Date(t); return d.toLocaleString(loc(), d.toDateString() === new Date().toDateString() ? { timeStyle: 'short' } : { dateStyle: shortDate(), timeStyle: 'short' }) }
 /** Ekrandaki verinin geldiği tablolar ve onları Supabase'den yeniden okuyan düğme */
 export function Refresh({ tables, also, dark }: { tables: TableName[]; also?: () => unknown; dark?: boolean }) {
   const info = useDataCopy(), { busy, waiting } = useSync(), s = useStore()

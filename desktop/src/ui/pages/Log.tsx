@@ -1,3 +1,4 @@
+import { loc, shortDate } from '../../engine/bicim'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, FileSpreadsheet, RefreshCw } from 'lucide-react'
 import { fold } from '../../engine/importer'
@@ -8,7 +9,7 @@ import { Button, Empty, Notes, Page, Panel, Segmented, Select, Text } from '../k
 const STEP = 100, SHOWN = 3
 const ACCOUNT = ['Kullanıcı hesabı', 'Hesap ayarları'], VIEWS = [{ value: 'hepsi', label: 'Hepsi' }, { value: 'veri', label: 'Veri' }, { value: 'hesap', label: 'Hesaplar' }] as const
 type View = typeof VIEWS[number]['value']
-const when = (t: string) => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' })
+const when = (t: string) => new Date(t).toLocaleString(loc(), { dateStyle: shortDate(), timeStyle: 'medium' })
 const day = (t: string) => new Date(t).toLocaleDateString('sv-SE')
 const Change = ({ c: [f, a, b] }: { c: LogRow['ch'][number] }) => <li><span className="muted">{f}:</span> {a && <span className={b ? 'was' : ''}>{a}</span>}{a && b && <ArrowRight size={13} aria-label="yeni değer" />}{b && <span>{b}</span>}{a && !b && <span className="muted"> (silindi)</span>}</li>
 

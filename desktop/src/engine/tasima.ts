@@ -1,8 +1,10 @@
+import { en } from '../dil/cevir'
+import { loc } from './bicim'
 import { VEHICLES } from '../data/araclar'
 import { fleetOf, fuelPlan, isOurs, ownerOf, type Owner } from './arac'
 import { FUELS, plateKey, showPlate } from './plaka'
 import { siteShare, unitEmission } from './calc'
-import { detectDecimal, fold, parseNumber, parsePeriod, type RawRow } from './importer'
+import { detectDecimal, fold, nameFinder, parseNumber, parsePeriod, type RawRow } from './importer'
 import { convert, normUnit } from './units'
 import type { Activity, AppState, Carrier, DataSource, Direction, Factor, Leg, Mode, Route, ShipField, Shipment, ShipMap, Vehicle } from './types'
 
@@ -102,7 +104,7 @@ export function shipmentEntries(s: AppState, factors: Map<string, Factor>, filte
 export function freightWarnings(s: AppState, factors: Map<string, Factor>, year: number, mobile: (f: Factor) => boolean): { text: string; page?: 'faaliyet' | 'filo' }[] {
   const y = String(year), list = s.shipments.filter(x => x.date.startsWith(y)), out: { text: string; page?: 'faaliyet' | 'filo' }[] = []
   if (!list.length) return out
-  const acts = s.activities.filter(a => a.period.startsWith(y)), n = (v: number) => v.toLocaleString('tr-TR')
+  const acts = s.activities.filter(a => a.period.startsWith(y)), n = (v: number) => v.toLocaleString(loc())
   const hand = acts.filter(a => { const f = factors.get(a.factorId); return f?.scope === 3 && (f.s3cat === 4 || f.s3cat === 9) }).length
   if (hand) out.push({ text: `Faaliyet verilerinde ${year} için ${n(hand)} ayrı taşıma kaydı var. Bu sevkiyatları da içeriyorlarsa silin, yoksa aynı taşıma iki kez sayılır.`, page: 'faaliyet' })
   const fleet = fleetOf(s), logs = fuelPlan(s, factors).list.filter(r => r.log.period.startsWith(y)), cars = acts.filter(a => { const f = factors.get(a.factorId); return f && mobile(f) }), driven = logs.filter(r => r.scope === 1 && r.counted > 0), sites = new Set(driven.map(r => `${r.siteId}|${r.log.period}|${r.log.fuelId}`)), both = cars.filter(a => sites.has(`${a.siteId}|${a.period}|${a.factorId}`))
@@ -192,7 +194,7 @@ const headUnit = (c?: string) => { const u = c?.match(/[(,\[]\s*([^\s)\],]+)\s*[
 export function guessShipColumns(columns: string[]): ShipMap['cols'] {
   const out: ShipMap['cols'] = {}, used = new Set<string>(), cols = columns.map(c => [c, plain(tail(c))] as const)
   // Aynı alana birden çok sütun uyarsa tahmin listesinde önce yazan alınır: kalem ağırlığı başlığın ağırlığından önce gelir
-  for (const t of [(f: typeof SHIP_FIELDS[number]) => [(c: string) => plain(f.label) === c], (f: typeof SHIP_FIELDS[number]) => f.guess.map(g => (c: string) => c === g), (f: typeof SHIP_FIELDS[number]) => f.guess.filter(g => g.length > 4).map(g => (c: string) => c.includes(g))])
+  for (const t of [(f: typeof SHIP_FIELDS[number]) => [(c: string) => plain(f.label) === c || plain(en(f.label)) === c], (f: typeof SHIP_FIELDS[number]) => f.guess.map(g => (c: string) => c === g), (f: typeof SHIP_FIELDS[number]) => f.guess.filter(g => g.length > 4).map(g => (c: string) => c.includes(g))])
     for (const f of SHIP_FIELDS) if (!out[f.key]) for (const hit of t(f)) { const h = cols.find(([c, x]) => !used.has(c) && hit(x)); if (h) { out[f.key] = h[0]; used.add(h[0]); break } }
   // Nakliye ve teslimat numarası birlikte geliyorsa sevkiyat teslimattır, nakliye seferdir
   const lot = out.no && !out.trip && /^tknum$|nakliye no|order$/.test(plain(tail(out.no))) && cols.find(([c, x]) => !used.has(c) && /^vbeln$|^teslimat( no)?$|^delivery(document)?$/.test(x)); if (lot) { out.trip = out.no; out.no = lot[0] }
@@ -205,7 +207,7 @@ const WORDS: [RegExp, string][] = [
 /** Dosyadaki araç adını koda, ada, sonra yaygın sözcüklere göre tanır. "Kamyon" tek başına boyutu söylemediği için kara yolu ortalaması alınır. */
 export function guessVehicle(text: string, vehicles: Vehicle[]): string | undefined {
   const t = fold(text); if (!t) return undefined
-  const hit = vehicles.find(v => fold(v.code) === t) ?? vehicles.find(v => fold(v.name) === t); if (hit) return hit.id
+  const hit = vehicles.find(v => fold(v.code) === t) ?? vehicles.find(v => fold(v.name) === t || fold(en(v.name)) === t); if (hit) return hit.id
   const code = WORDS.find(([r]) => r.test(t))?.[1]; return code && vehicles.find(v => v.code === code)?.id
 }
 export function parseDay(v: unknown): string | null {
@@ -218,8 +220,8 @@ export function parseDay(v: unknown): string | null {
   if ((m = t.match(/^\/Date\((\d+)/))) return iso(new Date(+m[1]))
   const p = parsePeriod(v); return p && `${p}-01`
 }
-const direction = (t: string): Direction | null => /tesis|transfer|ic sevk|inter/.test(t) ? 'tesisler' : /gelen|giris|satin ?al|inbound|tedarik/.test(t) ? 'gelen' : /giden|cikis|satis|musteri|outbound/.test(t) ? 'giden' : null
-const payer = (t: string): 'biz' | 'musteri' | null => /^(exw|fca|fas|fob)\b|musteri|alici|collect/.test(t) ? 'musteri' : /^(cfr|cif|cpt|cip|dap|dpu|dat|ddp)\b|\bbiz|satici|gonderen|prepaid/.test(t) ? 'biz' : null
+const direction = (t: string): Direction | null => /tesis|transfer|ic sevk|inter|between/.test(t) ? 'tesisler' : /gelen|giris|satin ?al|inbound|tedarik/.test(t) ? 'gelen' : /giden|cikis|satis|musteri|outbound/.test(t) ? 'giden' : null
+const payer = (t: string): 'biz' | 'musteri' | null => /^(exw|fca|fas|fob)\b|musteri|alici|collect|customer/.test(t) ? 'musteri' : /^(cfr|cif|cpt|cip|dap|dpu|dat|ddp)\b|\bbiz|^us$|satici|gonderen|prepaid/.test(t) ? 'biz' : null
 const yes = (t: string): boolean | null => !t || /^(hayir|h|no|n|0|false|-)$|^(nakliyeci|tasiyici|taseron)/.test(t) ? false : /^(evet|e|yes|y|x|1|true|kendi|oz ?mal|kiralik)\b/.test(t) ? true : null
 
 export type ShipStatus = 'yeni' | 'guncel' | 'ayni' | 'cakisma' | 'silinecek' | 'hata'
@@ -263,7 +265,7 @@ export function planShipments(s: AppState, rows: RawRow[], m: ShipMap, opt: Ship
   const { cols, fixed } = m, source = opt.source ?? 'excel', vehicles = vehiclesOf(s), modes = new Map(vehicles.map(v => [v.id, v])), index = routeIndex(s.routes), codes = new Map(s.routes.map(r => [fold(r.code), r])), have = new Map(s.shipments.map(x => [fold(x.no), x]))
   const cell = (r: RawRow, k: ShipField) => cols[k] ? String(r[cols[k]!] ?? '').trim() : ''
   const bare = (t: string) => { const x = fold(t); return /^\d+$/.test(x) ? x.replace(/^0+(?=\d)/, '') : x }
-  const finder = <T extends { id: string; name: string }>(list: T[], code: (x: T) => string) => { const a = new Map(list.map(x => [bare(code(x)), x.id])), b = new Map(list.map(x => [fold(x.name), x.id])); return (t: string) => t ? a.get(bare(t)) ?? b.get(fold(t)) : undefined }
+  const finder = <T extends { id: string; name: string }>(list: T[], code: (x: T) => string) => { const a = new Map(list.map(x => [bare(code(x)), x.id])), b = nameFinder(list); return (t: string) => t ? a.get(bare(t)) ?? b(t)?.id : undefined }
   const site = finder(s.sites, x => x.code), partner = finder(s.partners, x => x.code), carrier = finder<Carrier>(s.carriers, x => x.code), material = finder(s.materials, x => x.code), product = finder(s.products, x => x.sku)
   const ours = (t: string) => { const x = fold(t); return !x ? undefined : site(t) ?? (x.length > 3 ? s.sites.find(y => fold(y.name).split(/[\s,]+/).includes(x))?.id : undefined) }
   const fleet = fleetOf(s)

@@ -13,12 +13,12 @@ const { createForms } = require('./form.cjs')
 const { createLog, PROGRAM } = require('./gunluk.cjs')
 const { checkConfig, isEmail, sendMail } = require('./mail.cjs')
 
-// Saat ve tarih alanları Türkçe biçimde görünsün
-app.commandLine.appendSwitch('lang', 'tr')
 if (process.env.YAPRAK_DATA) app.setPath('userData', process.env.YAPRAK_DATA)
 const dir = () => app.getPath('userData')
 const file = (...p) => path.join(dir(), ...p)
 const readJson = (p, fallback) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch { return fallback } }
+// Saat ve tarih alanları program dilinin biçiminde görünür; dil değişirse sonraki açılışta uygulanır
+app.commandLine.appendSwitch('lang', readJson(file('dil.json'), {}).dil === 'en' ? 'en-GB' : 'tr')
 /** Yarım kalmış yazma veriyi bozmasın diye önce geçici dosyaya yazılır. */
 function writeAtomic(p, text) {
   fs.mkdirSync(path.dirname(p), { recursive: true })
@@ -163,7 +163,8 @@ const forms = createForms({
   onNews: list => {
     for (const i of list) record(PROGRAM, i.api ? 'Veri geldi' : 'Cevap geldi', i.api ? API_KIND : FORM_KIND, formName(i))
     win?.webContents.send('forms', list.length)
-    notify(list.length === 1 ? `${list[0].form.partner.name} ${list[0].api ? 'API ile değer gönderdi' : 'formu doldurdu'}. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi cevabı geldi. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
+    notify(english() ? list.length === 1 ? `${list[0].form.partner.name} ${list[0].api ? 'sent a value through the API' : 'filled in the form'}. Waiting for your approval on the Supplier data page.` : `${list.length} supplier replies arrived. Waiting for your approval on the Supplier data page.`
+      : list.length === 1 ? `${list[0].form.partner.name} ${list[0].api ? 'API ile değer gönderdi' : 'formu doldurdu'}. Tedarikçi verisi sayfasında onayınızı bekliyor.` : `${list.length} tedarikçi cevabı geldi. Tedarikçi verisi sayfasında onayınızı bekliyor.`, 'tedarikci')
   },
 })
 const data = createData({ read: () => readJson(file('veritabani.json'), {}), write: d => writeAtomic(file('veritabani.json'), JSON.stringify(d)), remote: (op, args) => forms.remote('yaprak-veri', op, args), url: () => forms.info().url,
@@ -172,7 +173,7 @@ const data = createData({ read: () => readJson(file('veritabani.json'), {}), wri
 const DATA_KIND = 'Supabase verisi'
 const signedIn = () => { try { const u = auth().state().user; return !!u && !u.mustChange && !u.mustVerify } catch { return false } }
 // Giriş yapılmadan yalnızca arka planda veri çekmek için gerekenler çalışır
-const OPEN = new Set(['load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotCheck', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
+const OPEN = new Set(['lang', 'load', 'save', 'log:put', 'pull', 'inbox:list', 'inbox:put', 'bg:status', 'notify', 'auth:state', 'auth:setup', 'auth:login', 'auth:logout', 'auth:password', 'auth:recover', 'auth:loginCode', 'auth:forgot', 'auth:forgotCheck', 'auth:forgotDone', 'auth:emailStart', 'auth:emailDone', 'cloud:connect'])
 const on = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('Yetkisiz çağrı')
   if (!OPEN.has(name) && !signedIn()) return { ok: false, error: 'Bu işlem için giriş yapmalısınız.' }
@@ -311,6 +312,16 @@ on('pdf', async (name, title) => {
 /* ---------- Arka plan ---------- */
 const HIDDEN_ARG = '--arka-planda'
 const ICON = path.join(__dirname, '..', 'build', 'icon.png')
+/** Tepsi, menü ve masaüstü bildirimlerinin İngilizcesi; ekranların çevirisi arayüzde yapılır */
+const NATIVE = {
+  "Yaprak'ı aç": 'Open Yaprak', 'Sistem bağlantıları': 'System connections', 'Tamamen kapat': 'Quit', 'Yaprak arka planda çalışıyor': 'Yaprak is running in the background', 'bağlantı sizi bekliyor': 'connections are waiting for you',
+  'Dosya': 'File', 'Veri klasörünü aç': 'Open the data folder', 'Veri klasörünü açmak için giriş yapmalısınız.': 'You must sign in to open the data folder.', 'Çıkış': 'Exit', 'Düzen': 'Edit', 'Kes': 'Cut', 'Kopyala': 'Copy', 'Yapıştır': 'Paste', 'Tümünü seç': 'Select all',
+  'Görünüm': 'View', 'Yakınlaştır': 'Zoom in', 'Uzaklaştır': 'Zoom out', 'Gerçek boyut': 'Actual size', 'Tam ekran': 'Full screen',
+  'Program arka planda çalışmaya ve veri çekmeye devam ediyor. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.': 'The program keeps running and retrieving data in the background. To quit completely, right-click the leaf icon in the notification area.',
+}
+const english = () => readJson(file('dil.json'), {}).dil === 'en'
+const say = t => english() ? NATIVE[t] ?? t : t
+on('lang', l => { const next = l === 'en' ? 'en' : 'tr'; if ((english() ? 'en' : 'tr') === next) return; writeAtomic(file('dil.json'), JSON.stringify({ dil: next })); setMenu(); if (tray) { tray.destroy(); tray = null; syncTray(true) } })
 let tray = null, balloon = 'baglanti', quitting = false, status = { active: false, attention: 0 }
 const bgConf = () => ({ background: true, login: false, told: false, ...readJson(file('arkaplan.json'), {}) })
 // Taşınabilir pakette ve geliştirme ortamında yanlış yolu kaydetmemek için yalnızca paketlenmiş Windows ve macOS
@@ -341,11 +352,11 @@ function syncTray(force) {
     const img = nativeImage.createFromPath(ICON), small = img.resize({ width: 16, height: 16 })
     small.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: img.resize({ width: 32, height: 32 }).toPNG() })
     tray = new Tray(small)
-    tray.setContextMenu(Menu.buildFromTemplate([{ label: "Yaprak'ı aç", click: () => showWindow() }, { label: 'Sistem bağlantıları', click: () => showWindow('baglanti') }, { type: 'separator' }, { label: 'Tamamen kapat', click: () => app.quit() }]))
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: say("Yaprak'ı aç"), click: () => showWindow() }, { label: say('Sistem bağlantıları'), click: () => showWindow('baglanti') }, { type: 'separator' }, { label: say('Tamamen kapat'), click: () => app.quit() }]))
     if (process.platform !== 'darwin') tray.on('click', () => showWindow())
     tray.on('balloon-click', () => showWindow(balloon))
   }
-  tray?.setToolTip(status.attention ? `Yaprak: ${status.attention} bağlantı sizi bekliyor` : 'Yaprak arka planda çalışıyor')
+  tray?.setToolTip(status.attention ? `Yaprak: ${status.attention} ${say('bağlantı sizi bekliyor')}` : say('Yaprak arka planda çalışıyor'))
 }
 /** Pencere görünürken program içi bildirim yeterlidir. */
 function notify(text, page = 'baglanti') {
@@ -435,7 +446,7 @@ function createWindow(hidden) {
       // Pencereyi tepsiden yeniden açan başka biri olabilir
       auth().logout(); win.webContents.send('lock')
       const c = bgConf()
-      if (!c.told) { notify('Program arka planda çalışmaya ve veri çekmeye devam ediyor. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.'); writeAtomic(file('arkaplan.json'), JSON.stringify({ ...c, told: true })) }
+      if (!c.told) { notify(say('Program arka planda çalışmaya ve veri çekmeye devam ediyor. Tamamen kapatmak için bildirim alanındaki yaprak simgesine sağ tıklayın.')); writeAtomic(file('arkaplan.json'), JSON.stringify({ ...c, told: true })) }
       return
     }
     const done = () => { if (flushed) return; flushed = true; accounts.track('', 'Program kapatıldı', true); win.close() }
@@ -447,6 +458,14 @@ function createWindow(hidden) {
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
 }
 
+function setMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu', label: 'Yaprak' }] : [{ label: say('Dosya'), submenu: [{ label: say('Veri klasörünü aç'), click: () => { if (signedIn()) shell.openPath(dir()); else dialog.showMessageBox(win, { type: 'info', message: say('Veri klasörünü açmak için giriş yapmalısınız.') }) } }, { type: 'separator' }, { role: 'quit', label: say('Çıkış') }] }]),
+    { label: say('Düzen'), submenu: [{ role: 'cut', label: say('Kes') }, { role: 'copy', label: say('Kopyala') }, { role: 'paste', label: say('Yapıştır') }, { role: 'selectAll', label: say('Tümünü seç') }] },
+    { label: say('Görünüm'), submenu: [{ role: 'zoomIn', label: say('Yakınlaştır') }, { role: 'zoomOut', label: say('Uzaklaştır') }, { role: 'resetZoom', label: say('Gerçek boyut') }, { type: 'separator' }, { role: 'togglefullscreen', label: say('Tam ekran') }] },
+  ]))
+}
+
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   // Program zaten arka plandaysa ikinci açılış pencereyi geri getirir
@@ -454,11 +473,7 @@ else {
   app.on('activate', () => showWindow())
   app.on('before-quit', () => { quitting = true })
   app.whenReady().then(async () => {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      ...(process.platform === 'darwin' ? [{ role: 'appMenu', label: 'Yaprak' }] : [{ label: 'Dosya', submenu: [{ label: 'Veri klasörünü aç', click: () => { if (signedIn()) shell.openPath(dir()); else dialog.showMessageBox(win, { type: 'info', message: 'Veri klasörünü açmak için giriş yapmalısınız.' }) } }, { type: 'separator' }, { role: 'quit', label: 'Çıkış' }] }]),
-      { label: 'Düzen', submenu: [{ role: 'cut', label: 'Kes' }, { role: 'copy', label: 'Kopyala' }, { role: 'paste', label: 'Yapıştır' }, { role: 'selectAll', label: 'Tümünü seç' }] },
-      { label: 'Görünüm', submenu: [{ role: 'zoomIn', label: 'Yakınlaştır' }, { role: 'zoomOut', label: 'Uzaklaştır' }, { role: 'resetZoom', label: 'Gerçek boyut' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tam ekran' }] },
-    ]))
+    setMenu()
     try { log.start(app.getVersion()) } catch (e) { console.error('İşlem günlüğü:', e.message) }
     const c = bgConf(), atLogin = process.argv.includes(HIDDEN_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)
     // Klasör taşındıysa kayıtlı yol eskimiş olabilir

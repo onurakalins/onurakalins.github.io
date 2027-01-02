@@ -1,6 +1,9 @@
+import { T } from '../../dil'
 import { sankey, sankeyLinkHorizontal } from 'd3-sankey'
 import { nf, num, pct } from '../../store'
 import { TipRows, useTip, useWidth } from './useTip'
+/** Önce çevrilir, sonra kısaltılır */
+const short = (s: string) => { const t = T(s); return t.length > 27 ? `${t.slice(0, 26)}…` : t }
 
 export interface Series { key: string; label: string; color: string }
 export const Legend = ({ series }: { series: Series[] }) => <ul className="legend">{series.map(s => <li key={s.key}><i style={{ background: s.color }} />{s.label}</li>)}</ul>
@@ -74,7 +77,7 @@ export function Sankey({ nodes, links, height = 380, unit = 't CO₂e' }: { node
       const h = (n.y1 ?? 0) - (n.y0 ?? 0)
       return <g key={n.id} {...show(<TipRows title={n.label} rows={[{ color: n.color, label: unit, value: num(n.value ?? 0) }]} />)}>
         <rect x={n.x0} y={n.y0} width={10} height={Math.max(1, h)} fill={n.color} rx={2} />
-        <text x={(n.x1 ?? 0) + 7} y={((n.y0 ?? 0) + (n.y1 ?? 0)) / 2 + (h >= 30 ? -2 : 4)} className="slabel">{n.label.length > 27 ? `${n.label.slice(0, 26)}…` : n.label}{h < 30 && <tspan className="sval" dx={6}>{num(n.value ?? 0)}</tspan>}</text>
+        <text x={(n.x1 ?? 0) + 7} y={((n.y0 ?? 0) + (n.y1 ?? 0)) / 2 + (h >= 30 ? -2 : 4)} className="slabel">{short(n.label)}{h < 30 && <tspan className="sval" dx={6}>{num(n.value ?? 0)}</tspan>}</text>
         {h >= 30 && <text x={(n.x1 ?? 0) + 7} y={((n.y0 ?? 0) + (n.y1 ?? 0)) / 2 + 13} className="sval">{num(n.value ?? 0)}</text>}
       </g>
     })}

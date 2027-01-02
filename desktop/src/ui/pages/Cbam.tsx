@@ -24,7 +24,7 @@ export function Cbam() {
   const out = useMemo(() => lang === 'tr' ? res : computeCbam(s, factors, year, lang), [s, factors, year, lang, res])
   const missing = lang === 'en' ? untranslated(s) : []
   const suffix = lang === 'en' ? '-en' : ''
-  const exp = () => exportSheets(`cbam-${year}${suffix}.xlsx`, cbamSheets(s, out, lang))
+  const exp = () => exportSheets(`cbam-${year}${suffix}.xlsx`, cbamSheets(s, out, lang), true)
   return <Page db={['cbam_mallari', 'cbam_onculleri', 'cbam_ayarlari']} title="CBAM" sub={`Sınırda karbon düzenlemesi, ${year} dönemi. Gömülü emisyonlar enerji akışından hesaplanır.`} actions={<>
     <Segmented label="Görünüm" value={view} onChange={setView} options={[{ value: 'veri', label: 'Veri girişi' }, { value: 'rapor', label: 'Rapor' }]} />
     {view === 'rapor' && <><Segmented label="Rapor dili" value={lang} onChange={setLang} options={[{ value: 'en', label: 'İngilizce' }, { value: 'tr', label: 'Türkçe' }]} />

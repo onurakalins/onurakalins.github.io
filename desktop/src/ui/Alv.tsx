@@ -1,3 +1,4 @@
+import { both } from '../dil'
 import { parseTyped } from '../engine/bicim'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -32,7 +33,7 @@ export function Alv<T extends { key: string }>({ label, rows, cols, status, file
   const list = useMemo(() => {
     const tests = cols.filter(c => want[c.key]?.trim()).map(c => { const q = want[c.key].trim(), m = c.num ? q.match(/^([<>]=?|=)\s*([\d.,]+)$/) : null
       if (m) { const v = parseTyped(m[2]) ?? NaN; return (r: T) => { const x = c.get(r); return typeof x === 'number' && (m[1] === '>' ? x > v : m[1] === '<' ? x < v : m[1] === '>=' ? x >= v : m[1] === '<=' ? x <= v : Math.abs(x - v) < .005) } }
-      return c.group ? (r: T) => text(c, r) === q : (r: T) => fold(text(c, r)).includes(fold(q)) })
+      return c.group ? (r: T) => text(c, r) === q : (r: T) => fold(both(text(c, r))).includes(fold(q)) })
     const out = rows.filter(r => (!light || (light === 'sorun' ? status(r).light !== 'ok' : status(r).light === light)) && tests.every(t => t(r))), c = sort && cols.find(x => x.key === sort.key)
     if (!c) return out
     const d = sort!.down ? -1 : 1
@@ -53,7 +54,7 @@ export function Alv<T extends { key: string }>({ label, rows, cols, status, file
       <div className="actions">{tools}<Button disabled={!list.length} onClick={exp}>Excel'e aktar</Button></div></header>
     {!rows.length ? empty : <><div className="scroll long" tabIndex={0} role="region" aria-label={label}><table className="hover"><thead>
       <tr><th aria-label="Durum" />{cols.map(c => <th key={c.key} className={c.num ? 'r' : ''} title={c.tip} aria-sort={sort?.key === c.key ? sort.down ? 'descending' : 'ascending' : undefined}><button type="button" onClick={() => press(c.key)}>{c.label}{sort?.key === c.key && (sort.down ? <ArrowDown size={13} aria-hidden /> : <ArrowUp size={13} aria-hidden />)}</button></th>)}</tr>
-      <tr className="sieve"><td />{cols.map(c => <td key={c.key}>{c.group ? <select aria-label={`${c.label} süz`} value={want[c.key] ?? ''} onChange={e => { setWant({ ...want, [c.key]: e.target.value }); setN(STEP) }}><option value="">Hepsi</option>{picks[c.key].map(x => <option key={x}>{x}</option>)}</select>
+      <tr className="sieve"><td />{cols.map(c => <td key={c.key}>{c.group ? <select aria-label={`${c.label} süz`} value={want[c.key] ?? ''} onChange={e => { setWant({ ...want, [c.key]: e.target.value }); setN(STEP) }}><option value="">Hepsi</option>{picks[c.key].map(x => <option key={x} value={x}>{x}</option>)}</select>
         : <input aria-label={`${c.label} süz`} placeholder={c.num ? '> 100' : 'Süz'} value={want[c.key] ?? ''} onChange={e => { setWant({ ...want, [c.key]: e.target.value }); setN(STEP) }} />}</td>)}</tr></thead>
       <tbody>{parts ? parts.map(p => { const shut = closed.has(p.title), part = shut ? [] : p.list.slice(0, Math.max(0, left)); left -= part.length; return [
         <tr key={`g-${p.title}`} className="sub"><td /><td><button type="button" className="linkish" aria-expanded={!shut} onClick={() => setClosed(o => { const x = new Set(o); if (shut) x.delete(p.title); else x.add(p.title); return x })}>{shut ? '+' : '−'} {p.title}</button><small>{nf(p.list.length)} satır</small></td>{sums(p.list).slice(1).map((v, i) => <td key={i} className="r">{v}</td>)}</tr>, ...part.map(line)] }) : list.slice(0, n).map(line)}</tbody>
