@@ -70,6 +70,9 @@ export function parseNumber(v: unknown, decimal: 'auto' | ',' | '.'): number | n
   const c = t.lastIndexOf(','), d = t.lastIndexOf('.')
   let dec = decimal
   if (dec === 'auto') dec = c >= 0 && d >= 0 ? (c > d ? ',' : '.') : c >= 0 ? (t.indexOf(',') !== c ? '.' : ',') : (t.indexOf('.') !== d ? ',' : '.')
+  // Binlik düzenine uymayan ayraç ('1.234,56' yazılan sütunda '12.5') sessizce on katına çıkmasın, satır hatalı görünsün
+  const whole = t.replace(/^-/, '').split(dec)[0].split(dec === ',' ? '.' : ',')
+  if (whole.length > 1 && !(whole[0].length <= 3 && whole[0] && whole.slice(1).every(g => g.length === 3))) return null
   t = dec === ',' ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '')
   const n = Number(t)
   return isFinite(n) && t !== '' ? (neg ? -n : n) : null

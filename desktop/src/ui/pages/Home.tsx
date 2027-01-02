@@ -2,6 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { unknownPlates } from '../../engine/arac'
 import { computeRows, sumRows } from '../../engine/calc'
+import { checkData } from '../../engine/guven'
 import { needsYou } from '../../scheduler'
 import { computeCbam } from '../../engine/cbam'
 import { computeFlow } from '../../engine/flow'
@@ -50,6 +51,7 @@ export function HomePage() {
   useEffect(() => { void loadForms().catch(() => {}) }, [])
   const due = expiring(factors, currentPeriod(new Date())).length
   const lost = useMemo(() => unknownPlates(s, factors, year).length, [s, factors, year])
+  const open = useMemo(() => checkData(s, factors, year, currentPeriod(new Date())).filter(x => !x.accepted && x.level !== 'bilgi'), [s, factors, year]), bad = open.filter(x => x.level === 'hata').length
   const missing = 12 - d.count, attention = needsYou(s.connections)
 
   const { list, load } = useCompanies(), blank = isBlank(s)
@@ -62,7 +64,8 @@ export function HomePage() {
         <h1>{tons(d.t.total)} <small>t CO₂e</small></h1>
         <dl>{([1, 2, 3] as const).map(k => <div key={k}><dt><i style={{ background: SCOPE_COLOR[k] }} />Kapsam {k}</dt><dd>{tons([d.t.s1, d.t.s2, d.t.s3][k - 1])}</dd></div>)}</dl>
         <p className="line">{d.delta != null && <>{year - 1} yılının aynı aylarına göre <b>{d.delta <= 0 ? pct(-d.delta) + ' azaldı' : pct(d.delta) + ' arttı'}</b>. </>}
-          {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayın verisi eksik.` : lost ? '12 ayın verisi girildi.' : '12 ayın verisi tamam.'}</p>
+          {d.count === 0 ? 'Bu yıl için henüz veri girilmedi.' : missing > 0 ? `${missing} ayda hiç kayıt yok.` : '12 ayda da kayıt var.'}</p>
+        {d.count > 0 && <p className="line"><button type="button" className="linkish" onClick={() => go('kontrol')}>{bad ? `Veri kontrolünde ${nf(bad)} madde düzeltilmeli, toplam eksik ya da yanlış olabilir` : open.length ? `Veri kontrolünde ${nf(open.length)} maddeye bakılmalı` : 'Veri kontrolünde açık sorun yok'}</button></p>}
         {!!lost && <p className="line"><button type="button" className="linkish" onClick={() => go('filo', 'sor')}>{nf(lost)} aracın sahipliği eksik, toplam tamamlanmadı</button></p>}
         <button type="button" className="btn lime" onClick={() => go(d.count ? 'pano' : 'aktarim')}>{d.count ? 'Panoyu aç' : 'Excel ile veri aktar'}<ArrowRight size={16} /></button>
         <Refresh dark tables={['faaliyetler', 'emisyon_faktorleri', 'urunler', 'cbam_mallari']} />
@@ -102,6 +105,7 @@ export function HomePage() {
       <Tile page="pano" title="Karbon panosu" sub="Sankey, aylık seyir, kapsamlar" wide><ScopeBar v={[d.t.s1, d.t.s2, d.t.s3]} /></Tile>
       <Tile page="gri" title="GRI raporu" sub="GRI 102 ve 103, ya da 305 ve 302" value={String(year)} unit="raporlama yılı" />
       <Tile page="iso" title="ISO 14064-1" sub="Aynı kayıtlar, altı ISO kategorisinde" value={String(year)} unit="raporlama yılı" />
+      <Tile page="kontrol" title="Veri kontrolü" sub="Eksik, çift ve olağan dışı kayıtlar, yıl onayı" value={nf(open.length)} unit="açık madde" />
       <Tile page="kurulus" title="Kuruluş ayarları" sub="Hesap sınırı, hedef, yedek" value={String(s.company.baseYear)} unit="temel yıl" />
     </div>
   </div>

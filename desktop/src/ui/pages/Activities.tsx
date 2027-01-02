@@ -4,6 +4,8 @@ import { computeRows, unitEmission } from '../../engine/calc'
 import { MAT, materialRate } from '../../engine/master'
 import { isBought, resolvePurchase } from '../../engine/tedarikci'
 import { rebase } from '../../engine/units'
+import { foreignGrid } from '../../engine/guven'
+import { currentPeriod } from '../../engine/sync'
 import { CATEGORIES, categorySheet, categoryOf } from '../../engine/kapsam'
 import { exportSheets } from '../../excel'
 import { usedFactors } from '../../engine/pack'
@@ -39,20 +41,21 @@ function pickable(s: AppState) {
 
 type View = 'kapsam' | 'tuketim' | 'okuma'
 const CAT = new Map(CATEGORIES.map(c => [c.key, c.name]))
-export function Activities() {
-  const [view, setView] = useState<View>('kapsam')
+/** open: Veri kontrolü sayfasından gelinen kaydın kimliği */
+export function Activities({ open }: { open?: string }) {
+  const [view, setView] = useState<View>(open ? 'tuketim' : 'kapsam')
   const tabs = <Segmented<View> label="Görünüm" value={view} onChange={setView} options={[{ value: 'kapsam', label: 'Kapsamlara göre' }, { value: 'tuketim', label: 'Kayıtlar' }, { value: 'okuma', label: 'Sayaç okumaları' }]} />
-  return view === 'okuma' ? <ReadingsPage tabs={tabs} /> : <ActivityList tabs={tabs} tree={view === 'kapsam'} onRecords={() => setView('tuketim')} />
+  return view === 'okuma' ? <ReadingsPage tabs={tabs} /> : <ActivityList tabs={tabs} open={open} tree={view === 'kapsam'} onRecords={() => setView('tuketim')} />
 }
 function ReadingsPage({ tabs }: { tabs: ReactNode }) {
   const year = useApp().company.year
   return <Page db={['sayac_okumalari', 'sayaclar']} wide title="Faaliyet verileri" sub={`${year} yılı sayaç okumaları`}>{tabs}<Readings /></Page>
 }
 
-function ActivityList({ tabs, tree, onRecords }: { tabs: ReactNode; tree: boolean; onRecords: () => void }) {
+function ActivityList({ tabs, tree, onRecords, open }: { open?: string; tabs: ReactNode; tree: boolean; onRecords: () => void }) {
   const s = useApp(), factors = useFactors(), year = s.company.year
   const [q, setQ] = useState(''), [scope, setScope] = useState(''), [only, setOnly] = useState(''), [site, setSite] = useState(''), [page, setPage] = useState(0)
-  const [edit, setEdit] = useState<Activity | null>(null)
+  const [edit, setEdit] = useState<Activity | null>(() => s.activities.find(a => a.id === open) ?? null)
   const matName = (r: { activity: Activity }) => s.materials.find(m => m.id === r.activity.materialId)?.name ?? '', partnerName = (r: { activity: Activity }) => s.partners.find(x => x.id === r.activity.partnerId)?.name ?? ''
   const all = useMemo(() => computeRows(s, factors, { year, siteId: site || undefined }), [s, factors, year, site])
   const rows = useMemo(() => tree ? all : all.filter(r => (!scope || (scope.length === 1 ? r.scope === +scope : categoryOf(r.factor) === scope)) && (!only || r.factor.id === only) && (!q || `${r.factor.name} ${matName(r)} ${partnerName(r)} ${r.activity.ref ?? ''} ${r.activity.note ?? ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))))
@@ -100,6 +103,15 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
   }
   const pick = (v: string) => { const m = s.materials.find(x => MAT + x.id === v); if (m) return buy({ materialId: m.id, partnerId: undefined }, m); choose(v, factorId => { setErr(''); setA(o => ({ ...o, factorId, quantity: rebase(o.quantity, factors.get(o.factorId)?.unit, factors.get(factorId)?.unit), materialId: undefined, partnerId: undefined, marketFactor: null })) }) }
   const valid = f && !err && /^\d{4}-\d\d$/.test(a.period) && s.sites.some(x => x.id === a.siteId) && Number.isFinite(a.quantity) && a.quantity !== 0
+  const near = useMemo(() => s.activities.filter(o => o.id !== a.id && o.factorId === a.factorId && o.siteId === a.siteId && o.quantity > 0), [s.activities, a.id, a.factorId, a.siteId]), mid = near.length >= 3 ? near.map(o => o.quantity).sort((x, y) => x - y)[near.length >> 1] : 0
+  /** Kaydetmeyi engellemez, yaygın giriş hatalarını o anda gösterir */
+  const hints = [
+    a.quantity < 0 && 'Miktar eksi. Yalnızca iade ya da düzeltme faturasında kullanın.',
+    a.period > currentPeriod(new Date()) && 'Bu ay henüz gelmedi.',
+    !!mid && a.quantity > 0 && (a.quantity > mid * 4 || a.quantity < mid / 4) && `Bu tesiste olağan kayıt ${exact(mid)} ${f?.unit ?? ''}. Birimi ve virgülü kontrol edin.`,
+    a.quantity !== 0 && s.activities.some(o => o.id !== a.id && o.siteId === a.siteId && o.period === a.period && o.factorId === a.factorId && o.quantity === a.quantity && (o.ref ?? '') === (a.ref ?? '')) && 'Aynı ay, tesis, kaynak ve miktarla bir kayıt daha var.',
+    foreignGrid(s.sites.find(x => x.id === a.siteId)?.country, a.factorId) && 'Tesis yurt dışında, seçilen faktör Türkiye şebekesine ait. O ülkenin elektrik faktörünü ekleyip seçin.',
+  ].filter((x): x is string => !!x)
   const save = () => { update(x => ({ ...x, activities: a.id ? x.activities.map(o => o.id !== a.id ? o : owned(o, a) ? a : { ...a, conn: undefined, partial: undefined }) : [...x.activities, { ...a, id: uid() }] })); onClose() }
   return <Modal title={a.id ? 'Kaydı düzenle' : 'Kayıt ekle'} onClose={onClose} footer={<><Button onClick={onClose}>Vazgeç</Button><Button kind="primary" disabled={!valid} onClick={save}>Kaydet</Button></>}>
     <div className="form">
@@ -113,7 +125,7 @@ function ActivityForm({ value, onClose }: { value: Activity; onClose: () => void
       <Text label="Not" span={2} value={a.note ?? ''} onChange={note => set({ note })} />
     </div>
     {u && f && <p className="calc">{exact(a.quantity)} {f.unit} × {rate(u.co2e)} kg CO₂e/{f.unit} = <b>{exact(a.quantity * u.co2e / 1000)} t CO₂e</b><small>{sourceLabel(f)}</small></p>}
-    {err && <Notes items={[{ level: 'hata', text: err }]} />}
+    <Notes items={[...(err ? [{ level: 'hata' as const, text: err }] : []), ...hints.map(text => ({ level: 'uyari' as const, text }))]} />
   </Modal>
 }
 /** Elle değiştirilen kayıt bağlantıdan kopar, sonraki çekme üzerine yazmaz. */

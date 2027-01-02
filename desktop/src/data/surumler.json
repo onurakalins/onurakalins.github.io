@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.36.0",
+    "date": "2027-01-02",
+    "items": [
+      "Yeni Veri kontrolü sayfası: faktörü ya da tesisi olmayan, çift girilmiş, eksi, gelecek aya yazılmış, diğer aylardan çok sapan ve eksik kalan kayıtları bulur. Her maddeden ilgili kayda gidilir, doğru olanı gerekçesiyle kabul edersiniz.",
+      "Yıl onayı ve kilidi: yönetici yılı onaylayınca o yılın kayıtları değişmez, sistemlerden gelen veri de değiştiremez. Faktör ya da ayar sonradan değişirse onaylanan toplamla farkı kaynak kaynak görünür.",
+      "GRI ve ISO 14064-1 raporlarında onay, kayıtların özeti ve açık maddeler yazar.",
+      "Belirsizlik artık sayıyla hesaplanır: her kaynağın miktar ve faktör oranını girersiniz, program toplamın belirsizliğini bulur.",
+      "İzleyici yetkisi: denetçi verileri görür, rapor alır, hiçbir kaydı değiştiremez.",
+      "Düzeltme: sayı kutusuna 12.5 yazılınca 125 okunuyordu, artık 12,5 okunur. Dosyalarda sütunun düzenine uymayan sayı yanlış okunmaz, satır hatalı gösterilir.",
+      "Düzeltme: ana sayfa, her ayda tek kayıt olsa bile verinin tamam olduğunu yazıyordu.",
+      "Türkiye elektrik faktörü yurt dışındaki bir tesiste kullanılırsa program uyarır. Ciro için para birimi seçilir."
+    ]
+  },
+  {
     "version": "0.35.0",
     "date": "2027-01-01",
     "items": [

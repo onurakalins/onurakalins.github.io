@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { AlertTriangle, CircleX, Info, X } from 'lucide-react'
+import { parseTyped } from '../engine/bicim'
 import type { TableName } from '../engine/veritabani'
 import { Refresh } from './Refresh'
 
@@ -35,11 +36,10 @@ export function Text({ label, value, onChange, hint, span, type = 'text', placeh
 }
 /** Türkçe sayı girişi: virgül ondalık, nokta binlik. Yazarken metni korur. */
 export function NumInput({ id, value, onChange, nullable, unit, year, ...rest }: { year?: boolean; id?: string; value: number | null | undefined; onChange: (v: number | null) => void; nullable?: boolean; unit?: string; placeholder?: string; 'aria-label'?: string; disabled?: boolean }) {
-  const show = (v: number | null | undefined) => v == null ? '' : v.toLocaleString('tr-TR', { maximumFractionDigits: 8, useGrouping: !year })
+  const parse = parseTyped, show = (v: number | null | undefined) => v == null ? '' : v.toLocaleString('tr-TR', { maximumFractionDigits: 8, useGrouping: !year })
   const [text, setText] = useState(show(value))
   const focus = useRef(false)
   useEffect(() => { if (!focus.current) setText(show(value)) }, [value])
-  const parse = (s: string) => { const t = s.trim(); return t === '' ? null : Number(t.replace(/\./g, '').replace(',', '.')) }
   const bad = text.trim() !== '' && !Number.isFinite(parse(text))
   return <span className={`num ${bad ? 'bad' : ''}`}>
     <input id={id} inputMode="decimal" value={text} aria-invalid={bad} {...rest}

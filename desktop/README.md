@@ -42,7 +42,7 @@ Veri kullanıcının bilgisayarında durur ya da kendi Supabase projesine taşı
 
 ## Kullanıcılar
 
-İlk açılışta yönetici hesabı oluşturulur ve bir kez kurtarma kodu gösterilir. Yönetici, *Yönetim → Kullanıcılar* sayfasından kullanıcı açar. İki yetki vardır: *Yönetici* ve *Kullanıcı*. Kullanıcı, Yönetim dışındaki bütün sayfaları kullanır ve geçici şifresini ilk girişte değiştirir.
+İlk açılışta yönetici hesabı oluşturulur ve bir kez kurtarma kodu gösterilir. Yönetici, *Yönetim → Kullanıcılar* sayfasından kullanıcı açar. Üç yetki vardır: *Yönetici*, *Kullanıcı* ve *İzleyici*. İzleyici verileri görür ve rapor alır, kayıt değiştiremez; bu kısıt arayüzdedir, veri dosyasını korumaz. Kullanıcı, Yönetim dışındaki bütün sayfaları kullanır ve geçici şifresini ilk girişte değiştirir.
 
 - Hesaplar `kullanicilar.json` dosyasındadır (`electron/auth.cjs`). Şifreler scrypt özetiyle saklanır, geri okunamaz.
 - Beş yanlış denemeden sonra giriş, her denemede uzayarak en çok 15 dakika bekletilir.
@@ -164,6 +164,20 @@ Gelen, giden ve tesisler arası taşımalar `state.shipments` listesindedir; ara
 - Teslimatta mesafe yoktur. Güzergâh kodu ana veride aranır, bulunmazsa eşleme ekranında bir kez sorulur ve ana veriye SAP koduyla yazılır.
 - Bağlantı yalnızca kendi getirdiği sevkiyatı günceller (`Shipment.conn`, `sevkiyatlar.baglanti_id`). Kaynakta sütunu olmayan alanlarda programda girilen değer kalır.
 - `decideShipments` otomatik çekmeye karar verir. Eksik satır tek başına bekler. Silinen sevkiyat, %50'den büyük ağırlık ya da mesafe farkı, eksik sütun ve satır sınırı paketi bütünüyle durdurur.
+
+## Veri kontrolü ve yıl onayı
+
+*Veri kontrolü* sayfası (`src/engine/guven.ts`) raporlama yılının kayıtlarını her değişiklikte denetler.
+
+- **Düzeltin:** faktörü ya da tesisi bulunamayan, çift, eksi miktarlı, gelecek aya yazılmış kayıt; hesaplanamayan sevkiyat; sahipliği belli olmayan araç; yurt dışındaki tesiste Türkiye şebeke faktörü; hiç elektrik kaydı olmaması.
+- **Bakın:** ortanca ayın dört katından büyük ya da dörtte birinden küçük miktar, en az üç ayı dolu kaynağın boş ayı, doğrulanmamış faktör, elle girilmiş belgesiz kayıt, süresi dolan tedarikçi belgesi.
+- **Açıklayın:** gerekçesi yazılmamış kategori, eski faktör, seçilmemiş veri türü, girilmemiş belirsizlik.
+
+Program miktarın faturayla aynı olduğunu bilemez; bu sayfa yalnızca verinin içindeki çelişkileri bulur.
+
+**Yıl onayı.** Açık "Düzeltin" maddesi yokken yönetici yılı onaylar. Kapsam toplamları, kaynak başına birim değer ve bütün satırların SHA-256 özeti `gri.notes` içinde `kilit <yıl>` anahtarıyla saklanır, Supabase'e de gider. Onaylı yılın faaliyet, okuma, araç yakıtı ve sevkiyat kayıtları `update()` içinde korunur; faktör, GWP ve tesis payı değişebilir ama fark gösterilir. Yedekten açma ve verinin tamamını silme kilidi dinlemez, ikisini de yalnızca yönetici yapar. Özet gizli anahtar içermez: bilerek yapılan müdahaleyi kanıtlamaz, istemeden ya da haberi olmadan yapılan değişikliği gösterir.
+
+**Belirsizlik.** IPCC 2006, cilt 1, bölüm 3, hata yayılımı (yaklaşım 1). Oranları kuruluş girer, program değer önermez.
 
 ## Dışarıdan veri
 

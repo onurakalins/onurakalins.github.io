@@ -2,7 +2,7 @@
 const { norm } = require('./auth-core.cjs')
 
 const ACCOUNT = 'Kullanıcı hesabı', SETTINGS = 'Hesap ayarları', KINDS = [ACCOUNT, SETTINGS]
-const ROLE = { yonetici: 'Yönetici', kullanici: 'Kullanıcı' }
+const ROLE = { yonetici: 'Yönetici', kullanici: 'Kullanıcı', izleyici: 'İzleyici' }
 const mask = e => String(e ?? '').replace(/^(.)[^@]*/, '$1***')
 const fields = a => a ? { Ad: a.name, Yetki: ROLE[a.role], Durum: a.active ? 'Açık' : 'Kapalı', 'E-posta': a.email ?? '' } : {}
 function diff(old, next) {

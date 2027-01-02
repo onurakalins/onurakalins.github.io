@@ -18,4 +18,21 @@ export const rate = (n: number) => n !== 0 && Math.abs(n) < .0005 ? num(n) : n.t
 /** Birim emisyon değeri: miktarla çarpılınca ekrandaki toplam çıksın diye küçük değerler yuvarlanmaz */
 export const unitValue = (n: number) => n !== 0 && Math.abs(n) < .00005 ? num(n) : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) >= 100 ? 2 : 6 })
 export const tons = (kg: number) => num(kg / 1000)
+const MON = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
+export const monthName = (m: number) => MON[m]
+/** YYYY-AA döneminin okunan hali */
+export const ay = (p: string) => `${MON[+p.slice(5, 7) - 1]} ${p.slice(0, 4)}`
 export const pct = (x: number, d = 1) => `%${nf(x * 100, d)}`
+
+/**
+ * Elle yazılan sayı. Virgül ondalıktır, nokta binlik ayırır; ama "12.5" gibi binlik düzenine uymayan tek nokta
+ * ondalık sayılır, yoksa miktar on katına çıkardı. Boş metin null, sayı olmayan NaN döner.
+ */
+export function parseTyped(text: string): number | null {
+  const t = text.replace(/[\s\u00a0\u202f']/g, '')
+  if (!t) return null
+  const dot = t.lastIndexOf('.'), comma = t.lastIndexOf(',')
+  if (comma >= 0 && dot > comma) return Number(t.replace(/,/g, ''))
+  if (comma >= 0) return Number(t.replace(/\./g, '').replace(',', '.'))
+  return /^[-−]?[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, '').replace('−', '-')) : Number(t.replace('−', '-'))
+}

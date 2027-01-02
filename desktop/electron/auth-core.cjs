@@ -4,6 +4,8 @@ const crypto = require('node:crypto')
 const { isEmail } = require('./mail.cjs')
 
 const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, FREE_TRIES = 5
+/** izleyici verileri görür, rapor alır, kayıt değiştirmez */
+const ROLES = ['yonetici', 'kullanici', 'izleyici']
 const CODE_LIFE = 10 * 60000, CODE_TRIES = 5, RESEND = 60000, PER_HOUR = 6
 const scrypt = (text, salt) => new Promise((ok, no) => crypto.scrypt(text.normalize('NFKC'), salt, 32, COST, (e, k) => e ? no(e) : ok(k)))
 async function hash(text) { const salt = crypto.randomBytes(16); return `${salt.toString('base64')}:${(await scrypt(text, salt)).toString('base64')}` }
@@ -159,7 +161,7 @@ function createCore({ read, store, now = Date.now, mail = { ready: () => false, 
     /** password doluysa şifre sıfırlanır; kullanıcı ilk girişte kendi şifresini belirler. */
     save: serial(async ({ username, name, role, active, password, isNew, email }) => {
       const d = admin(), key = norm(username), old = d.users.find(x => x.username === key)
-      if (!['yonetici', 'kullanici'].includes(role)) throw new Error('Yetki geçersiz.')
+      if (!ROLES.includes(role)) throw new Error('Yetki geçersiz.')
       if (isNew) { checkUser(key); if (old) throw new Error('Bu kullanıcı adı zaten var.') } else if (!old) throw new Error('Kullanıcı bulunamadı.')
       if (isNew || password) checkPass(password, key)
       if (!isNew && key === session.current && password) throw new Error('Kendi şifrenizi sağ üstteki adınıza tıklayarak değiştirin.')
@@ -194,7 +196,7 @@ function checkImport(d) {
   const names = new Set(), mails = new Set()
   const users = d.users.map(u => {
     checkUser(u.username); const email = cleanEmail(u.email)
-    if (names.has(u.username) || email && mails.has(email) || !isHash(u.hash) || !['yonetici', 'kullanici'].includes(u.role)) bad()
+    if (names.has(u.username) || email && mails.has(email) || !isHash(u.hash) || !ROLES.includes(u.role)) bad()
     names.add(u.username); if (email) mails.add(email)
     return { username: u.username, name: String(u.name ?? '').slice(0, 120) || u.username, role: u.role, active: u.active === true, email, emailOk: !!email && u.emailOk === true, mustChange: u.mustChange === true, hash: u.hash, createdAt: when(u.createdAt) ?? new Date().toISOString(), lastLogin: when(u.lastLogin) }
   })

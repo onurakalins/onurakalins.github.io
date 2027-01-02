@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BarChart3, ChartPie, Route as RouteIcon, History, Boxes, Building2, ClipboardCheck, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Fuel, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, X } from 'lucide-react'
+import { BarChart3, ChartPie, Route as RouteIcon, History, Boxes, Building2, ClipboardCheck, ClipboardList, Cloud, Database, Mail, Download, LogOut, FileSpreadsheet, FileText, Fuel, Gauge, Handshake, Home, Leaf, Library, ListChecks, PanelLeft, Plug, Ship, Truck, UserCog, UserRound, ShieldCheck, X } from 'lucide-react'
 import { dismiss, go, native, replaceState, run, uid, update, useApp, useAuth, useLoaded, useRoute, useStore, useToasts, type PageId } from '../store'
 import { emptyState } from '../data/bos'
 import { isSample } from '../data/ornek'
@@ -13,6 +13,7 @@ import { ImportPage } from './pages/Import'
 import { Connections } from './pages/Connections'
 import { FlowPage } from './pages/Flow'
 import { Products } from './pages/Products'
+import { Control } from './pages/Control'
 import { Cbam } from './pages/Cbam'
 import { GriReport } from './pages/Gri'
 import { IsoReport } from './pages/Iso'
@@ -34,7 +35,7 @@ import { Users } from './pages/Users'
 
 const I = 18
 export const NAV: { group: string; admin?: boolean; items: { id: PageId; label: string; icon: ReactNode; sample?: boolean }[] }[] = [
-  { group: '', items: [{ id: 'ana', label: 'Ana sayfa', icon: <Home size={I} /> }, { id: 'ornek', label: 'Örnek süreç', icon: <ListChecks size={I} />, sample: true }, { id: 'pano', label: 'Karbon panosu', icon: <BarChart3 size={I} /> }] },
+  { group: '', items: [{ id: 'ana', label: 'Ana sayfa', icon: <Home size={I} /> }, { id: 'ornek', label: 'Örnek süreç', icon: <ListChecks size={I} />, sample: true }, { id: 'pano', label: 'Karbon panosu', icon: <BarChart3 size={I} /> }, { id: 'kontrol', label: 'Veri kontrolü', icon: <ShieldCheck size={I} /> }] },
   { group: 'Ana veri', items: [{ id: 'anaveri', label: 'Ana veri kayıtları', icon: <Database size={I} /> }, { id: 'faktor', label: 'Emisyon faktörleri', icon: <Library size={I} /> }] },
   { group: 'Veri', items: [{ id: 'faaliyet', label: 'Faaliyet verileri', icon: <ClipboardList size={I} /> }, { id: 'aktarim', label: 'Excel aktarımı', icon: <FileSpreadsheet size={I} /> }, { id: 'tedarikci', label: 'Tedarikçi verisi', icon: <Handshake size={I} /> }, { id: 'baglanti', label: 'Sistem bağlantıları', icon: <Plug size={I} /> }] },
   { group: 'Taşıma', items: [{ id: 'tasima', label: 'Taşıma özeti', icon: <ChartPie size={I} /> }, { id: 'sevkiyat', label: 'Sevkiyatlar', icon: <Truck size={I} /> }, { id: 'filo', label: 'Araçlar ve yakıt', icon: <Fuel size={I} /> }, { id: 'tasimaveri', label: 'Güzergâhlar', icon: <RouteIcon size={I} /> }] },
@@ -60,7 +61,7 @@ function Shell() {
   // Araç ve yakıt kayıtları nereden açılırsa açılsın kendi sayfasında görünür
   const fleet = (route.page === 'anaveri' || route.page === 'tasimaveri') && isFleet(route.id)
   const page = {
-    ana: <HomePage />, ornek: <SamplePage />, pano: <Dashboard />, faaliyet: <Activities />, aktarim: <ImportPage key={route.id} />, tasima: <Freight />, tasimaveri: <Master id={route.id ?? 'guzergah'} />, sevkiyat: <Shipments key={route.id} id={route.id} />, tedarikci: <Suppliers />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
+    ana: <HomePage />, ornek: <SamplePage />, pano: <Dashboard />, kontrol: <Control />, faaliyet: <Activities key={route.id} open={route.id} />, aktarim: <ImportPage key={route.id} />, tasima: <Freight />, tasimaveri: <Master id={route.id ?? 'guzergah'} />, sevkiyat: <Shipments key={route.id} id={route.id} />, tedarikci: <Suppliers />, baglanti: <Connections key={route.id} start={route.id} />, akis: <FlowPage id={route.id} />,
     urun: <Products id={route.id} />, cbam: <Cbam />, gri: <GriReport />, iso: <IsoReport />, gunluk: <LogPage />, faktor: <Factors id={route.id} />, anaveri: <Master id={route.id} />, kurulus: <Org />, guncelleme: <UpdatePage />, kullanicilar: admin ? <Users /> : <HomePage />, eposta: admin ? <MailPage /> : <HomePage />, hesapyeri: admin ? <CloudPage /> : <HomePage />, veritabani: admin ? <DatabasePage /> : <HomePage />,
     filo: <Fleet key={route.id} id={route.id} />,
   }[fleet ? 'filo' : route.page]

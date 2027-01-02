@@ -6,8 +6,9 @@ import type { Row } from '../../engine/calc'
 import { exportSheets } from '../../excel'
 import { exact, nf, run, update, useApp, useFactors } from '../../store'
 import { Legend, Sankey, type SLink } from '../charts'
-import { Button, Num, Page, SCOPE_COLOR, VERIF } from '../kit'
-import { change, FactorTable, GasTable, OrgTable, PrintButton, tons } from './Gri'
+import { Button, Num, NumInput, Page, SCOPE_COLOR, VERIF } from '../kit'
+import { uncKey, uncOf } from '../../engine/guven'
+import { change, DataState, FactorTable, GasTable, OrgTable, PrintButton, tons, uncertaintyText } from './Gri'
 import { Methods, REASONS } from './Scopes'
 
 const TEXTS: { id: IsoText; title: string; hint: string }[] = [
@@ -51,7 +52,7 @@ export function IsoReport() {
     {c.lines.map(l => <tr key={l.factor.id} className="src"><td>{l.factor.name}</td><td /><td className="r">{exact(l.quantity)} {l.factor.unit}</td><td className="r">{tons(l.kg)}</td><td className="r">{share(l.kg)}</td></tr>)}</Fragment> }
 
   return <Page db={['gri_aciklamalari', 'faaliyetler', 'sirketler']} title="ISO 14064-1 raporu" sub="GRI raporundaki kayıtların aynısı, ISO'nun altı kategorisine göre dizilir." actions={<><Button onClick={() => run(exp())}>Excel'e aktar</Button><PrintButton name={`iso-14064-1-raporu-${year}.pdf`} title={`${s.company.name} sera gazı envanteri raporu ${year}`} /></>}>
-    {missing > 0 && <p className="muted noprint">Raporda {missing} bilgi eksik. Listesi en altta, 9. bölümde.</p>}
+    {missing > 0 && <p className="muted noprint">Raporda {missing} bilgi eksik. Listesi en altta, 10. bölümde.</p>}
     <datalist id={id}>{REASONS.map(x => <option key={x} value={x} />)}</datalist>
     <article className="report iso">
       <header className="cover"><p>{s.company.name}</p><h1>Sera gazı envanteri raporu {year}</h1><p>ISO 14064-1:2018 kategorilerine göre düzenlenmiştir. {verified ? 'Doğrulama durumu 7. bölümde açıklanmıştır.' : 'Bağımsız doğrulama bilgisi girilmemiştir.'}</p>
@@ -88,15 +89,18 @@ export function IsoReport() {
 
       <section><h2>6. Veri türleri</h2><p>Her kaynağın miktarının nereden geldiği. Tahmine dayanan pay büyüdükçe sonucun belirsizliği artar.</p>
         {lines.length > 0 ? <>{blank.length > 0 && <p className="noprint isofill"><span>{nf(blank.length)} kaynağın veri türü seçilmedi. Hepsine uygula:</span>{DATA_KINDS.map(k => <Button key={k} onClick={() => put(Object.fromEntries(blank.map(f => [isoKey.data(f), k])))}>{k}</Button>)}</p>}
-          <table className="isodata"><thead><tr><th>Kaynak</th><th className="r">t CO₂e</th><th>Programa gelişi</th><th>Miktarın türü</th><th>Faktörün durumu</th></tr></thead><tbody>{lines.map(l => <tr key={`${l.no}${l.factor.id}`}><td>{l.factor.name}</td><td className="r">{tons(l.kg)}</td><td>{[...from.get(l.factor.id) ?? []].join(', ')}</td>
-            <td><select className="noprint" aria-label={`${l.factor.name} veri türü`} value={dataOf(l.factor.id, notes) ?? ''} onChange={e => set(isoKey.data(l.factor.id), e.target.value)}><option value="">Belirtilmedi</option>{DATA_KINDS.map(k => <option key={k}>{k}</option>)}</select><span className="onlyprint">{dataOf(l.factor.id, notes) ?? 'Belirtilmedi'}</span></td><td>{VERIF[l.factor.verification].label}</td></tr>)}</tbody></table>
+          <table className="isodata"><thead><tr><th>Kaynak</th><th className="r">t CO₂e</th><th>Programa gelişi</th><th>Miktarın türü</th><th>Faktörün durumu</th><th className="r">Miktar, ±%</th><th className="r">Faktör, ±%</th></tr></thead><tbody>{lines.map(l => <tr key={`${l.no}${l.factor.id}`}><td>{l.factor.name}</td><td className="r">{tons(l.kg)}</td><td>{[...from.get(l.factor.id) ?? []].join(', ')}</td>
+            <td><select className="noprint" aria-label={`${l.factor.name} veri türü`} value={dataOf(l.factor.id, notes) ?? ''} onChange={e => set(isoKey.data(l.factor.id), e.target.value)}><option value="">Belirtilmedi</option>{DATA_KINDS.map(k => <option key={k}>{k}</option>)}</select><span className="onlyprint">{dataOf(l.factor.id, notes) ?? 'Belirtilmedi'}</span></td><td>{VERIF[l.factor.verification].label}</td>{(['miktar', 'faktör'] as const).map(k => <td key={k} className="r unc"><span className="noprint"><NumInput nullable aria-label={`${l.factor.name} ${k} belirsizliği`} value={uncOf(k, l.factor.id, notes)} onChange={v => set(uncKey(k, l.factor.id), v == null || v < 0 ? '' : String(v))} /></span><span className="onlyprint">{uncOf(k, l.factor.id, notes) ?? '—'}</span></td>)}</tr>)}</tbody></table>
+          <p className="fine noprint">Oranları program önermez. Miktar için sayaç doğruluk sınıfını ya da kantar belgesini, faktör için kaynağın verdiği aralığı kullanın.</p><h3>Belirsizlik</h3><p>{uncertaintyText(rows, notes)}</p>
           <h3>Emisyonun dayandığı veri türü</h3><table><thead><tr><th>Miktarın türü</th><th className="r">t CO₂e</th><th className="r">Pay</th></tr></thead><tbody>{byData(rows, notes).map(d => <tr key={d.kind}><td>{d.kind}</td><td className="r">{tons(d.kg)}</td><td className="r">{share(d.kg)}</td></tr>)}</tbody></table></> : <p className="miss">Emisyon kaydı yok.</p>}</section>
 
       <section><h2>7. Kuruluşun açıklamaları</h2>{TEXTS.map(d => <div key={d.id} className="narr"><h3>{d.title}</h3><textarea className="noprint" rows={3} aria-label={d.title} placeholder={d.hint} value={text(d.id)} onChange={e => set(isoKey.text(d.id), e.target.value)} /><p className="onlyprint">{text(d.id).trim() || 'Açıklama yapılmamıştır.'}</p></div>)}</section>
 
       <section><h2>8. Yöntem ve emisyon faktörleri</h2><p>Emisyon = faaliyet verisi × emisyon faktörü. Kayıtlar önce GHG Protokolü kategorisine, oradan ISO 14064-1 kategorisine yerleştirilir. Karşılıklar 1. bölümdeki tabloda yazılıdır.</p><FactorTable used={used} /></section>
 
-      <section><h2>9. İçerik kontrolü</h2><table className="isocheck"><thead><tr><th>Raporda beklenen bilgi</th><th>Bölüm</th><th>Durum</th></tr></thead><tbody>{items.map(i => <tr key={i.title}><td>{i.title}{!i.ok && <small>{i.need}</small>}</td><td>{i.where}</td><td><span className={`state ${i.ok ? 'ok' : 'tekrar'}`}>{i.ok ? 'Tamam' : 'Eksik'}</span></td></tr>)}</tbody></table>
+      <section><h2>9. Verinin durumu</h2><DataState year={year} /></section>
+
+      <section><h2>10. İçerik kontrolü</h2><table className="isocheck"><thead><tr><th>Raporda beklenen bilgi</th><th>Bölüm</th><th>Durum</th></tr></thead><tbody>{items.map(i => <tr key={i.title}><td>{i.title}{!i.ok && <small>{i.need}</small>}</td><td>{i.where}</td><td><span className={`state ${i.ok ? 'ok' : 'tekrar'}`}>{i.ok ? 'Tamam' : 'Eksik'}</span></td></tr>)}</tbody></table>
         <p className="fine">Bu liste yol göstermek içindir, standardın metni değildir. Uygunluğa bağımsız doğrulayıcı kuruluş karar verir.</p></section>
     </article>
   </Page>

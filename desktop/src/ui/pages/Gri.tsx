@@ -1,9 +1,12 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { baseTotals, computeRows, GWP, S3_CATEGORIES, sumRows, unitEmission } from '../../engine/calc'
+import { baseTotals, computeRows, GWP, S3_CATEGORIES, sumRows, unitEmission, type Row } from '../../engine/calc'
 import { byCategory, categorySheet, onSide, reasonKey, SCOPE_TITLE, SIDES } from '../../engine/kapsam'
 import { computePcf } from '../../engine/product'
 import { purchaseShare } from '../../engine/tedarikci'
 import type { Factor, GasKey } from '../../engine/types'
+import { checkData, currencyOf, uncertainty } from '../../engine/guven'
+import { currentPeriod } from '../../engine/sync'
+import { useLockState } from './Control'
 import { exportSheets } from '../../excel'
 import { exact, nf, num, pct, run, savePdf, update, useApp, useFactors } from '../../store'
 import { Bars, Legend, Sankey, StackedColumns } from '../charts'
@@ -29,6 +32,20 @@ export function OrgTable({ children }: { children?: ReactNode }) {
 export function FactorTable({ used }: { used: Factor[] }) {
   const s = useApp()
   return <table><thead><tr><th>Faktör</th><th className="r">kg CO₂e</th><th>Birim</th><th>Kaynak</th><th>Durum</th></tr></thead><tbody>{used.map(f => <tr key={f.id}><td>{f.name}</td><td className="r">{num(unitEmission(f, s.company.gwp).co2e)}</td><td>{f.unit}</td><td>{sourceLabel(f)}</td><td>{VERIF[f.verification].label}</td></tr>)}</tbody></table>
+}
+/** Sayısal belirsizliğin tek cümlelik sonucu */
+export function uncertaintyText(rows: Row[], notes: Record<string, string>) {
+  const u = uncertainty(rows, notes)
+  return u.pct == null ? 'Belirsizlik oranı girilmedi. Kaynakların miktar ve faktör belirsizliğini girdiğinizde toplamın belirsizliği hesaplanır.'
+    : `Toplamın belirsizliği ±%${nf(u.pct, 2)}. Hesap, oranı girilen ve emisyonun ${pct(u.covered)} kadarını oluşturan kaynakları kapsar. Yöntem: IPCC 2006, cilt 1, bölüm 3, hata yayılımı.`
+}
+/** Raporun hangi veriye dayandığı: onay, özet ve açık maddeler */
+export function DataState({ year }: { year: number }) {
+  const s = useApp(), factors = useFactors(), { lock, same } = useLockState(year), list = useMemo(() => checkData(s, factors, year, currentPeriod(new Date())), [s, factors, year]), n = (l: string) => list.filter(x => x.level === l && !x.accepted).length, ok = list.filter(x => x.accepted)
+  return <><table className="kvt"><tbody><tr><th>Onay</th><td>{!lock ? 'Bu yılın verisi onaylanmadı, değişebilir.' : <>{lock.by || 'Kullanıcı hesabı yok'}, {new Date(lock.at).toLocaleDateString('tr-TR', { dateStyle: 'long' })}. Onaylanan toplam {tons(lock.s1 + lock.s2 + lock.s3)} t CO₂e.</>}</td></tr>
+    {lock && <tr><th>Onaydan sonra</th><td>{same == null ? 'Hesaplanıyor' : same ? 'Kayıtlar, faktörler ve toplam değişmedi.' : 'Veriler değişti. Bu rapordaki sayılar onaylanan toplamla aynı olmayabilir.'}</td></tr>}{lock && <tr><th>Kayıtların özeti (SHA-256)</th><td><code className="hash">{lock.hash}</code></td></tr>}
+    <tr><th>Programın veri kontrolü</th><td>{`${nf(n('hata'))} düzeltilecek, ${nf(n('uyari'))} bakılacak, ${nf(n('bilgi'))} açıklanacak madde açık.`}</td></tr></tbody></table>
+    {!!ok.length && <><h3>Gerekçesiyle kabul edilenler</h3><ul>{ok.map(x => <li key={x.key}>{x.title}. Gerekçe: {x.accepted}</li>)}</ul></>}</>
 }
 /** Kapsam 1'in gazlara göre dağılımı */
 export const GasTable = ({ gases }: { gases: Partial<Record<GasKey, number>> }) => <><table><thead><tr><th>CO₂</th><th>CH₄</th><th>N₂O</th><th>HFC</th><th>PFC</th><th>SF₆</th><th>NF₃</th></tr></thead><tbody><tr>{(['CO2', 'CH4', 'N2O', 'HFC', 'PFC', 'SF6', 'NF3'] as GasKey[]).map(g => <td key={g}>{tons(gases[g] ?? 0)}</td>)}</tr></tbody></table>{!!gases.CO2e && <p className="fine">{tons(gases.CO2e)} t CO₂e, gaz ayrımı bulunmayan faktörlerle hesaplandı.</p>}</>
@@ -58,7 +75,7 @@ export function GriReport() {
     { code: '305-1', title: 'Doğrudan (Kapsam 1) emisyonlar', status: st(t.s1 > 0), where: '2' }, { code: '305-2', title: 'Enerji kaynaklı dolaylı (Kapsam 2) emisyonlar', status: st(t.s2 > 0), where: '3' }, { code: '305-3', title: 'Diğer dolaylı (Kapsam 3) emisyonlar', status: st(t.s3 > 0), where: '4' }, { code: '305-4', title: 'Emisyon yoğunluğu', status: st(hasInt), where: '5' }, { code: '305-5', title: 'Emisyonların azaltılması', status: st(!!base), where: '6' }, { code: '305-6', title: 'Ozon tabakasını incelten maddeler', status: 'metin', where: '9' }, { code: '305-7', title: 'NOx, SOx ve diğer önemli hava emisyonları', status: 'metin', where: '9' },
   ]
   const text = index.filter(d => d.status === 'metin')
-  const notes = s.gri.notes, setNote = (k: string, v: string) => update(x => ({ ...x, gri: { ...x.gri, notes: { ...x.gri.notes, [k]: v } } }))
+  const notes = s.gri.notes, cur = currencyOf(notes), setNote = (k: string, v: string) => update(x => ({ ...x, gri: { ...x.gri, notes: { ...x.gri.notes, [k]: v } } }))
   const shown = (d: Disc) => d.status === 'metin' ? (notes[d.code]?.trim() ? 'Metin girildi' : 'Metin bekliyor') : d.status === 'tam' ? 'Hesaplandı' : 'Veri eksik'
   const months = monthly(rows, year), sk = corporateSankey(rows, s.sites, 7), series = ([1, 2, 3] as const).map(k => ({ key: String(k), label: `Kapsam ${k}`, color: SCOPE_COLOR[k] }))
   const tgt = s.company.target, siteTable = s.sites.map(x => ({ x, t: sumRows(rows.filter(r => r.activity.siteId === x.id)) }))
@@ -97,7 +114,7 @@ export function GriReport() {
         {buys.share != null && <p>Satın alınan mal ve hizmetler (kategori 1) emisyonunda tedarikçilerden alınan verinin payı {pct(buys.share, 0)}, ortalama faktörlerin payı {pct(1 - buys.share, 0)}. Belgeler 8. bölümde yazılıdır.</p>}
         {empty3.length > 0 && <p className="fine">"Kayıt yok" yazan kategoriler bu toplama dahil değildir.{bare3 > 0 && ` Bunların ${bare3} tanesi için gerekçe belirtilmemiştir.`}</p>}</section>
       <section><h2>5. Emisyon yoğunluğu <span>GRI {C.int}</span></h2>{hasInt ? <table><thead><tr><th>Payda</th><th className="r">Kapsam 1 ve 2</th><th className="r">Kapsam 3</th><th>Birim</th></tr></thead><tbody>
-        {prodT > 0 && <tr><td>Üretim, {nf(prodT)} t</td><td className="r">{num((t.s1 + t.s2) / prodT)}</td><td className="r">{num(t.s3 / prodT)}</td><td>kg CO₂e / t ürün</td></tr>}{rev > 0 && <tr><td>Ciro, {nf(rev)} milyon TL</td><td className="r">{num((t.s1 + t.s2) / 1000 / rev)}</td><td className="r">{num(t.s3 / 1000 / rev)}</td><td>t CO₂e / milyon TL</td></tr>}</tbody></table> : <p className="miss">Üretim miktarı ya da ciro girilmedi.</p>}
+        {prodT > 0 && <tr><td>Üretim, {nf(prodT)} t</td><td className="r">{num((t.s1 + t.s2) / prodT)}</td><td className="r">{num(t.s3 / prodT)}</td><td>kg CO₂e / t ürün</td></tr>}{rev > 0 && <tr><td>Ciro, {nf(rev)} milyon {cur}</td><td className="r">{num((t.s1 + t.s2) / 1000 / rev)}</td><td className="r">{num(t.s3 / 1000 / rev)}</td><td>t CO₂e / milyon {cur}</td></tr>}</tbody></table> : <p className="miss">Üretim miktarı ya da ciro girilmedi.</p>}
         {!!s.products.length && <><h3>Ürün karbon ayak izi, kg CO₂e / birim</h3><table><thead><tr><th>Ürün</th><th className="r">Beşikten kapıya</th><th className="r">Beşikten mezara</th><th>Birim</th></tr></thead><tbody>{s.products.map(p => { const r = computePcf(s, factors, p, year); return <tr key={p.id}><td>{p.name}</td><td className="r">{exact(r.gate)}</td><td className="r">{exact(r.grave)}</td><td>{p.unit}</td></tr> })}</tbody></table><p className="fine">Taşıma, {year} sevkiyatı olan malzeme ve ürünlerde gerçek sevkiyatlardan, olmayanlarda reçetedeki mesafeden hesaplandı.</p></>}</section>
       <section><h2>6. Hedef ve ilerleme <span>GRI {C.red}</span></h2>{base ? <><table><thead><tr><th>t CO₂e</th><th className="r">Temel yıl {baseYear}</th><th className="r">{year}</th><th className="r">Değişim</th>{tgt && <th className="r">Hedef {tgt.year}</th>}</tr></thead><tbody>
         <tr><td>Kapsam 1 ve 2, konum bazlı</td><td className="r">{tons(base.s1 + base.s2)}</td><td className="r">{tons(t.s1 + t.s2)}</td><td className="r">{change(t.s1 + t.s2, base.s1 + base.s2)}</td>{tgt && <td className="r">{tons((base.s1 + base.s2) * (1 - tgt.s12pct / 100))} (−%{nf(tgt.s12pct)})</td>}</tr>
@@ -109,6 +126,7 @@ export function GriReport() {
         <FactorTable used={used} />
         {!!unver.length && <p className="demoNote">{unver.map(f => f.name).join(', ')} faktörü ikincil kaynaktandır. Yayımdan önce resmi belgeyle karşılaştırın.</p>}</section>
       <section><h2>9. Kuruluşun açıklamaları</h2>{text.map(d => <div key={d.code} className="narr"><h3>{d.code} {d.title}</h3><textarea className="noprint" rows={3} aria-label={`${d.code} açıklaması`} placeholder="Bu bildirim hesapla üretilemez. Kuruluşunuzun metnini yazın." value={notes[d.code] ?? ''} onChange={e => setNote(d.code, e.target.value)} /><p className="onlyprint">{notes[d.code]?.trim() || 'Bu bildirim için açıklama yapılmamıştır.'}</p></div>)}</section>
+      <section><h2>10. Verinin durumu</h2><DataState year={year} /><p>{uncertaintyText(rows, notes)}</p></section>
       <section><h2>GRI içerik indeksi</h2><table><thead><tr><th>Bildirim</th><th>Başlık</th><th>Bölüm</th><th>Durum</th></tr></thead><tbody>{index.map(d => <tr key={d.code}><td>{d.code}</td><td>{d.title}</td><td>{d.where}</td><td><span className={`state ${d.status === 'tam' || notes[d.code]?.trim() ? 'ok' : d.status === 'eksik' ? 'hata' : 'tekrar'}`}>{shown(d)}</span></td></tr>)}</tbody></table></section>
     </article>
   </Page>

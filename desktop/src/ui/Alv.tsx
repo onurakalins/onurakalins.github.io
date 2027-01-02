@@ -1,3 +1,4 @@
+import { parseTyped } from '../engine/bicim'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { fold } from '../engine/importer'
@@ -29,8 +30,8 @@ export function Alv<T extends { key: string }>({ label, rows, cols, status, file
   const text = (c: Col<T>, r: T) => { if (c.show) return c.show(r); const v = c.get(r); return v == null ? '' : typeof v === 'number' ? exact(v) : v }
   const groups = cols.filter(c => c.group), picks = useMemo(() => Object.fromEntries(groups.map(c => [c.key, [...new Map(rows.map(r => [text(c, r), c.get(r)])).entries()].filter(([t]) => t).sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'tr')).map(([t]) => t)])), [rows, cols])
   const list = useMemo(() => {
-    const tests = cols.filter(c => want[c.key]?.trim()).map(c => { const q = want[c.key].trim(), m = c.num ? q.match(/^([<>]=?|=)\s*([\d.]+(?:,\d+)?)$/) : null
-      if (m) { const v = Number(m[2].replace(/\./g, '').replace(',', '.')); return (r: T) => { const x = c.get(r); return typeof x === 'number' && (m[1] === '>' ? x > v : m[1] === '<' ? x < v : m[1] === '>=' ? x >= v : m[1] === '<=' ? x <= v : Math.abs(x - v) < .005) } }
+    const tests = cols.filter(c => want[c.key]?.trim()).map(c => { const q = want[c.key].trim(), m = c.num ? q.match(/^([<>]=?|=)\s*([\d.,]+)$/) : null
+      if (m) { const v = parseTyped(m[2]) ?? NaN; return (r: T) => { const x = c.get(r); return typeof x === 'number' && (m[1] === '>' ? x > v : m[1] === '<' ? x < v : m[1] === '>=' ? x >= v : m[1] === '<=' ? x <= v : Math.abs(x - v) < .005) } }
       return c.group ? (r: T) => text(c, r) === q : (r: T) => fold(text(c, r)).includes(fold(q)) })
     const out = rows.filter(r => (!light || (light === 'sorun' ? status(r).light !== 'ok' : status(r).light === light)) && tests.every(t => t(r))), c = sort && cols.find(x => x.key === sort.key)
     if (!c) return out

@@ -1,4 +1,5 @@
 import { FACTORS } from '../data/factors'
+import { exact } from './bicim'
 import { MASTER } from './master'
 import { STAGES } from './product'
 import { FUELS, vehiclesOf } from './tasima'
@@ -110,8 +111,11 @@ function text(key: string, v: unknown, n: Names, owner?: Rec): string {
 /** Ürün kalemi, akış öğesi ve öncül gibi alt kayıtların tek satırlık anlatımı */
 const brief = (e: Rec, n: Names) => e.from ? `${n.of(e.from)} → ${n.of(e.to)}` : `${e.name ?? n.of(e.factorId ?? e.routeId)}${(t => t && ` (${t})`)(Object.keys(e).filter(k => k !== 'name' && !SKIP.has(k) && !isObj(e[k]) && text(k, e[k], n, e)).map(k => `${FIELD[k] ?? k}: ${Array.isArray(e[k]) ? (e[k] as unknown[]).map(x => text(k, x, n)).join(', ') : text(k, e[k], n, e)}`).join(', '))}`
 
+/** Yıl onayının günlükteki satırı: kim, ne zaman, hangi toplam ve özet */
+const lockText = (v: unknown) => { try { const l = JSON.parse(String(v)) as { at: string; by: string; s1: number; s2: number; s3: number; hash: string }; return `${day(l.at.slice(0, 10))}, ${l.by || 'kullanıcı hesabı yok'}, ${exact((l.s1 + l.s2 + l.s3) / 1000)} t CO₂e, özet ${l.hash.slice(0, 12)}` } catch { return '' } }
 /** Rapor açıklamasının günlükte okunan adı; veri türü faktörün kimliğiyle saklanır */
-const noteName = (k: string, n: Names) => k.startsWith('iso veri ') ? `veri türü, ${n.of(k.slice(9))}` : k.replace(/^iso önem /, 'önemlilik, kategori ').replace(/^iso eşik$/, 'önemlilik eşiği, %').replace(/^iso /, '')
+const LOCKED = /^kilit \d{4}$/
+const noteName = (k: string, n: Names) => LOCKED.test(k) ? `${k.slice(6)} yılı onayı` : k.startsWith('kabul ') ? `${k.slice(6, 10)} veri kontrolünde kabul, ${k.slice(11)}` : k.startsWith('iso belirsiz ') ? `belirsizlik, ±%, ${n.of(k.split(' ').slice(3).join(' '))}, ${k.split(' ')[2]}` : k.startsWith('iso veri ') ? `veri türü, ${n.of(k.slice(9))}` : k.replace(/^iso önem /, 'önemlilik, kategori ').replace(/^iso eşik$/, 'önemlilik eşiği, %').replace(/^iso /, '')
 function compare(where: string, a: Rec | undefined, b: Rec | undefined, n: Names): LogItem['ch'] {
   const out: LogItem['ch'] = [], label = (k: string) => k === 'target' && where !== 'company' ? 'Veri türü' : where === 'sites' && k === 'share' ? 'Pay, %' : (where === 'materials' && k === 'perUnit' ? 'Birim dönüşümü' : FIELD[k]) ?? ({ medium: 'Ölçülen', city: 'Şehir', unlocode: 'UN/LOCODE', lat: 'Enlem', lon: 'Boylam' } as Record<string, string>)[k] ?? k
   const walk = (pre: string, x: Rec | undefined, y: Rec | undefined, open: boolean) => {
@@ -127,7 +131,7 @@ function compare(where: string, a: Rec | undefined, b: Rec | undefined, n: Names
         for (const e of q as Rec[]) { const was = old.get(e.id); if (!was) out.push([`${name} eklendi`, '', brief(e, n)]); else if (was !== e) walk(`${name} "${e.name ?? n.of(e.id)}": `, was, e, false) }
       } else if (isObj(o) || isObj(v)) walk(CLEAR.has(k) ? pre : `${name}: `, isObj(o) ? o : undefined, isObj(v) ? v : undefined, OPEN.has(k))
       else {
-        const key = open ? 'open' : k, s = text(key, o, n, x), t = text(key, v, n, y)
+        const key = open ? 'open' : k, show = (z: unknown, w: Rec | undefined) => open && LOCKED.test(k) ? lockText(z) : text(key, z, n, w), s = show(o, x), t = show(v, y)
         if (s !== t) out.push([name, s, t]); else if (HIDES.has(k) && o && v) out.push([name, s, `${t} (gizli değer değişti)`])
       }
     }

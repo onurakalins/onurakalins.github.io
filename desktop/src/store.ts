@@ -1,4 +1,5 @@
-import { exact, nf, num, pct, rate, tons, unitValue } from './engine/bicim'
+import { ay, exact, monthName, nf, num, pct, rate, tons, unitValue } from './engine/bicim'
+import { keepLocked } from './engine/guven'
 import { useMemo, useSyncExternalStore } from 'react'
 import { FACTORS } from './data/factors'
 import { emptyState } from './data/bos'
@@ -15,7 +16,7 @@ export interface CompanyRow { id: string; ad: string | null; ornek: boolean | nu
 export interface SharedLogRow { bilgisayar: string; sira: number; zaman: string; kullanici: string | null; ad_soyad: string | null; islem: string; kayit_turu: string; kayit: string; degisiklikler: LogItem['ch'] | null; kaynak: string | null; ozet: string }
 export interface Background { background: boolean; login: boolean; loginSupported: boolean; working: boolean }
 export interface NewVersion { version: string; size: number; url: string }
-export interface User { username: string; name: string; role: 'yonetici' | 'kullanici'; mustChange: boolean; mustVerify?: boolean; email: string; emailOk: boolean; offline?: boolean }
+export interface User { username: string; name: string; role: 'yonetici' | 'kullanici' | 'izleyici'; mustChange: boolean; mustVerify?: boolean; email: string; emailOk: boolean; offline?: boolean }
 export interface Account extends User { active: boolean; createdAt: string; lastLogin: string | null; me: boolean }
 /** code: yeni oluşturulan kurtarma kodu, yalnızca bir kez gösterilir */
 export interface AuthState { setup: boolean; user: User | null; last: string; mail: boolean; twoStep: boolean; cloud?: boolean; code?: string; error?: string }
@@ -187,8 +188,14 @@ export async function load() {
   loaded = true
   emit()
 }
+/** İzleyici veriyi görür, rapor alır, değiştiremez. Doğrulayıcı kuruluşa açılan hesap budur. */
+export const readOnly = () => auth?.user?.role === 'izleyici'
+const VIEW_ONLY = 'Hesabınız izleyici yetkisinde. Verileri görebilir ve rapor alabilirsiniz, değiştiremezsiniz.'
+/** Yalnızca görünüm seçimleri mi değişti: raporlama yılı ve GRI sürümü */
+const onlyView = (a: AppState, b: AppState) => (Object.keys(b) as (keyof AppState)[]).every(k => a[k] === b[k] || k === 'company' && JSON.stringify({ ...a.company, year: 0 }) === JSON.stringify({ ...b.company, year: 0 }) || k === 'gri' && a.gri.notes === b.gri.notes)
 /** all verilirse tek tek farklar yerine verinin tamamının değiştiği yazılır */
 export function replaceState(s: AppState, w: Why & { all?: [op: string, rec: string] }) {
+  if (readOnly()) { toast(VIEW_ONLY, 'hata'); throw new Error(VIEW_ONLY) }
   cut()
   const prev = state; state = migrate(s); changed = new Date().toISOString()
   if (w.all) { done.push(replaced(prev, state, ...w.all, changed)); base = state } else { why = w; cut(); why = {} }
@@ -198,15 +205,19 @@ export function replaceState(s: AppState, w: Why & { all?: [op: string, rec: str
 export function link(fn: (s: AppState) => AppState) { cut(); state = base = fn(state!); emit(); void persist() }
 /** Durumu değiştirir ve kaydı planlar. undoText verilirse geri alınabilir bildirim gösterir. */
 export function update(fn: (s: AppState) => AppState, undoText?: string, w: Why = {}) {
+  const prev = state!, asked = fn(prev)
+  if (readOnly() && !w.auto && !onlyView(prev, asked)) { toast(VIEW_ONLY, 'hata'); return }
+  const { state: next, kept } = keepLocked(prev, asked)
   if (w.src !== why.src || w.auto !== why.auto || w.op !== why.op) { cut(); why = w }
-  const prev = state!
-  state = fn(prev)
+  state = next
   // Eski bir geri alma, arada yapılan değişiklikleri de silerdi
   toasts = toasts.filter(t => !t.undo)
   if (timer) clearTimeout(timer)
   timer = setTimeout(persist, 400)
   changed = new Date().toISOString(); clearTimeout(idle); idle = setTimeout(() => { cut(); void putLog() }, 5000)
-  if (undoText) toast(undoText, 'ok', prev); else emit()
+  if (kept.length) toast(`${kept.join(' ve ')} yılı onaylı ve kilitli. O yılın kayıtları değişmedi. Değiştirmek için Veri kontrolü sayfasından onayı kaldırın.`, 'hata')
+  else if (undoText) toast(undoText, 'ok', prev)
+  emit()
 }
 export const getState = () => state!
 export const useStore = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => state)
@@ -232,7 +243,7 @@ export const SEARCH = 'ara:'
 export const choose = (v: string, done: (id: string) => void, r: Omit<PickerRequest, 'done'> = {}) => v === SEARCH ? openPicker({ ...r, done }) : done(v)
 
 /* ---------- Yönlendirme ---------- */
-export type PageId = 'ana' | 'ornek' | 'veritabani' | 'pano' | 'faaliyet' | 'aktarim' | 'tasima' | 'sevkiyat' | 'tasimaveri' | 'filo' | 'tedarikci' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'iso' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri'
+export type PageId = 'ana' | 'ornek' | 'veritabani' | 'pano' | 'faaliyet' | 'aktarim' | 'tasima' | 'sevkiyat' | 'tasimaveri' | 'filo' | 'tedarikci' | 'baglanti' | 'akis' | 'urun' | 'cbam' | 'gri' | 'iso' | 'gunluk' | 'anaveri' | 'faktor' | 'kurulus' | 'guncelleme' | 'kullanicilar' | 'eposta' | 'hesapyeri' | 'kontrol'
 export interface Route { page: PageId; id?: string }
 let route: Route = { page: 'ana' }
 export const go = (page: PageId, id?: string) => { route = { page, id }; emit(); document.querySelector('main')?.scrollTo(0, 0) }
@@ -265,10 +276,8 @@ export const getDataCopy = () => dataCopy
 export const useDataCopy = () => useSyncExternalStore(f => (subs.add(f), () => subs.delete(f)), () => dataCopy)
 
 /* ---------- Biçim ---------- */
-export { exact, nf, num, pct, rate, tons, unitValue }
-const MON = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
-export const monthName = (m: number) => MON[m]
-export const periodLabel = (p: string) => `${MON[+p.slice(5, 7) - 1]} ${p.slice(0, 4)}`
+export { exact, monthName, nf, num, pct, rate, tons, unitValue }
+export const periodLabel = ay
 
 declare global { interface Window { claude?: { use(name: 'downloads'): Promise<{ save(f: { filename: string; data: Blob }): Promise<unknown> } | null> } } }
 export async function savePdf(name: string, title: string) {

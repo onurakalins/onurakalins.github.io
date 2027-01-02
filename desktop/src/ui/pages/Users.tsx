@@ -5,7 +5,7 @@ import { Button, Modal, Notes, Page, Panel, Select, Text } from '../kit'
 import { CodeBox } from '../Auth'
 
 type Draft = { username: string; name: string; role: Account['role']; active: boolean; password: string; email: string; isNew: boolean; me?: boolean }
-const ROLE = { yonetici: 'Yönetici', kullanici: 'Kullanıcı' } as const
+const ROLE = { yonetici: 'Yönetici', kullanici: 'Kullanıcı', izleyici: 'İzleyici' } as const
 const when = (t: string | null) => t ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : 'Henüz girmedi'
 
 export function Users() {
@@ -30,7 +30,7 @@ export function Users() {
         <Text label="Kullanıcı adı" value={d.username} disabled={!d.isNew} onChange={username => setD({ ...d, username })} hint={d.isNew ? 'Türkçe karakter ve boşluk olmadan, örneğin ayse.yilmaz' : undefined} />
         <Text label="Ad soyad" value={d.name} onChange={name => setD({ ...d, name })} />
         {!d.me && <Text label="E-posta (isteğe bağlı)" value={d.email} onChange={email => setD({ ...d, email })} hint="Kullanıcı girişten sonra bu adresi kodla doğrular." />}
-        <Select label="Yetki" value={d.role} onChange={r => setD({ ...d, role: r as Account['role'] })} options={[{ value: 'kullanici', label: 'Kullanıcı' }, { value: 'yonetici', label: 'Yönetici' }]} hint={d.role === 'yonetici' ? 'Bütün sayfaları kullanır, kullanıcı açar ve siler.' : 'Yönetim dışındaki bütün sayfaları kullanır.'} />
+        <Select label="Yetki" value={d.role} onChange={r => setD({ ...d, role: r as Account['role'] })} options={[{ value: 'kullanici', label: 'Kullanıcı' }, { value: 'yonetici', label: 'Yönetici' }, { value: 'izleyici', label: 'İzleyici' }]} hint={d.role === 'yonetici' ? 'Bütün sayfaları kullanır, kullanıcı açar ve siler.' : d.role === 'izleyici' ? 'Verileri görür, rapor alır, hiçbir kaydı değiştiremez. Denetçi ve doğrulayıcı için uygundur.' : 'Yönetim dışındaki bütün sayfaları kullanır.'} />
         {!d.me && <Text label={d.isNew ? 'Geçici şifre' : 'Yeni geçici şifre'} value={d.password} onChange={password => setD({ ...d, password })} hint={d.isNew ? 'En az 8 karakter. Kullanıcı ilk girişte kendi şifresini belirler.' : 'Boş bırakırsanız şifre değişmez.'} />}
         {!d.isNew && !d.me && <label className="check"><input type="checkbox" checked={d.active} onChange={e => setD({ ...d, active: e.target.checked })} />Bu hesap programa girebilir</label>}
       </div>}</Modal>}
