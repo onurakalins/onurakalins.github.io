@@ -189,11 +189,11 @@ const explain = err => {
   return s
 }
 for (const n of ['state', 'setup', 'login', 'logout', 'password', 'recover', 'list', 'save', 'remove', 'newRecovery', 'loginCode', 'forgot', 'forgotCheck', 'forgotDone', 'emailStart', 'emailDone', 'twoStep']) on(`auth:${n}`, (...a) => accounts.run(n, a, () => auth()[n](...a)))
-on('mail:get', () => { if (cloudUrl()) return cloud.mailGet(); local.assertAdmin(); const c = mailConf(); return c && { ...c, hasPassword: !!getSecret('eposta') } })
+on('mail:get', () => { if (cloudUrl()) return null; local.assertAdmin(); const c = mailConf(); return c && { ...c, hasPassword: !!getSecret('eposta') } })
 // Ayar ancak deneme postası gidince kaydedilir; çalışan ayar yanlış bir denemeyle bozulmaz
 on('mail:save', async ({ password, testTo, ...p }) => {
   const saved = c => accounts.setting('E-posta ayarları', [['Sunucu', '', `${c.host}:${c.port}`], ['Hesap', '', c.user ? c.user.replace(/^(.)[^@]*/, '$1***') : 'Yok']])
-  if (cloudUrl()) { const r = await cloud.mailSave({ password, testTo, ...p }); saved(p); return r }
+  if (cloudUrl()) throw new Error('Hesaplar Supabase\'de olduğu için posta hesabı Supabase panelinde tanımlanır.')
   local.assertAdmin()
   const c = checkConfig(p), old = mailConf()
   if (!isEmail(testTo)) throw new Error('Deneme postası için geçerli bir adres yazın.')
@@ -207,8 +207,8 @@ on('mail:save', async ({ password, testTo, ...p }) => {
   return { persisted: persisted || !c.user }
 })
 on('mail:clear', async () => {
-  if (cloudUrl()) await cloud.mailClear()
-  else { await local.twoStep(false); fs.rmSync(file('eposta.json'), { force: true }); setSecret('eposta', null) }
+  if (cloudUrl()) throw new Error('Hesaplar Supabase\'de olduğu için posta hesabı Supabase panelinde tanımlanır.')
+  await local.twoStep(false); fs.rmSync(file('eposta.json'), { force: true }); setSecret('eposta', null)
   accounts.setting('E-posta ayarları', [['Gönderim', 'Açık', 'Kapalı']])
 })
 const MOVED = () => file('kullanicilar-tasinan.json')

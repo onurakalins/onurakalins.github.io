@@ -1,9 +1,8 @@
 // Doğrulama kodlarını kurumun kendi posta hesabıyla gönderir. Şifre işletim sisteminin korumasıyla ayrı saklanır.
 const tls = require('node:tls')
 const nodemailer = require('nodemailer')
+const { isEmail } = require('./auth-core.cjs')
 
-const EMAIL = /^[^\s@<>()[\]"',;:\\]+@[^\s@<>()[\]"',;:\\]+\.[^\s@<>()[\]"',;:\\.]{2,}$/
-const isEmail = t => typeof t === 'string' && t.length <= 254 && EMAIL.test(t)
 /** Kurum içi posta sunucularının sertifikası çoğu zaman yalnızca Windows'un deposundadır. */
 const authorities = () => { try { return [...tls.getCACertificates('default'), ...tls.getCACertificates('system')] } catch { return undefined } }
 

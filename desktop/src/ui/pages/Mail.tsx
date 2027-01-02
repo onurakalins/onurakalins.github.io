@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Send } from 'lucide-react'
+import { ExternalLink, Send } from 'lucide-react'
 import { native, refreshAuth, run, toast, useAuth, type Account, type MailConfig } from '../../store'
 import { Button, Modal, Notes, Num, Page, Panel, Select, Text } from '../kit'
 import { EmailForm } from '../Auth'
@@ -14,7 +14,8 @@ const kindOf = (h: string): Kind => (Object.keys(PRESET) as Kind[]).find(k => PR
 
 export function MailPage() {
   const [sender, setSender] = useState(false)
-  return sender ? <Sender onBack={() => setSender(false)} /> : <Addresses onSender={() => setSender(true)} />
+  const Sending = useAuth()?.cloud ? CloudSender : Sender
+  return sender ? <Sending onBack={() => setSender(false)} /> : <Addresses onSender={() => setSender(true)} />
 }
 
 /** Hangi kullanıcının hangi adrese bağlı olduğu. Gönderim açıkken yönetici kendi adresini şifre ve kodla değiştirir. */
@@ -39,7 +40,7 @@ function Addresses({ onSender }: { onSender: () => void }) {
         <td>{u.email ? <span className={`state ${u.emailOk ? 'ok' : 'uyari'}`}>{u.emailOk ? 'Doğrulandı' : 'Doğrulanmadı'}</span> : <span className="muted">Adres yok</span>}</td>
         <td className="r">{code ? <Button onClick={() => setOwn(true)}>{u.email && !u.emailOk ? 'Doğrula' : 'Değiştir'}</Button> : <Button disabled={busy || v.trim() === u.email} aria-label={`${u.username} adresini kaydet`} onClick={() => void save(u)}>Kaydet</Button>}</td></tr>
     })}</tbody></table></Panel>
-    <p className="muted">{auth.mail ? 'Kod gönderimi açık.' : 'Kod gönderimi kapalı: adresler kaydedilir, ama doğrulama ve şifre yenileme kodu gitmez.'} <button type="button" className="linkish" onClick={onSender}>Kod gönderimini ayarla</button></p>
+    <p className="muted">{auth.cloud ? 'Kodları Supabase Auth gönderir.' : auth.mail ? 'Kod gönderimi açık.' : 'Kod gönderimi kapalı: adresler kaydedilir, ama doğrulama ve şifre yenileme kodu gitmez.'} <button type="button" className="linkish" onClick={onSender}>Kod gönderimini ayarla</button></p>
     {own && <Modal title="E-posta adresiniz" onClose={() => setOwn(false)} footer={<Button onClick={() => setOwn(false)}>Kapat</Button>}><EmailForm key={me.email + me.emailOk} user={me} /></Modal>}
   </Page>
 }
@@ -49,7 +50,7 @@ function Sender({ onBack }: { onBack: () => void }) {
   const [c, setC] = useState<MailConfig>({ ...PRESET.gmail, user: '', from: '' }), [kind, setKind] = useState<Kind>('gmail'), [saved, setSaved] = useState<MailConfig & { hasPassword: boolean } | null>(null), [password, setPass] = useState(''), [testTo, setTest] = useState(me.email), [busy, setBusy] = useState(false), [error, setError] = useState(''), [off, setOff] = useState(false)
   const read = async () => { const s = await native!.mailGet(); setSaved(s); if (s) { const { hasPassword: _, ...x } = s; setC(x); setKind(kindOf(s.host)) } }
   useEffect(() => { run(read()) }, [])
-  const pick = (k: Kind) => { const { host, port, security } = PRESET[k]; setKind(k); setC({ ...c, host, ...(auth.cloud ? { port: 465, security: 'tls' as const } : { port, security }) }) }
+  const pick = (k: Kind) => { const { host, port, security } = PRESET[k]; setKind(k); setC({ ...c, host, port, security }) }
   const save = async () => {
     setBusy(true); setError('')
     try {
@@ -59,11 +60,11 @@ function Sender({ onBack }: { onBack: () => void }) {
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   const same = saved && saved.host === c.host && saved.user === c.user && saved.security === c.security
-  return <Page title="Kod gönderimi" actions={<Button onClick={onBack}>E-posta adreslerine dön</Button>} sub={`Doğrulama kodları burada tanıttığınız posta hesabından gönderilir.${auth.cloud ? " Ayar ve şifresi Supabase'de şifreli saklanır." : ""}`}>
+  return <Page title="Kod gönderimi" actions={<Button onClick={onBack}>E-posta adreslerine dön</Button>} sub="Doğrulama kodları burada tanıttığınız posta hesabından gönderilir.">
     <Panel title="Gönderen hesap" sub={auth.mail ? `Etkin: ${saved?.from ?? ''}` : 'Henüz ayarlanmadı'} actions={saved && <Button kind="danger" onClick={() => setOff(true)}>Gönderimi kapat</Button>}><div className="stack">
       {error && <div role="alert"><Notes items={[{ level: 'hata', text: error }]} /></div>}
-      <div className="form"><Select label="Hesap türü" value={kind} onChange={v => pick(v as Kind)} options={Object.entries(PRESET).filter(([k]) => !auth.cloud || k !== 'm365').map(([value, p]) => ({ value, label: p.label }))} />
-        <p className="muted">{PRESET[kind].hint}{auth.cloud && kind === 'diger' && ' Hesaplar Supabase\'de olduğu için sunucu 465 numaralı bağlantı noktasını desteklemeli.'} {kind === 'gmail' && <a className="linkish" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google uygulama şifreleri</a>}</p>
+      <div className="form"><Select label="Hesap türü" value={kind} onChange={v => pick(v as Kind)} options={Object.entries(PRESET).map(([value, p]) => ({ value, label: p.label }))} />
+        <p className="muted">{PRESET[kind].hint} {kind === 'gmail' && <a className="linkish" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google uygulama şifreleri</a>}</p>
         {kind === 'diger' && <><Text label="Sunucu adı" value={c.host} onChange={host => setC({ ...c, host })} placeholder="smtp.sirketiniz.com" /><Num year label="Bağlantı noktası" value={c.port} onChange={v => setC({ ...c, port: v ?? 0 })} />
           <Select label="Güvenlik" value={c.security} onChange={v => setC({ ...c, security: v as MailConfig['security'] })} options={[{ value: 'starttls', label: 'STARTTLS (genelde 587)' }, { value: 'tls', label: 'TLS (genelde 465)' }, { value: 'yok', label: 'Şifreleme yok' }]} hint={c.security === 'yok' ? 'Şifre ve kodlar ağda açık gider. Yalnızca kurum içi sunucuda kullanın.' : undefined} />
           <Text label="Gönderen adresi" value={c.from} onChange={from => setC({ ...c, from })} hint="Boş bırakırsanız hesap adresi kullanılır" /></>}
@@ -74,9 +75,30 @@ function Sender({ onBack }: { onBack: () => void }) {
       <div className="actions"><Button kind="primary" icon={<Send size={16} />} disabled={busy || !testTo.trim() || !c.host} onClick={save}>{busy ? 'Gönderiliyor' : 'Deneme postası gönder ve kaydet'}</Button></div>
       <p className="muted">Ayar, deneme postası gönderilebilirse kaydedilir. Postalarda yalnızca kullanıcının adı ve kod bulunur, karbon verisi gönderilmez.</p>
     </div></Panel>
-    {auth.mail && !me.emailOk && <Panel title="Kendi adresinizi doğrulayın" sub="Şifrenizi unutursanız kod bu adrese gelir."><EmailForm key={me.email} user={me} /></Panel>}
-    {auth.mail && <Panel title="Girişte kod sorma"><div className="stack"><label className="check"><input type="checkbox" checked={auth.twoStep} disabled={!me.emailOk && !auth.twoStep} onChange={e => run(native!.auth.twoStep(e.target.checked).then(() => refreshAuth()))} />Her girişte şifreden sonra e-posta kodu iste</label>
-      <p className="muted">Adresini doğrulamamış kullanıcı ilk girişte doğrulamadan programa giremez. Adresi yoksa o ekranda kendisi yazar. İnternet kesilirse kod gönderilemez, o zaman yönetici yalnızca kurtarma koduyla girebilir.{!me.emailOk && ' Açmak için önce kendi adresinizi doğrulayın.'}</p></div></Panel>}
+    {auth.mail && <Codes />}
     {off && <Modal title="E-posta gönderimini kapat" onClose={() => setOff(false)} footer={<><Button onClick={() => setOff(false)}>Vazgeç</Button><Button kind="danger" onClick={() => run(native!.mailClear().then(async () => { setOff(false); setSaved(null); setC({ ...PRESET.gmail, user: '', from: '' }); setKind('gmail'); await refreshAuth(); toast('E-posta gönderimi kapatıldı') }))}>Gönderimi kapat</Button></>}><p>Hesap bilgileri ve şifresi silinir. Şifre yenileme kodu gönderilemez, girişte kod sorma da kapanır.</p></Modal>}
+  </Page>
+}
+
+/** Kendi adresini doğrulama ve girişte kod sorma; posta hesabı nerede olursa olsun aynıdır. */
+function Codes() {
+  const auth = useAuth()!, me = auth.user!
+  return <>{!me.emailOk && <Panel title="Kendi adresinizi doğrulayın" sub="Şifrenizi unutursanız kod bu adrese gelir."><EmailForm key={me.email} user={me} /></Panel>}
+    <Panel title="Girişte kod sorma"><div className="stack"><label className="check"><input type="checkbox" checked={auth.twoStep} disabled={!me.emailOk && !auth.twoStep} onChange={e => run(native!.auth.twoStep(e.target.checked).then(() => refreshAuth()))} />Her girişte şifreden sonra e-posta kodu iste</label>
+      <p className="muted">Adresini doğrulamamış kullanıcı ilk girişte doğrulamadan programa giremez. Adresi yoksa o ekranda kendisi yazar. İnternet kesilirse kod gönderilemez, o zaman yönetici yalnızca kurtarma koduyla girebilir.{!me.emailOk && ' Açmak için önce kendi adresinizi doğrulayın.'}</p></div></Panel></>
+}
+
+/** Hesaplar Supabase'deyse postayı Supabase Auth gönderir; posta hesabı programa değil Supabase paneline yazılır. */
+function CloudSender({ onBack }: { onBack: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => { run(native!.cloudInfo().then(i => setUrl(i.url ?? ''))) }, [])
+  const ref = /^https:\/\/([a-z0-9-]+)\.supabase\.co$/.exec(url)?.[1], go = (page: string, text: string) => <a className="btn" href={`https://supabase.com/dashboard/project/${ref ?? '_'}/auth/${page}`} target="_blank" rel="noreferrer"><ExternalLink size={16} />{text}</a>
+  return <Page title="Kod gönderimi" actions={<Button onClick={onBack}>E-posta adreslerine dön</Button>} sub="Hesaplarınız Supabase'de olduğu için doğrulama ve şifre yenileme postalarını Supabase Auth gönderir.">
+    <Panel title="Posta hesabı" sub="Supabase panelinde bir kez tanımlanır. Şifre programdan geçmez."><div className="stack">
+      <p>SMTP sayfasını açın, Enable custom SMTP seçeneğini işaretleyin ve aşağıdaki değerleri yazın. Kodlar bu hesap tanımlanmadan gitmez.</p>
+      <table><thead><tr><th>Supabase'deki alan</th><th>Gmail için değer</th></tr></thead><tbody>{[['Sender email', 'Gmail adresiniz'], ['Sender name', 'Yaprak'], ['Host', 'smtp.gmail.com'], ['Port number', '465'], ['Username', 'Gmail adresiniz'], ['Password', 'Google uygulama şifresi (asıl şifreniz çalışmaz)']].map(([k, v]) => <tr key={k}><td><b>{k}</b></td><td>{v}</td></tr>)}</tbody></table>
+      <div className="actions">{go('smtp', 'SMTP sayfasını aç')}{go('templates', 'Posta şablonlarını aç')}<a className="linkish" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google uygulama şifreleri</a></div>
+      <p className="muted">Kaydettikten sonra kendi adresinize kod isteyerek deneyin. Postalarda yalnızca kod bulunur, karbon verisi gönderilmez.</p></div></Panel>
+    <Codes />
   </Page>
 }

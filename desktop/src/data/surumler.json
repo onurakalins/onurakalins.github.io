@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2027-01-02",
+    "items": [
+      "Hesaplarınız Supabase'deyse giriş, e-posta doğrulama ve şifre yenileme artık Supabase Auth üzerinden çalışır. Hesaplar kendiliğinden geçer, eski şifreniz geçerlidir.",
+      "Kod postalarını Supabase Auth gönderir. Posta hesabı Supabase panelinde tanımlanır, Kod gönderimi sayfası adımları ve bağlantıları gösterir.",
+      "Doğrulama, şifre yenileme ve güvenlik postaları programın renkleriyle yeniden tasarlandı."
+    ],
+    "en": [
+      "If your accounts are in Supabase, sign-in, email verification and password reset now run on Supabase Auth. Accounts move automatically and your old password still works.",
+      "Supabase Auth sends the code emails. The mail account is set up in the Supabase dashboard, and the code sending page shows the steps and links.",
+      "Verification, password reset and security emails were redesigned in the program's colours."
+    ]
+  },
+  {
     "version": "0.37.0",
     "date": "2027-01-02",
     "items": [

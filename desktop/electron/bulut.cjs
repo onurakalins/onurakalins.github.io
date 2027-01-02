@@ -1,4 +1,4 @@
-// Hesapların Supabase'de durduğu hali: yerel hesaplarla aynı işlemleri yaprak-hesap işlevine sorar.
+// Hesapların Supabase Auth'ta durduğu hali: yerel hesaplarla aynı işlemleri yaprak-hesap işlevine sorar. token, Auth oturumunu taşır ve yalnızca bellekte durur.
 const { hash, norm, verify } = require('./auth-core.cjs')
 
 const OFFLINE_DAYS = 14, DAY = 86400000
@@ -16,7 +16,7 @@ function cleanUrl(text) {
  */
 function createCloud({ url, read, write, fetch, now = Date.now, onEnd = () => {} }) {
   let token = null, user = null
-  const cache = () => ({ last: '', mail: false, twoStep: false, offline: {}, ...read() })
+  const cache = () => ({ last: '', mail: true, twoStep: false, offline: {}, ...read() })
   async function post(base, op, args) {
     let r, body
     try {
@@ -74,7 +74,7 @@ function createCloud({ url, read, write, fetch, now = Date.now, onEnd = () => {}
     async password(old, next) { const r = await call('password', old, next); await remember(next); return r },
     async recover(code, username, next) { const r = await call('recover', code, username, next); await remember(next); return r },
     async forgotDone(id, code, next) { const r = await call('forgotDone', id, code, next); await remember(next); return r },
-    ...Object.fromEntries(['loginCode', 'forgot', 'forgotCheck', 'emailStart', 'emailDone', 'twoStep', 'list', 'save', 'remove', 'newRecovery', 'mailGet', 'mailSave', 'mailClear'].map(n => [n, pass(n)])),
+    ...Object.fromEntries(['loginCode', 'forgot', 'forgotCheck', 'emailStart', 'emailDone', 'twoStep', 'list', 'save', 'remove', 'newRecovery'].map(n => [n, pass(n)])),
     setup: async () => { throw new Error('Yönetici hesabı zaten var.') },
     /** Yalnızca Supabase'e ulaşmadan yapılabilen yerel işlemler için; sunucu kendi yetkisini ayrıca denetler. */
     assertAdmin() { if (!user || user.role !== 'yonetici' || user.mustChange || user.mustVerify) throw new Error('Bu işlem için yönetici olarak giriş yapmalısınız.') },

@@ -73,6 +73,8 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 
 İstenirse hesaplar bir Supabase projesine taşınır. Karbon verisinin yeri bundan bağımsızdır.
 
+Şifre, oturum, e-posta doğrulama ve postalar Supabase Auth'tadır (`auth.users`). `yaprak.profiller` tablosu yalnızca Auth'ta olmayanları tutar: kullanıcı adı, yetki, geçici şifre ve deneme sayaçları. `yaprak-hesap` işlevi programın isteklerini Auth'a çevirir ve program kurallarını uygular; anahtarlar bilgisayara inmez.
+
 1. `supabase/migrations` içindeki SQL uygulanır ve `supabase/functions/yaprak-hesap` işlevi JWT denetimi kapalı olarak yüklenir (`verify_jwt: false`, kimliği işlev kendisi denetler).
 2. SQL Editor'de `select yaprak.kurulum_kodu();` çalıştırılır. Kod 24 saat geçerlidir ve hesap yokken bir kez kullanılır.
 3. Yönetici *Yönetim → Hesapların yeri* sayfasına proje adresini ve kodu yazar.
@@ -80,9 +82,20 @@ Kodları göndermek için yönetici *Yönetim → E-posta ayarları* sayfasında
 
 - Proje adresi programa gömülmez. Tablolar `yaprak` şemasındadır, Data API'ye ve `anon`, `authenticated` rollerine kapalıdır.
 - Kurallar `electron/auth-core.cjs` dosyasındadır; `npm run supabase` aynı kodu işlev klasörüne çevirir.
-- Supabase 25 ve 587 numaralı bağlantı noktalarından posta göndermez, posta hesabı 465'i desteklemelidir. Posta şifresi Vault'ta durur.
+- Supabase Auth'tan önce açılmış hesaplar ilk istekte Auth'a geçer. Eski şifre özeti ilk doğru girişte denetlenir, şifre Auth'a yazılır ve özet silinir.
+- E-postası olmayan kullanıcıya Auth'ta posta gitmeyen `<kullanıcı>@yaprak.invalid` adresi yazılır.
 - Oturum 12 saat geçerlidir. Program beş dakikada bir hesabın hâlâ açık olduğuna bakar.
 - İnternetsiz giriş için şifre özeti `supabase-onbellek.json` dosyasında 14 gün tutulur; girişte kod sorma açıkken tutulmaz.
+
+#### Supabase Auth postaları
+
+- Posta hesabı Supabase panelinde tanımlanır: *Authentication → Emails → SMTP Settings*. Supabase'in kendi postası yalnızca proje ekibine gider ve kod içermez.
+- Şablonlar `supabase/sablonlar.mjs` dosyasından üretilir, HTML halleri `supabase/sablonlar/` klasöründedir. Ücretsiz planda şablon değiştirmek için önce SMTP tanımlanır.
+- `authConfig()` Management API'ye gönderilecek ayarı verir: konular, şablonlar, 6 haneli ve 10 dakikalık kod, kapalı dış kayıt. Şablonlar panelden elle yapıştırılırsa kod süresi de 600 saniye yapılmalıdır.
+
+#### Hesapları gerçek Supabase Auth ile denemek
+
+`test/bulut.test.ts` varsayılan olarak `test/sahte-auth.ts` ile çalışır. Aynı testler yerel bir Supabase Auth ve Postgres ile de çalışır: `AUTH_URL`, `AUTH_ANON`, `AUTH_SERVICE`, `PG_URL` ve gelen postaların yazıldığı `AUTH_MAILS` (satır başına bir JSON metni) verilir. Testler bu veritabanındaki hesapları siler, yalnızca deneme veritabanında çalıştırın.
 
 ## Ana veri
 

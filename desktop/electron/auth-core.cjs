@@ -1,8 +1,9 @@
 // Hesap kuralları. Aynı kod bilgisayardaki dosyayla da Supabase'deki tablolarla da çalışır (supabase/olustur.mjs).
 // Şifreler geri çevrilemeyen özet (scrypt) olarak saklanır.
 const crypto = require('node:crypto')
-const { isEmail } = require('./mail.cjs')
 
+const EMAIL = /^[^\s@<>()[\]"',;:\\]+@[^\s@<>()[\]"',;:\\]+\.[^\s@<>()[\]"',;:\\.]{2,}$/
+const isEmail = t => typeof t === 'string' && t.length <= 254 && EMAIL.test(t)
 const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, FREE_TRIES = 5
 /** izleyici verileri görür, rapor alır, kayıt değiştirmez */
 const ROLES = ['yonetici', 'kullanici', 'izleyici']
@@ -203,4 +204,4 @@ function checkImport(d) {
   if (!users.some(u => u.active && u.role === 'yonetici')) bad()
   return { users, recovery: { hash: d.recovery.hash }, twoStep: false, last: '' }
 }
-module.exports = { createCore, checkImport, hash, verify, norm }
+module.exports = { createCore, checkImport, hash, verify, norm, isEmail, cleanEmail, mask, newCode, plainCode, checkUser, checkPass, ROLES }

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { AUTH_SCHEMA } from './sahte-auth'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyState } from '../src/data/bos'
@@ -34,7 +35,7 @@ async function pc(box: string, start: AppState | null, meta: any = { on: true })
 const qty = (n: number) => (s: AppState) => ({ ...s, activities: s.activities.map((a, i) => i ? a : { ...a, quantity: n }) })
 
 beforeAll(async () => {
-  db = new PGlite(); await db.exec('create role anon; create role authenticated; alter default privileges in schema public grant all on tables to anon, authenticated')
+  db = new PGlite(); await db.exec(AUTH_SCHEMA); await db.exec('create role anon; create role authenticated; alter default privileges in schema public grant all on tables to anon, authenticated')
   const dir = new URL('../supabase/migrations/', import.meta.url); for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'))
 }, 60000)
 afterAll(() => db.close())

@@ -67,7 +67,7 @@ function Code({ auth, code }: { auth: AuthState; code: string }) {
   </Screen>
 }
 
-const CodeField = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => <Text label="E-postadaki kod" value={value} onChange={onChange} placeholder="6 hane" hint="Kod 10 dakika geçerlidir. Gelmezse gereksiz posta klasörüne bakın." />
+const CodeField = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => <Text label="E-postadaki kod" value={value} onChange={onChange} hint="Kod kısa süre geçerlidir. Gelmezse gereksiz posta klasörüne bakın." />
 /** Yeniden kod istemek için bekleme; ana süreç de bir dakikadan sık göndermez. */
 function Resend({ send }: { send: () => Promise<unknown> }) {
   const [left, setLeft] = useState(60)
@@ -96,7 +96,7 @@ function Login({ last, forgot }: { last: string; forgot: () => void }) {
 function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
   const { busy, submit, setError, note } = useSubmit(), [recovery, setRecovery] = useState(false), [sent, setSent] = useState(false), [email, setEmail] = useState('')
   if (recovery) return <Recovery back={() => setRecovery(false)} />
-  return <Screen key="adres" title="Şifrenizi yenileyin." text="Hesabınızda kayıtlı e-posta adresini yazın, oraya 6 haneli bir kod gönderelim."
+  return <Screen key="adres" title="Şifrenizi yenileyin." text="Hesabınızda kayıtlı e-posta adresini yazın, oraya bir kod gönderelim."
     onSubmit={() => submit(async () => {
       if (!/^[^\s@]+@[^\s@]+$/.test(email.trim())) throw new Error('Geçerli bir e-posta adresi yazın.')
       if (!mail) throw new Error('Kod gönderilemedi: programda kodları gönderecek posta hesabı tanımlı değil. Yönetici bunu E-posta ayarları sayfasındaki "Kod gönderimini ayarla" bağlantısından bir kez tanımlar.')
